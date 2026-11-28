@@ -6,6 +6,7 @@ const vm = require("node:vm");
 
 const source = fs.readFileSync(path.join(__dirname, "..", "index.js"), "utf8");
 const html = fs.readFileSync(path.join(__dirname, "..", "..", "football.html"), "utf8");
+const rules = fs.readFileSync(path.join(__dirname, "..", "..", "firestore.rules"), "utf8");
 
 test("football fixtures use sanitized fallback and provider fields", () => {
   const start = source.indexOf("function fallbackFootballMatches");
@@ -206,4 +207,17 @@ test("football client contains no provider key and uses privacy-enhanced embeds"
   assert.match(html,
     /Match underway — waiting for first key event\./);
   assert.match(html, /data-stage-tab="video"/);
+  assert.match(html, /id="vipModal"/);
+  assert.match(html, /FLWPUBK-a1db7868a4f3726099f8c23ce5fd3e57-X/);
+  assert.match(html, /verifyFootballVipPayment/);
+  assert.match(html, /currency: "NGN"/);
+  assert.doesNotMatch(html, /FLW_SECRET_KEY|FLWSECK/);
+  assert.match(source,
+    /exports\.verifyFootballVipPayment = onCall\(\{ secrets: \[FLW_SECRET_KEY\] \}/);
+  assert.match(source, /footballVipTransactions/);
+  assert.match(source, /payment\?\.status !== "successful"/);
+  assert.match(source, /payment\.tx_ref !== txRef/);
+  assert.match(rules, /'vipActive',\s*\n\s*'vipTier',\s*\n\s*'vipExpiresAt'/);
+  assert.match(rules, /affectedKeys\(\)\.hasAny\(\[/);
+  assert.match(rules, /match \/footballVipTransactions\/\{txRef\}/);
 });

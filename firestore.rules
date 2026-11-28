@@ -134,7 +134,12 @@ service cloud.firestore {
           'verifiedDealerAutoRenew',
           'verifiedDealerAutoRenewPaused',
           'verifiedDealerRenewalDueAt',
-          'permanentVerifiedDealer'
+          'permanentVerifiedDealer',
+          'vipActive',
+          'vipTier',
+          'vipExpiresAt',
+          'vipTxRef',
+          'vipActivatedAt'
         ])
         && data.uid == request.auth.uid
         && data.name is string
@@ -171,7 +176,17 @@ service cloud.firestore {
         && (!data.keys().hasAny(['verifiedDealerRenewalDueAt'])
           || data.verifiedDealerRenewalDueAt is timestamp)
         && (!data.keys().hasAny(['permanentVerifiedDealer'])
-          || data.permanentVerifiedDealer is bool);
+          || data.permanentVerifiedDealer is bool)
+        && (!data.keys().hasAny(['vipActive'])
+          || data.vipActive is bool)
+        && (!data.keys().hasAny(['vipTier'])
+          || data.vipTier in ['7d', '30d'])
+        && (!data.keys().hasAny(['vipExpiresAt'])
+          || data.vipExpiresAt is timestamp)
+        && (!data.keys().hasAny(['vipTxRef'])
+          || (data.vipTxRef is string && data.vipTxRef.size() <= 220))
+        && (!data.keys().hasAny(['vipActivatedAt'])
+          || data.vipActivatedAt is timestamp);
     }
 
     function validProduct(data) {
@@ -241,7 +256,12 @@ service cloud.firestore {
           'verifiedDealerAutoRenew',
           'verifiedDealerAutoRenewPaused',
           'verifiedDealerRenewalDueAt',
-          'permanentVerifiedDealer'
+          'permanentVerifiedDealer',
+          'vipActive',
+          'vipTier',
+          'vipExpiresAt',
+          'vipTxRef',
+          'vipActivatedAt'
         ])
         && validUserProfile(request.resource.data)
         && request.resource.data.createdAt == request.time;
@@ -257,6 +277,13 @@ service cloud.firestore {
           'gender',
           'ageRange',
           'description'
+        ])
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'vipActive',
+          'vipTier',
+          'vipExpiresAt',
+          'vipTxRef',
+          'vipActivatedAt'
         ])
         && validUserProfile(request.resource.data)
         && request.resource.data.role == resource.data.role
@@ -394,6 +421,10 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt'])
           && request.resource.data.readAt == request.time;
       }
+    }
+
+    match /footballVipTransactions/{txRef} {
+      allow read, write: if false;
     }
 
     match /presence/{userId}/sessions/{sessionId} {

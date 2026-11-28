@@ -72,6 +72,10 @@ const REFERRED_USER_REFERRAL_BONUS = 5;
 const REFERRAL_ATTRIBUTION_WINDOW_MS = 24 * 60 * 60 * 1000;
 const VERIFIED_DEALER_BADGE_COST = 24;
 const REACTION_UNDO_WINDOW_MS = 10 * 1000;
+const FOOTBALL_VIP_PLANS = {
+  "7d": { amount: 500, durationMs: 7 * 24 * 60 * 60 * 1000 },
+  "30d": { amount: 1500, durationMs: 30 * 24 * 60 * 60 * 1000 }
+};
 const OWNER_ADMIN_UID = "LROHsLUXfEPnC6bDmSvy3vcRnNE3";
 const PERMANENT_VERIFIED_DEALER_UID = "71ZtsYMKKtMsOSdHhBHAbjHzcqc2";
 const PERMANENT_VERIFIED_DEALER_EMAIL = "employmentteamr303@gmail.com";
@@ -905,10 +909,99 @@ exports.castFootballPrediction = onCall(async request => {
   return { predicted: true, choice };
 });
 
+exports.verifyFootballVipPayment = onCall({ secrets: [FLW_SECRET_KEY] }, async request => {
+  const auth = requireVerifiedUser(request);
+  const input = request.data || {};
+  if (Object.keys(input).some(key => !["plan", "transactionId", "txRef"].includes(key))) {
+    throw new HttpsError("invalid-argument", "Send only the VIP payment details.");
+  }
+  const plan = FOOTBALL_VIP_PLANS[input.plan];
+  const transactionId = String(input.transactionId || "");
+  const txRef = String(input.txRef || "");
+  if (!plan || !/^\d{1,18}$/.test(transactionId) ||
+      !/^vip_(7d|30d)_[A-Za-z0-9_-]{1,128}_[a-z0-9]+_[a-z0-9]+$/.test(txRef) ||
+      txRef.length > 220 || !txRef.startsWith(`vip_${input.plan}_${auth.uid}_`)) {
+    throw new HttpsError("invalid-argument", "The VIP payment details are invalid.");
+  }
+  const paymentResponse = await fetch(
+    `https://api.flutterwave.com/v3/transactions/${encodeURIComponent(transactionId)}/verify`,
+    {
+      headers: { Authorization: `Bearer ${FLW_SECRET_KEY.value()}` },
+      signal: AbortSignal.timeout(15000)
+    }
+  );
+  let verification;
+  try {
+    verification = await paymentResponse.json();
+  } catch (error) {
+    logger.error("Flutterwave VIP verification returned invalid JSON.", {
+      uid: auth.uid, transactionId
+    });
+    throw new HttpsError("unavailable", "The payment provider response was invalid.");
+  }
+  const payment = verification?.data;
+  const paymentEmail = String(payment?.customer?.email || "").trim().toLowerCase();
+  const accountEmail = String(auth.token.email || "").trim().toLowerCase();
+  if (!paymentResponse.ok || verification.status !== "success" ||
+      payment?.status !== "successful" || payment.currency !== "NGN" ||
+      Math.round(Number(payment.amount) * 100) !== plan.amount * 100 ||
+      payment.tx_ref !== txRef || !accountEmail || paymentEmail !== accountEmail) {
+    logger.warn("Flutterwave VIP payment did not match the requested plan.", {
+      uid: auth.uid, transactionId, txRef
+    });
+    throw new HttpsError("failed-precondition",
+      "The payment could not be verified against this Matchday VIP plan.");
+  }
+  const transactionRef = db.collection("footballVipTransactions").doc(txRef);
+  const userRef = db.collection("users").doc(auth.uid);
+  let expiresAtMs = 0;
+  await db.runTransaction(async transaction => {
+    const [transactionSnapshot, userSnapshot] =
+      await Promise.all([transaction.get(transactionRef), transaction.get(userRef)]);
+    if (transactionSnapshot.exists) {
+      throw new HttpsError("already-exists", "This payment reference has already been used.");
+    }
+    if (!userSnapshot.exists) {
+      throw new HttpsError("failed-precondition", "Complete your Golden Eagle profile first.");
+    }
+    const previousExpiry = timestampMillis(userSnapshot.data().vipExpiresAt);
+    const startsAtMs = Math.max(Date.now(), previousExpiry);
+    expiresAtMs = startsAtMs + plan.durationMs;
+    transaction.create(transactionRef, {
+      uid: auth.uid,
+      plan: input.plan,
+      amount: plan.amount,
+      currency: "NGN",
+      transactionId,
+      txRef,
+      verifiedAt: FieldValue.serverTimestamp()
+    });
+    transaction.set(userRef, {
+      vipActive: true,
+      vipTier: input.plan,
+      vipExpiresAt: Timestamp.fromMillis(expiresAtMs),
+      vipTxRef: txRef,
+      vipActivatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+  });
+  logger.info("Matchday VIP payment verified.", { uid: auth.uid, plan: input.plan, transactionId });
+  return { vipActive: true, vipTier: input.plan, vipExpiresAtMs: expiresAtMs };
+});
+
 async function footballRecipientsForMatch(matchId) {
   const pins = await db.collectionGroup("pinnedMatches")
     .where("matchId", "==", String(matchId)).get();
-  return [...new Set(pins.docs.map(document => document.ref.parent.parent.id))];
+  const userIds = [...new Set(pins.docs.map(document => document.ref.parent.parent.id))];
+  const eligible = await Promise.all(userIds.map(async uid => {
+    const userRef = db.collection("users").doc(uid);
+    const profile = await userRef.get();
+    const user = profile.data() || {};
+    if (user.vipActive === true && timestampMillis(user.vipExpiresAt) > Date.now()) return uid;
+    const firstPin = await userRef.collection("pinnedMatches")
+      .orderBy("pinnedAt", "asc").limit(1).get();
+    return firstPin.docs[0]?.data().matchId === String(matchId) ? uid : null;
+  }));
+  return eligible.filter(Boolean);
 }
 
 async function sendFootballPush(uid, title, body, link, eventId, preferenceKey) {

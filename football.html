@@ -10,6 +10,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
+  <script src="https://checkout.flutterwave.com/v3.js"></script>
   <style>
     :root{color-scheme:dark;--bg:#080d16;--card:#111a2a;--card2:#182235;--line:#29364d;--gold:#f5c84c;--muted:#98a5ba;--green:#36d399}
     *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#17243a 0,var(--bg) 48%);color:#f7f9fc;font-family:Inter,system-ui,sans-serif}button,input,textarea,select{font:inherit}button{cursor:pointer}a{color:inherit;text-decoration:none}[hidden]{display:none!important}
@@ -23,8 +24,8 @@
     .poll{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem}.poll button{position:relative;overflow:hidden}.poll .bar{position:absolute;inset:0 auto 0 0;background:rgba(245,200,76,.22)}.poll span{position:relative;z-index:1}.points{display:flex;justify-content:space-between;border:1px solid var(--line);border-radius:.8rem;padding:.7rem;background:var(--card2)}
     .chat{height:360px;overflow:auto;display:flex;flex-direction:column;gap:.55rem;padding:.2rem}.msg{max-width:90%;border:1px solid var(--line);border-radius:.8rem;background:#0a1120;padding:.6rem;font-size:.85rem}.msg.mine{align-self:flex-end;border-color:rgba(245,200,76,.5)}.reply{border-left:2px solid var(--gold);padding-left:.45rem;margin-bottom:.35rem;color:var(--muted);font-size:.72rem}.chat-actions{display:flex;justify-content:flex-end;gap:.4rem;margin-top:.35rem}.voice-wave{width:100%;height:34px;display:block}.rec{background:#a52834}.recording{animation:pulse 1s infinite}@keyframes pulse{50%{opacity:.55}}
     .videos,.products{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:1rem}.video iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:.75rem}.product img{width:100%;height:120px;object-fit:cover;border-radius:.7rem}.promo{display:flex;justify-content:space-between;gap:1rem;align-items:center;margin:1rem 0;border:1px solid rgba(245,200,76,.5);border-radius:1rem;background:linear-gradient(90deg,#2b2108,var(--card));padding:1rem}.hidden{display:none!important}
-    .modal{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:1rem;background:rgba(0,0,0,.8)}.modal-card{width:min(440px,100%);border:1px solid var(--line);border-radius:1rem;background:var(--card);padding:1rem}.toggle{display:flex;justify-content:space-between;gap:1rem;align-items:center;border-bottom:1px solid var(--line);padding:.8rem 0}
-    @media(max-width:760px){.content-grid{grid-template-columns:1fr}.stage-number{font-size:2rem}.top{padding:.65rem .7rem;gap:.35rem}.top nav{min-width:0;gap:.3rem;overflow:hidden}.top nav .pill{padding:.42rem .5rem;font-size:.74rem;white-space:nowrap}.top nav .active{display:none}.top #accountButton{max-width:96px;overflow:hidden;text-overflow:ellipsis}.brand{min-width:0;gap:.4rem}.brand img{width:32px;height:32px;flex:0 0 auto}.brand>span{display:block;min-width:0;max-width:156px;font-size:.72rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.promo{flex-direction:column;align-items:flex-start}main{padding:.75rem}.stage-shell{margin-top:.3rem}.filters{padding-bottom:.2rem}.stage-team img{width:38px;height:38px}.stage-team strong{font-size:.72rem}.stage-body{padding:.5rem;gap:.35rem}.stage-head{padding:.5rem;gap:.3rem}.stage-head button{padding:.42rem .5rem;font-size:.7rem}.stage-live{padding:.3rem .5rem;font-size:.65rem}.prematch-card{padding:.6rem}.prematch-actions .pill{font-size:.72rem}.matches{grid-template-columns:minmax(0,1fr)}.teams{gap:.4rem}.team img{width:36px;height:36px}.team strong{font-size:.85rem}.score{font-size:1.25rem}.match{padding:.8rem}}@media(max-width:419px){.brand .gold{display:none}.brand>span{max-width:100px}.stage-head button{padding:.38rem .42rem}.stage-head #alertsButton{font-size:0}.stage-head #alertsButton:after{content:"🔔";font-size:.9rem}}
+    .modal{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:1rem;background:rgba(0,0,0,.8)}.modal-card{width:min(440px,100%);border:1px solid var(--line);border-radius:1rem;background:var(--card);padding:1rem}.toggle{display:flex;justify-content:space-between;gap:1rem;align-items:center;border-bottom:1px solid var(--line);padding:.8rem 0}.vip-modal-card{border-color:rgba(245,200,76,.65);background:linear-gradient(145deg,#241b08,var(--card) 55%)}.vip-badge{display:inline-flex;align-items:center;border:1px solid var(--gold);border-radius:999px;background:rgba(245,200,76,.12);color:var(--gold);padding:.12rem .4rem;font-size:.68rem;font-weight:900}.vip-plans{display:grid;grid-template-columns:1fr 1fr;gap:.75rem;margin:1rem 0}.vip-plan{text-align:left;border:1px solid rgba(245,200,76,.5);border-radius:.9rem;background:#111a2a;color:#fff;padding:1rem}.vip-plan strong{display:block;color:var(--gold);font-size:1.35rem}.vip-upgrade{margin-top:.55rem}.upgrade-vip-button{border-color:rgba(245,200,76,.65);color:var(--gold)}
+    @media(max-width:760px){.content-grid{grid-template-columns:1fr}.stage-number{font-size:2rem}.top{padding:.65rem .7rem;gap:.35rem}.top nav{min-width:0;gap:.3rem;overflow:hidden}.top nav .pill{padding:.42rem .5rem;font-size:.74rem;white-space:nowrap}.top nav .active{display:none}.top #accountButton{max-width:96px;overflow:hidden;text-overflow:ellipsis}.brand{min-width:0;gap:.4rem}.brand img{width:32px;height:32px;flex:0 0 auto}.brand>span{display:block;min-width:0;max-width:156px;font-size:.72rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.promo{flex-direction:column;align-items:flex-start}main{padding:.75rem}.stage-shell{margin-top:.3rem}.filters{padding-bottom:.2rem}.stage-team img{width:38px;height:38px;margin-top:12px}.stage-team strong{font-size:.72rem}.stage-body{padding:1rem .5rem .5rem;gap:.35rem}.stage-head{padding:.5rem;gap:.3rem}.stage-head button{padding:.42rem .5rem;font-size:.7rem}.stage-live{padding:.3rem .5rem;font-size:.65rem}.prematch-card{padding:.6rem}.prematch-actions .pill{font-size:.72rem}.matches{grid-template-columns:minmax(0,1fr)}.teams{gap:.4rem}.team img{width:36px;height:36px}.team strong{font-size:.85rem}.score{font-size:1.25rem}.match{padding:.8rem}}@media(max-width:419px){.brand .gold{display:none}.brand>span{max-width:100px}.stage-head button{padding:.38rem .42rem}.stage-head #alertsButton .alert-label{display:none}.stage-head #alertsButton{font-size:.9rem}.vip-plans{grid-template-columns:1fr}}
   </style>
 </head>
 <body>
@@ -42,7 +43,7 @@
         <div class="stage-head">
           <span class="stage-live">LIVE STAGE</span>
           <div class="row">
-            <button id="alertsButton" class="secondary small" type="button">🔔 Alerts</button>
+            <button id="alertsButton" class="secondary small" type="button"><span aria-hidden="true">🔔</span><span class="alert-label"> Alerts</span></button>
             <button class="secondary small" type="button" id="collapseStage">Collapse</button>
             <button class="secondary small" type="button" id="miniStage">Mini bar</button>
           </div>
@@ -140,7 +141,23 @@
       <label class="toggle">Goal updates <input id="goalAlerts" type="checkbox"></label>
       <label class="toggle">Replies to my chat <input id="replyAlerts" type="checkbox"></label>
       <button id="saveAlerts" class="primary" style="width:100%;margin-top:1rem" type="button">Save alerts</button>
+      <div class="vip-upgrade"><button id="upgradeVipButton" class="secondary upgrade-vip-button" type="button" onclick="openVipModal()">Upgrade to VIP</button></div>
       <p id="alertsStatus" class="muted"></p>
+    </section>
+  </div>
+
+  <div id="vipModal" class="modal" hidden>
+    <section class="modal-card vip-modal-card">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <div><span class="vip-badge">MATCHDAY VIP</span><h2 style="margin:.4rem 0 0">Never miss matchday</h2></div>
+        <button class="pill" type="button" id="closeVip">×</button>
+      </div>
+      <p class="muted">Unlock unlimited simultaneous match alerts and a gold VIP badge in Fan Chat.</p>
+      <div class="vip-plans">
+        <button class="vip-plan" type="button" onclick="buyFootballVip('7d')"><span>7 Days</span><strong>₦500</strong><span class="muted small">Unlimited alerts + VIP badge</span></button>
+        <button class="vip-plan" type="button" onclick="buyFootballVip('30d')"><span>30 Days</span><strong>₦1,500</strong><span class="muted small">Best value for the full month</span></button>
+      </div>
+      <p id="vipStatus" class="muted small">Secure payment is completed and verified on the Golden Eagle server.</p>
     </section>
   </div>
 
@@ -154,6 +171,7 @@
       appId: "1:120512676475:web:9f451f54ff3d36771258de"
     };
     const FIREBASE_VAPID_KEY = "BMWTG_0EDzyr3SnXvCh16GwcljEjufUijFi3naBjZRC9jasdK_q3_QfQxpkkRfFhrdx8c_x2-QI7dB4_zU5sDfM";
+    const FLUTTERWAVE_PUBLIC_KEY = "FLWPUBK-a1db7868a4f3726099f8c23ce5fd3e57-X";
     firebase.initializeApp(firebaseConfig);
     const auth = firebase.auth();
     const db = firebase.firestore();
@@ -167,7 +185,8 @@
     let currentUser = null, currentProfileName = "", allMatches = [], selectedMatch = null, statusFilter = "all", leagueFilter = "";
     let chatUnsubscribe = null, pollUnsubscribe = null, reactionUnsubscribe = null, detailTimer = null;
     let activeStageTab = "pitch", officialVideoAvailable = false, ballAnimationTimer = null;
-    let kickoffTimer = null;
+    let kickoffTimer = null, isFootballVip = false;
+    const vipProfileCache = new Map();
     let replyTarget = null, recorder = null, recordChunks = [], recordStartedAt = 0, recordTimer = null;
     const pinnedIds = new Set(JSON.parse(localStorage.getItem("goldenEagle_pinnedMatches") || "[]"));
 
@@ -191,10 +210,16 @@
       accountButton.textContent = currentUser ? (currentUser.displayName || "Account") : "Sign in";
       adminHighlightForm.hidden = currentUser?.uid !== OWNER_UID;
       currentProfileName = "";
+      isFootballVip = false;
       if (currentUser) {
         const profile = await db.collection("users").doc(currentUser.uid).get();
-        currentProfileName = profile.data()?.name || currentUser.displayName || currentUser.email || "Member";
+        const data = profile.data() || {};
+        currentProfileName = data.name || currentUser.displayName || currentUser.email || "Member";
+        const expiresAt = data.vipExpiresAt?.toMillis?.() || Date.parse(data.vipExpiresAt);
+        isFootballVip = data.vipActive === true && Number.isFinite(expiresAt) && expiresAt > Date.now();
+        vipProfileCache.set(currentUser.uid, isFootballVip);
       }
+      upgradeVipButton.hidden = isFootballVip;
       await syncPinnedMatches();
       if (selectedMatch) { subscribeChat(); subscribePoll(); subscribeReactions(); }
       loadPredictionPoints();
@@ -265,6 +290,10 @@
 
     async function togglePin(matchId) {
       const id = String(matchId);
+      if (!pinnedIds.has(id) && pinnedIds.size >= 1 && !isFootballVip) {
+        openVipModal();
+        return false;
+      }
       if (pinnedIds.has(id)) pinnedIds.delete(id); else pinnedIds.add(id);
       localStorage.setItem("goldenEagle_pinnedMatches", JSON.stringify([...pinnedIds]));
       if (currentUser) {
@@ -273,6 +302,7 @@
         else await ref.delete();
       }
       renderMatches();
+      return true;
     }
     async function syncPinnedMatches() {
       if (!currentUser) return;
@@ -353,7 +383,7 @@
         <div class="muted">${escapeHtml(localKickoff(kickoff))}</div>
         <div id="kickoffCountdown" class="countdown"></div>
         <div class="prematch-actions">
-          <button class="pill active" type="button" onclick="openAlertPreferences()">🔔 Set Kickoff Alert</button>
+          <button class="pill active" type="button" onclick="setKickoffAlert()">🔔 Set Kickoff Alert</button>
           <button class="pill" type="button" onclick="openPredictionPanel()">Make Prediction</button>
         </div>`;
       clearInterval(kickoffTimer);
@@ -380,6 +410,13 @@
       const button = document.querySelector('[data-stage-tab="poll"]');
       button?.click();
       stagePanels.scrollIntoView({ behavior:"smooth", block:"center" });
+    }
+    async function setKickoffAlert() {
+      if (!currentUser) return openAuth();
+      if (!selectedMatch) return;
+      const id = String(selectedMatch.id);
+      if (!pinnedIds.has(id) && !(await togglePin(id))) return;
+      openAlertPreferences();
     }
     document.querySelectorAll("[data-stage-tab]").forEach(button => button.onclick = () => {
       activeStageTab = button.dataset.stageTab;
@@ -459,12 +496,24 @@
 
     function subscribeChat() {
       chatUnsubscribe?.(); if (!selectedMatch) return;
-      chatUnsubscribe = db.collection("match_chats").doc(String(selectedMatch.id)).collection("messages").orderBy("createdAt","asc").limitToLast(100).onSnapshot(snapshot => {
+      chatUnsubscribe = db.collection("match_chats").doc(String(selectedMatch.id)).collection("messages").orderBy("createdAt","asc").limitToLast(100).onSnapshot(async snapshot => {
+        const authorIds = [...new Set(snapshot.docs.map(doc => doc.data().authorId)
+          .filter(id => typeof id === "string"))];
+        if (currentUser) {
+          await Promise.all(authorIds.map(async uid => {
+            if (vipProfileCache.has(uid)) return;
+            const profile = await db.collection("users").doc(uid).get();
+            const data = profile.data() || {};
+            const expiresAt = data.vipExpiresAt?.toMillis?.() || Date.parse(data.vipExpiresAt);
+            vipProfileCache.set(uid, data.vipActive === true &&
+              Number.isFinite(expiresAt) && expiresAt > Date.now());
+          }));
+        }
         matchChat.innerHTML = snapshot.docs.map(doc => {
           const msg = doc.data(); const own = msg.authorId === currentUser?.uid;
           return `<div id="message-${escapeHtml(doc.id)}" class="msg ${own ? "mine" : ""}">
             ${msg.replyTo ? `<button type="button" class="reply" onclick="jumpToMessage('${escapeHtml(msg.replyTo.id)}')"><strong>${escapeHtml(msg.replyTo.senderName)}</strong><br>${escapeHtml(msg.replyTo.textPreview)}</button>` : ""}
-            <strong>${escapeHtml(msg.authorName)}</strong><br>${msg.text ? escapeHtml(msg.text) : ""}
+            <strong>${escapeHtml(msg.authorName)}</strong> ${vipProfileCache.get(msg.authorId) ? '<span class="vip-badge">VIP</span>' : ""}<br>${msg.text ? escapeHtml(msg.text) : ""}
             ${msg.voicePath ? `<audio controls preload="none" class="voice-wave" data-voice-path="${escapeHtml(msg.voicePath)}"></audio>` : ""}
             <div class="chat-actions"><button class="secondary small" type="button" onclick="setReply('${escapeHtml(doc.id)}','${escapeHtml(msg.authorName)}','${escapeHtml((msg.text || "Voice note").slice(0,120))}')">Reply</button></div>
           </div>`;
@@ -564,6 +613,63 @@
     alertsButton.onclick=openAlertPreferences;
     saveAlerts.onclick=async()=>{if(!currentUser)return openAuth();try{if(pushAlerts.checked&&!FIREBASE_VAPID_KEY){alertsStatus.textContent="Push is not configured yet. Ask the site owner to add FIREBASE_VAPID_KEY.";return}if(pushAlerts.checked&&messaging){const permission=await Notification.requestPermission();if(permission!=="granted")throw new Error("Notification permission was not granted.");const registration=await navigator.serviceWorker.register("./firebase-messaging-sw.js");const token=await messaging.getToken({vapidKey:FIREBASE_VAPID_KEY,serviceWorkerRegistration:registration});if(!token)throw new Error("No push token was issued.");await db.collection("users").doc(currentUser.uid).collection("fcmTokens").doc(await tokenHash(token)).set({token,updatedAt:firebase.firestore.FieldValue.serverTimestamp()})}await db.collection("users").doc(currentUser.uid).collection("footballAlertPrefs").doc("preferences").set({pushEnabled:pushAlerts.checked,emailEnabled:emailAlerts.checked,kickoffEnabled:kickoffAlerts.checked,goalEnabled:goalAlerts.checked,replyEnabled:replyAlerts.checked,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});alertsStatus.textContent="Alert preferences saved."}catch(error){alertsStatus.textContent=error.message}};
     async function tokenHash(token){const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token));return [...new Uint8Array(bytes)].map(v=>v.toString(16).padStart(2,"0")).join("").slice(0,40)}
+    function openVipModal() {
+      vipStatus.textContent = "Secure payment is completed and verified on the Golden Eagle server.";
+      vipModal.hidden = false;
+    }
+    closeVip.onclick = () => { vipModal.hidden = true; };
+    async function buyFootballVip(plan) {
+      if (!["7d","30d"].includes(plan)) return;
+      if (!currentUser) {
+        vipModal.hidden = true;
+        return openAuth();
+      }
+      const amount = plan === "7d" ? 500 : 1500;
+      const txRef = `vip_${plan}_${currentUser.uid}_${Date.now()}_${crypto.getRandomValues(new Uint32Array(1))[0].toString(36)}`;
+      vipStatus.textContent = "Opening secure Flutterwave checkout…";
+      if (typeof FlutterwaveCheckout !== "function") {
+        vipStatus.textContent = "Secure checkout could not load. Refresh and try again.";
+        return;
+      }
+      FlutterwaveCheckout({
+        public_key: FLUTTERWAVE_PUBLIC_KEY,
+        tx_ref: txRef,
+        amount,
+        currency: "NGN",
+        payment_options: "card,mobilemoney,ussd,banktransfer",
+        customer: {
+          email: currentUser.email || "",
+          name: currentProfileName,
+          phone_number: currentUser.phoneNumber || ""
+        },
+        customizations: {
+          title: "Golden Eagle Matchday VIP",
+          description: plan === "7d" ? "7 days of Matchday VIP" : "30 days of Matchday VIP",
+          logo: "https://goldeneaglegsm.com/Image/app-logo.jpg"
+        },
+        callback: async response => {
+          try {
+            vipStatus.textContent = "Verifying your payment…";
+            const result = await functions.httpsCallable("verifyFootballVipPayment")({
+              plan, transactionId: String(response.transaction_id || ""), txRef: response.tx_ref || txRef
+            });
+            isFootballVip = result.data?.vipActive === true;
+            if (isFootballVip) {
+              upgradeVipButton.hidden = true;
+              vipStatus.textContent = `VIP active for ${plan === "7d" ? "7" : "30"} days.`;
+              setTimeout(() => { vipModal.hidden = true; }, 1200);
+            }
+          } catch (error) {
+            vipStatus.textContent = error.message || "The payment could not be verified.";
+          }
+        },
+        onclose: () => {
+          if (vipStatus.textContent.includes("Opening")) {
+            vipStatus.textContent = "Checkout closed. Choose a plan to try again.";
+          }
+        }
+      });
+    }
     if(messaging){messaging.onMessage(payload=>{document.title=`⚽ ${payload.notification?.title||"Match alert"}`;setTimeout(()=>document.title="Golden Eagle Live Match Center",5000)})}
 
     loadMatches();subscribeHighlights();loadFeaturedProducts();setInterval(loadMatches,180000);
