@@ -8,6 +8,15 @@ const source = fs.readFileSync(path.join(__dirname, "..", "index.js"), "utf8");
 const html = fs.readFileSync(path.join(__dirname, "..", "..", "football.html"), "utf8");
 const marketplaceHtml = fs.readFileSync(path.join(__dirname, "..", "..", "index.html"), "utf8");
 const rules = fs.readFileSync(path.join(__dirname, "..", "..", "firestore.rules"), "utf8");
+const manifest = JSON.parse(fs.readFileSync(
+  path.join(__dirname, "..", "..", "manifest.webmanifest"), "utf8"
+));
+const serviceWorker = fs.readFileSync(
+  path.join(__dirname, "..", "..", "firebase-messaging-sw.js"), "utf8"
+);
+const assetLinks = JSON.parse(fs.readFileSync(
+  path.join(__dirname, "..", "..", ".well-known", "assetlinks.json"), "utf8"
+));
 
 test("football fixtures use sanitized fallback and provider fields", () => {
   const start = source.indexOf("function fallbackFootballMatches");
@@ -233,4 +242,13 @@ test("football client contains no provider key and uses privacy-enhanced embeds"
   assert.match(source, /boostExpiresAt/);
   assert.doesNotMatch(source, /FLUTTERWAVE_SECRET_KEY/);
   assert.match(rules, /match \/marketplaceBoostPayments\/\{txRef\}/);
+  assert.equal(manifest.display, "standalone");
+  assert.equal(manifest.start_url, "./index.html");
+  assert.ok(manifest.icons.some(icon =>
+    icon.sizes === "512x512" && icon.purpose === "maskable"));
+  assert.match(html, /rel="manifest" href="\.\/manifest\.webmanifest"/);
+  assert.match(marketplaceHtml, /serviceWorker\.register/);
+  assert.match(serviceWorker, /addEventListener\("install"/);
+  assert.match(serviceWorker, /addEventListener\("fetch"/);
+  assert.equal(assetLinks[0].target.package_name, "com.goldeneagle.gsm");
 });
