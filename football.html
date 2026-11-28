@@ -526,6 +526,7 @@
         }
         matchChat.innerHTML = snapshot.docs.map(doc => {
           const msg = doc.data(); const own = msg.authorId === currentUser?.uid;
+          return `<div id="message-${escapeHtml(doc.id)}" class="msg ${own ? "mine" : ""}">
             ${msg.replyTo ? `<button type="button" class="reply" onclick="jumpToMessage('${escapeHtml(msg.replyTo.id)}')"><strong>${escapeHtml(msg.replyTo.senderName)}</strong><br>${escapeHtml(msg.replyTo.textPreview)}</button>` : ""}
             <strong>${escapeHtml(msg.authorName)}</strong> ${vipProfileCache.get(msg.authorId) ? '<span class="vip-badge">VIP</span>' : ""}<br>${msg.text ? escapeHtml(msg.text) : ""}
             ${msg.voicePath ? `<audio controls preload="none" class="voice-wave" data-voice-path="${escapeHtml(msg.voicePath)}"></audio>` : ""}
@@ -601,7 +602,7 @@
         fanChatWallpaperInput.onchange=event=>{
           if(!currentUser)return openAuth();
           const file=event.target.files?.[0];if(!file)return;
-          if(!/^image\\/(jpeg|png|webp)$/.test(file.type)||file.size>10*1024*1024){alert("Choose a JPG, PNG, or WebP image smaller than 10MB.");return}
+          if(!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>10*1024*1024){alert("Choose a JPG, PNG, or WebP image smaller than 10MB.");return}
           const reader=new FileReader();
           reader.onload=()=>{const image=new Image();image.onload=()=>{const canvas=document.createElement("canvas"),scale=Math.min(1,1600/Math.max(image.width,image.height));canvas.width=Math.round(image.width*scale);canvas.height=Math.round(image.height*scale);canvas.getContext("2d").drawImage(image,0,0,canvas.width,canvas.height);try{localStorage.setItem(fanWallpaperKey(),canvas.toDataURL("image/jpeg",.78));applyFanChatWallpaper()}catch{alert("This wallpaper is too large to save on this device.")}};image.onerror=()=>alert("The selected image is invalid.");image.src=reader.result};
           reader.onerror=()=>alert("The wallpaper image could not be loaded.");
