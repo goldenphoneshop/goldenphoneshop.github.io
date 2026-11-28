@@ -590,26 +590,26 @@
           });
           clearReply();
         };
-        function fanWallpaperKey(){return `goldenEagle_chatWallpaper:${currentUser?.uid||"guest"}`}
-        function applyFanChatWallpaper(){
-          const value=currentUser?localStorage.getItem(fanWallpaperKey()):"";
-          matchChat.style.backgroundImage=value?`linear-gradient(rgba(8,13,22,.78),rgba(8,13,22,.78)),url("${value}")`:"";
-          matchChat.style.backgroundSize=value?"cover":"";
-          matchChat.style.backgroundPosition=value?"center":"";
-          matchChat.style.backgroundRepeat=value?"no-repeat":"";
-        }
-        fanChatWallpaperButton.onclick=()=>currentUser?fanChatWallpaperInput.click():openAuth();
-        fanChatWallpaperInput.onchange=event=>{
-          if(!currentUser)return openAuth();
-          const file=event.target.files?.[0];if(!file)return;
-          if(!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>10*1024*1024){alert("Choose a JPG, PNG, or WebP image smaller than 10MB.");return}
-          const reader=new FileReader();
-          reader.onload=()=>{const image=new Image();image.onload=()=>{const canvas=document.createElement("canvas"),scale=Math.min(1,1600/Math.max(image.width,image.height));canvas.width=Math.round(image.width*scale);canvas.height=Math.round(image.height*scale);canvas.getContext("2d").drawImage(image,0,0,canvas.width,canvas.height);try{localStorage.setItem(fanWallpaperKey(),canvas.toDataURL("image/jpeg",.78));applyFanChatWallpaper()}catch{alert("This wallpaper is too large to save on this device.")}};image.onerror=()=>alert("The selected image is invalid.");image.src=reader.result};
-          reader.onerror=()=>alert("The wallpaper image could not be loaded.");
-          reader.readAsDataURL(file);event.target.value="";
-        };
         recorder.start(); recordTimer=setTimeout(()=>recorder.state==="recording"&&recorder.stop(),30000);
       } catch(error){chatRecordStatus.textContent=error.message}
+    };
+    function fanWallpaperKey(){return `goldenEagle_chatWallpaper:${currentUser?.uid||"guest"}`}
+    function applyFanChatWallpaper(){
+      const value=currentUser?localStorage.getItem(fanWallpaperKey()):"";
+      matchChat.style.backgroundImage=value?`linear-gradient(rgba(8,13,22,.78),rgba(8,13,22,.78)),url("${value}")`:"";
+      matchChat.style.backgroundSize=value?"cover":"";
+      matchChat.style.backgroundPosition=value?"center":"";
+      matchChat.style.backgroundRepeat=value?"no-repeat":"";
+    }
+    fanChatWallpaperButton.onclick=()=>currentUser?fanChatWallpaperInput.click():openAuth();
+    fanChatWallpaperInput.onchange=event=>{
+      if(!currentUser)return openAuth();
+      const file=event.target.files?.[0];if(!file)return;
+      if(!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>10*1024*1024){alert("Choose a JPG, PNG, or WebP image smaller than 10MB.");return}
+      const reader=new FileReader();
+      reader.onload=()=>{const image=new Image();image.onload=()=>{const canvas=document.createElement("canvas"),scale=Math.min(1,1600/Math.max(image.width,image.height));canvas.width=Math.round(image.width*scale);canvas.height=Math.round(image.height*scale);canvas.getContext("2d").drawImage(image,0,0,canvas.width,canvas.height);try{localStorage.setItem(fanWallpaperKey(),canvas.toDataURL("image/jpeg",.78));applyFanChatWallpaper()}catch{alert("This wallpaper is too large to save on this device.")}};image.onerror=()=>alert("The selected image is invalid.");image.src=reader.result};
+      reader.onerror=()=>alert("The wallpaper image could not be loaded.");
+      reader.readAsDataURL(file);event.target.value="";
     };
 
     function subscribePoll() {
