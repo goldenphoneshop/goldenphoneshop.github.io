@@ -14,6 +14,9 @@ const manifest = JSON.parse(fs.readFileSync(
 const serviceWorker = fs.readFileSync(
   path.join(__dirname, "..", "..", "sw.js"), "utf8"
 );
+const assetLinks = JSON.parse(fs.readFileSync(
+  path.join(__dirname, "..", "..", ".well-known", "assetlinks.json"), "utf8"
+));
 
 test("football fixtures use sanitized fallback and provider fields", () => {
   const start = source.indexOf("function fallbackFootballMatches");
@@ -253,4 +256,9 @@ test("football client contains no provider key and uses privacy-enhanced embeds"
   assert.match(html, /register\(["']\/sw\.js["']/);
   assert.match(serviceWorker, /addEventListener\("install"/);
   assert.match(serviceWorker, /addEventListener\("fetch"/);
+  assert.equal(assetLinks[0].target.package_name, "com.goldeneaglegsm.twa");
+  assert.deepEqual(assetLinks[0].target.sha256_cert_fingerprints, [
+    "D7:29:16:FC:BD:52:0F:A3:6F:23:67:C0:8C:F2:9D:36:" +
+      "DD:94:FD:AC:D1:85:A2:08:41:20:8D:A1:12:88:44:64"
+  ]);
 });

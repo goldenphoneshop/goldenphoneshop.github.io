@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "com.goldeneaglegsm.twa",
+    "sha256_cert_fingerprints": ["D7:29:16:FC:BD:52:0F:A3:6F:23:67:C0:8C:F2:9D:36:DD:94:FD:AC:D1:85:A2:08:41:20:8D:A1:12:88:44:64"]
+  }
+}]
