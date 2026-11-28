@@ -149,7 +149,7 @@ function setup(fetchMock) {
       ESCROW_TEST_REDIRECT_URL: "https://escrow-test.example.test/"
     } },
     fetch: fetchMock,
-    logger: { error() {} }
+    logger: { error() {}, warn() {}, info() {} }
   };
   context.walletCalls = [];
   context.ensurePurchaseIsVerified = async (...args) => { context.walletCalls.push(args); };
@@ -1109,6 +1109,70 @@ test("production checkout, verification and webhook use the wallet merchant key"
     body: { event: "charge.completed", data: { id: 123, tx_ref: checkout.txRef } }
   }, response);
   assert.equal(response.code, 200);
+});
+
+test("hardened Flutterwave webhook verifies HMAC and provider transaction", async () => {
+  const txRef = "vip_7d_member123_1795000000000_abc123";
+  const calls = [];
+  const { functions, context } = setup(async (url, options) => {
+    calls.push({ url, authorization: options.headers.Authorization });
+    return {
+      ok: true,
+      json: async () => ({
+        status: "success",
+        data: {
+          id: 991, tx_ref: txRef, status: "successful", amount: 500,
+          currency: "NGN", customer: { email: "member@example.test" }
+        }
+      })
+    };
+  });
+  const body = {
+    event: "charge.completed",
+    data: { id: 991, tx_ref: txRef }
+  };
+  const rawBody = Buffer.from(JSON.stringify(body));
+  const signature = crypto.createHmac("sha256", "test-webhook-hash")
+    .update(rawBody).digest("hex");
+  let fulfilled = null;
+  context.fulfillFootballVipWebhook = async (payment, transactionId, ref) => {
+    fulfilled = { payment, transactionId, ref };
+    return { kind: "vip", duplicate: true };
+  };
+  const response = {
+    code: null,
+    status(code) { this.code = code; return this; },
+    body: null,
+    send(value) { this.body = value; }
+  };
+  await functions.flutterwaveWebhook({
+    method: "POST",
+    body,
+    rawBody,
+    get: header => header === "flutterwave-signature" ? signature : ""
+  }, response);
+  assert.equal(response.code, 200);
+  assert.match(calls[0].url, /\/transactions\/991\/verify$/);
+  assert.equal(calls[0].authorization, "Bearer FLWSECK_TEST-test");
+  assert.equal(fulfilled.ref, txRef);
+  assert.equal(fulfilled.transactionId, "991");
+  assert.equal(fulfilled.payment.status, "successful");
+});
+
+test("hardened Flutterwave webhook rejects invalid signatures", async () => {
+  const { functions } = setup();
+  const response = {
+    code: null,
+    status(code) { this.code = code; return this; },
+    send() {}
+  };
+  await functions.flutterwaveWebhook({
+    method: "POST",
+    body: { event: "charge.completed", data: { id: 1, tx_ref: "vip_x" } },
+    rawBody: Buffer.from("tampered"),
+    get: () => "invalid"
+  }, response);
+  assert.equal(response.code, 401);
 });
 
 test("escrow payment functions bind the synchronized Flutterwave secret", () => {

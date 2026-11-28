@@ -2261,6 +2261,221 @@ exports.flutterwaveWalletWebhook = onRequest(
   }
 );
 
+function webhookSignatureIsValid(request) {
+  const configuredHash = FLW_SECRET_HASH.value();
+  if (typeof configuredHash !== "string" || !configuredHash) return false;
+  const verifHash = String(request.get("verif-hash") || "");
+  if (verifHash) {
+    const supplied = Buffer.from(verifHash);
+    const expected = Buffer.from(configuredHash);
+    return supplied.length === expected.length &&
+      crypto.timingSafeEqual(supplied, expected);
+  }
+  const signature = String(request.get("flutterwave-signature") || "")
+    .replace(/^sha256=/i, "").trim().toLowerCase();
+  if (!/^[a-f0-9]{64}$/.test(signature)) return false;
+  const rawBody = Buffer.isBuffer(request.rawBody)
+    ? request.rawBody
+    : Buffer.from(JSON.stringify(request.body || {}));
+  const expected = crypto.createHmac("sha256", configuredHash)
+    .update(rawBody).digest("hex");
+  const supplied = Buffer.from(signature);
+  const expectedBuffer = Buffer.from(expected);
+  return supplied.length === expectedBuffer.length &&
+    crypto.timingSafeEqual(supplied, expectedBuffer);
+}
+
+async function verifyFlutterwaveWebhookTransaction(transactionId, txRef) {
+  if (!/^\d{1,32}$/.test(transactionId) || typeof txRef !== "string" ||
+      txRef.length > 300) {
+    throw new HttpsError("invalid-argument", "The webhook transaction details are invalid.");
+  }
+  const response = await fetch(
+    `https://api.flutterwave.com/v3/transactions/${encodeURIComponent(transactionId)}/verify`,
+    {
+      headers: { Authorization: `Bearer ${FLW_SECRET_KEY.value()}` },
+      signal: AbortSignal.timeout(15000)
+    }
+  );
+  const verification = await response.json();
+  const payment = verification?.data;
+  if (!response.ok || verification.status !== "success" ||
+      String(payment?.id || "") !== transactionId ||
+      payment?.status !== "successful" || payment?.tx_ref !== txRef) {
+    throw new HttpsError("failed-precondition",
+      "The webhook payment could not be re-verified.");
+  }
+  return payment;
+}
+
+function parseFootballVipTxRef(txRef) {
+  const match = /^vip_(7d|30d)_(.+)_([0-9]+)_([a-z0-9]+)$/.exec(txRef);
+  return match ? { planId: match[1], uid: match[2] } : null;
+}
+
+async function fulfillFootballVipWebhook(payment, transactionId, txRef) {
+  const parsed = parseFootballVipTxRef(txRef);
+  const plan = FOOTBALL_VIP_PLANS[parsed?.planId];
+  if (!parsed || !plan || payment.currency !== "NGN" ||
+      Math.round(Number(payment.amount) * 100) !== plan.amount * 100) {
+    throw new HttpsError("failed-precondition", "The VIP webhook payment does not match a plan.");
+  }
+  const account = await getAuth().getUser(parsed.uid);
+  if (!account.email ||
+      String(payment.customer?.email || "").toLowerCase() !== account.email.toLowerCase()) {
+    throw new HttpsError("failed-precondition", "The VIP payment email does not match the account.");
+  }
+  const transactionRef = db.collection("footballVipTransactions").doc(txRef);
+  const userRef = db.collection("users").doc(parsed.uid);
+  let duplicate = false;
+  await db.runTransaction(async transaction => {
+    const [usedPayment, userSnapshot] =
+      await Promise.all([transaction.get(transactionRef), transaction.get(userRef)]);
+    if (usedPayment.exists) {
+      duplicate = true;
+      return;
+    }
+    if (!userSnapshot.exists) {
+      throw new HttpsError("failed-precondition", "The VIP account profile is missing.");
+    }
+    const expiresAtMs = Math.max(Date.now(),
+      timestampMillis(userSnapshot.data().vipExpiresAt)) + plan.durationMs;
+    transaction.create(transactionRef, {
+      uid: parsed.uid,
+      plan: parsed.planId,
+      amount: plan.amount,
+      currency: "NGN",
+      transactionId,
+      txRef,
+      verifiedAt: FieldValue.serverTimestamp()
+    });
+    transaction.set(userRef, {
+      vipActive: true,
+      vipTier: parsed.planId,
+      vipExpiresAt: Timestamp.fromMillis(expiresAtMs),
+      vipTxRef: txRef,
+      vipActivatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+  });
+  return { kind: "vip", duplicate };
+}
+
+async function parseMarketplaceBoostTxRef(txRef) {
+  const match = /^boost_(.+)_([A-Za-z0-9_-]+)_([0-9]+)_([a-z0-9]+)$/.exec(txRef);
+  if (!match) return null;
+  const prefix = match[1] + "_" + match[2];
+  const parts = prefix.split("_");
+  for (let index = 1; index < parts.length; index += 1) {
+    const productId = parts.slice(0, index).join("_");
+    const uid = parts.slice(index).join("_");
+    const product = await db.collection("products").doc(productId).get();
+    if (product.exists && product.data().ownerUid === uid) {
+      return { productId, uid };
+    }
+  }
+  return null;
+}
+
+async function fulfillMarketplaceBoostWebhook(payment, transactionId, txRef) {
+  const parsed = await parseMarketplaceBoostTxRef(txRef);
+  if (!parsed || payment.currency !== "NGN" ||
+      !Number.isFinite(Number(payment.amount)) ||
+      Number(payment.amount) < PAID_PRODUCT_BOOST_AMOUNT) {
+    throw new HttpsError("failed-precondition",
+      "The marketplace boost webhook payment is invalid.");
+  }
+  const account = await getAuth().getUser(parsed.uid);
+  if (!account.email ||
+      String(payment.customer?.email || "").toLowerCase() !== account.email.toLowerCase()) {
+    throw new HttpsError("failed-precondition",
+      "The boost payment email does not match the vendor.");
+  }
+  const paymentRef = db.collection("marketplaceBoostPayments").doc(txRef);
+  const productRef = db.collection("products").doc(parsed.productId);
+  let duplicate = false;
+  await db.runTransaction(async transaction => {
+    const [usedPayment, productSnapshot] =
+      await Promise.all([transaction.get(paymentRef), transaction.get(productRef)]);
+    if (usedPayment.exists) {
+      duplicate = true;
+      return;
+    }
+    if (!productSnapshot.exists || productSnapshot.data().ownerUid !== parsed.uid) {
+      throw new HttpsError("failed-precondition", "The boosted listing no longer belongs to the vendor.");
+    }
+    const boostExpiresAtMs = Math.max(Date.now(),
+      timestampMillis(productSnapshot.data().boostExpiresAt)) +
+      PAID_PRODUCT_BOOST_DURATION_MS;
+    const boostExpiresAt = Timestamp.fromMillis(boostExpiresAtMs);
+    transaction.create(paymentRef, {
+      uid: parsed.uid,
+      productId: parsed.productId,
+      txRef,
+      transactionId,
+      amount: Number(payment.amount),
+      currency: "NGN",
+      verifiedAt: FieldValue.serverTimestamp()
+    });
+    transaction.update(productRef, {
+      boosted: true,
+      boostExpiresAt,
+      boostedUntil: boostExpiresAt,
+      boostedBy: parsed.uid,
+      boostedAt: FieldValue.serverTimestamp()
+    });
+  });
+  return { kind: "boost", duplicate };
+}
+
+exports.flutterwaveWebhook = onRequest(
+  { secrets: [FLW_SECRET_KEY, FLW_SECRET_HASH] },
+  async (request, response) => {
+    if (request.method !== "POST") {
+      response.status(405).send("Method not allowed.");
+      return;
+    }
+    if (!webhookSignatureIsValid(request)) {
+      response.status(401).send("Invalid webhook signature.");
+      return;
+    }
+    const event = String(request.body?.event || "");
+    if (!["charge.completed", "charge.succeeded"].includes(event)) {
+      response.status(200).send("Ignored event.");
+      return;
+    }
+    const data = request.body?.data || {};
+    const transactionId = String(data.id || "");
+    const txRef = String(data.tx_ref || "");
+    try {
+      const payment = await verifyFlutterwaveWebhookTransaction(transactionId, txRef);
+      let result;
+      if (txRef.startsWith("vip_")) {
+        result = await fulfillFootballVipWebhook(payment, transactionId, txRef);
+      } else if (txRef.startsWith("boost_")) {
+        result = await fulfillMarketplaceBoostWebhook(payment, transactionId, txRef);
+      } else if (txRef.startsWith("escrow-")) {
+        result = await verifyEscrowTransaction(
+          txRef, transactionId, FLW_SECRET_KEY.value(), payment
+        );
+      } else {
+        response.status(200).send("Unrecognized transaction reference.");
+        return;
+      }
+      logger.info("Flutterwave webhook payment processed.", {
+        transactionId, txRef, kind: result?.kind || "escrow",
+        duplicate: result?.duplicate || result?.alreadyVerified || false
+      });
+      response.status(200).send("Event processed.");
+    } catch (error) {
+      logger.error("Flutterwave webhook verification failed.", {
+        transactionId, txRef, message: error.message
+      });
+      response.status(error instanceof HttpsError ? 400 : 500)
+        .send("Event requires reconciliation.");
+    }
+  }
+);
+
 function escrowAmountKobo(amount, allowZero = false) {
   if (typeof amount !== "number" || !Number.isFinite(amount) ||
       amount < 0 || (!allowZero && amount === 0)) {
@@ -2898,7 +3113,7 @@ exports.initiateEscrowCheckout = onCall(
   }
 );
 
-async function verifyEscrowTransaction(txRef, transactionId, secret) {
+async function verifyEscrowTransaction(txRef, transactionId, secret, verifiedPayment = null) {
   if (typeof txRef !== "string" || !/^escrow-[0-9a-f-]{36}$/i.test(txRef) ||
       typeof transactionId !== "string" || !/^\d{1,32}$/.test(transactionId)) {
     throw new HttpsError("invalid-argument", "The payment reference is invalid.");
@@ -2907,21 +3122,27 @@ async function verifyEscrowTransaction(txRef, transactionId, secret) {
   const pendingSnapshot = await pendingRef.get();
   if (!pendingSnapshot.exists) throw new HttpsError("not-found", "Escrow payment not found.");
   const pending = pendingSnapshot.data();
-  const response = await fetch(
-    `https://api.flutterwave.com/v3/transactions/${transactionId}/verify`,
-    { headers: { Authorization: `Bearer ${secret}` }, signal: AbortSignal.timeout(15000) }
-  );
-  if (!response.ok) throw new HttpsError("unavailable", "Flutterwave could not verify the payment.");
-  const verification = await response.json();
-  const payment = verification.data;
-  if (verification.status === "success" && payment?.status === "failed" &&
+  let verification = null;
+  let payment = verifiedPayment;
+  if (!payment) {
+    const response = await fetch(
+      `https://api.flutterwave.com/v3/transactions/${transactionId}/verify`,
+      { headers: { Authorization: `Bearer ${secret}` }, signal: AbortSignal.timeout(15000) }
+    );
+    if (!response.ok) {
+      throw new HttpsError("unavailable", "Flutterwave could not verify the payment.");
+    }
+    verification = await response.json();
+    payment = verification.data;
+  }
+  if ((!verification || verification.status === "success") && payment?.status === "failed" &&
       String(payment.id) === transactionId && payment.tx_ref === txRef) {
     await releaseExpiredEscrowStock(txRef, Date.now(), true);
     return { orderId: txRef, status: "FAILED" };
   }
   const paidKobo = Number(payment?.amount) * 100;
   const expectedKobo = escrowAmountKobo(pending.totalPaid);
-  if (verification.status !== "success" || payment?.status !== "successful" ||
+  if (verification && verification.status !== "success" || payment?.status !== "successful" ||
       String(payment.id) !== transactionId || payment.tx_ref !== txRef || payment.currency !== "NGN" ||
       !Number.isFinite(paidKobo) || Math.abs(paidKobo - expectedKobo) > 0.00001 ||
       String(payment.customer?.email || "").toLowerCase() !== pending.email.toLowerCase()) {
