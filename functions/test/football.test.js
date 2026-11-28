@@ -12,7 +12,7 @@ const manifest = JSON.parse(fs.readFileSync(
   path.join(__dirname, "..", "..", "manifest.webmanifest"), "utf8"
 ));
 const serviceWorker = fs.readFileSync(
-  path.join(__dirname, "..", "..", "firebase-messaging-sw.js"), "utf8"
+  path.join(__dirname, "..", "..", "service-worker.js"), "utf8"
 );
 const assetLinks = JSON.parse(fs.readFileSync(
   path.join(__dirname, "..", "..", ".well-known", "assetlinks.json"), "utf8"
