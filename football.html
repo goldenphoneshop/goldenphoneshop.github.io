@@ -80,6 +80,8 @@
       </div>
       <div id="statsPanel" class="hidden"><h3>Statistics & lineups</h3><div id="statsContent" class="content-grid"></div></div>
       <div id="chatPanel" class="hidden">
+        <input id="fanChatWallpaperInput" type="file" accept="image/jpeg,image/png,image/webp" class="hidden">
+        <div class="row" style="justify-content:flex-end;margin-bottom:.5rem"><button class="secondary small" id="fanChatWallpaperButton" type="button">🖼️ Wallpaper</button></div>
         <div id="replyContext" class="hidden card" style="margin-bottom:.6rem"></div>
         <div id="matchChat" class="chat"></div>
         <div id="chatRecordStatus" class="muted small"></div>
@@ -233,6 +235,7 @@
       upgradeVipButton.hidden = isFootballVip;
       await syncPinnedMatches();
       if (selectedMatch) { subscribeChat(); subscribePoll(); subscribeReactions(); }
+      applyFanChatWallpaper();
       loadPredictionPoints();
     });
     accountButton.onclick = () => currentUser ? openAlertPreferences() : openAuth();
@@ -507,6 +510,7 @@
 
     function subscribeChat() {
       chatUnsubscribe?.(); if (!selectedMatch) return;
+      applyFanChatWallpaper();
       chatUnsubscribe = db.collection("match_chats").doc(String(selectedMatch.id)).collection("messages").orderBy("createdAt","asc").limitToLast(100).onSnapshot(async snapshot => {
         const authorIds = [...new Set(snapshot.docs.map(doc => doc.data().authorId)
           .filter(id => typeof id === "string"))];
@@ -522,11 +526,11 @@
         }
         matchChat.innerHTML = snapshot.docs.map(doc => {
           const msg = doc.data(); const own = msg.authorId === currentUser?.uid;
-          return `<div id="message-${escapeHtml(doc.id)}" class="msg ${own ? "mine" : ""}">
             ${msg.replyTo ? `<button type="button" class="reply" onclick="jumpToMessage('${escapeHtml(msg.replyTo.id)}')"><strong>${escapeHtml(msg.replyTo.senderName)}</strong><br>${escapeHtml(msg.replyTo.textPreview)}</button>` : ""}
             <strong>${escapeHtml(msg.authorName)}</strong> ${vipProfileCache.get(msg.authorId) ? '<span class="vip-badge">VIP</span>' : ""}<br>${msg.text ? escapeHtml(msg.text) : ""}
             ${msg.voicePath ? `<audio controls preload="none" class="voice-wave" data-voice-path="${escapeHtml(msg.voicePath)}"></audio>` : ""}
-            <div class="chat-actions"><button class="secondary small" type="button" onclick="setReply('${escapeHtml(doc.id)}','${escapeHtml(msg.authorName)}','${escapeHtml((msg.text || "Voice note").slice(0,120))}')">Reply</button></div>
+            <div class="chat-actions"><button class="secondary small" type="button" onclick="setReply('${escapeHtml(doc.id)}','${escapeHtml(msg.authorName)}','${escapeHtml((msg.text || "Voice note").slice(0,120))}')">Reply</button>${own ? `<button class="secondary small" type="button" onclick="deleteMatchMessage('${escapeHtml(doc.id)}','${escapeHtml(msg.voicePath || "")}')">Delete</button>` : ""}</div>
+            <div class="chat-actions">${["👍","👎","❤️","😂","🤣","😊","😮","😢","😡","🔥","👏","🙏","🎉","⚽","🏆","💯","😍","🤝"].map(emoji => `<button class="secondary small" type="button" onclick="replyWithEmoji('${escapeHtml(doc.id)}','${escapeHtml(msg.authorName)}','${emoji}','${escapeHtml((msg.text || "Voice note").slice(0,120))}')">${emoji}</button>`).join("")}</div>
           </div>`;
         }).join("");
         matchChat.querySelectorAll("[data-voice-path]").forEach(async audio => {
@@ -537,6 +541,12 @@
       });
     }
     function setReply(id,name,text){ replyTarget={id,senderName:name,textPreview:text}; replyContext.hidden=false; replyContext.innerHTML=`<div class="row" style="justify-content:space-between"><span>Replying to <strong>${escapeHtml(name)}</strong><br><span class="muted">${escapeHtml(text)}</span></span><button class="secondary" type="button" onclick="clearReply()">×</button></div>`; }
+    function replyWithEmoji(id,name,emoji,text){if(!currentUser)return openAuth();setReply(id,name,text);chatMessage.value=emoji;chatMessage.focus()}
+    async function deleteMatchMessage(messageId){
+      if(!currentUser||!selectedMatch||!confirm("Delete your message for everyone?"))return;
+      try{await db.collection("match_chats").doc(String(selectedMatch.id)).collection("messages").doc(messageId).delete()}
+      catch(error){alert(error.message||"The message could not be deleted.")}
+    }
     function clearReply(){replyTarget=null;replyContext.hidden=true;replyContext.textContent=""}
     function jumpToMessage(id){document.getElementById(`message-${id}`)?.scrollIntoView({behavior:"smooth",block:"center"})}
     chatForm.onsubmit = sendMatchMessage;
@@ -578,6 +588,24 @@
             ...(replyTarget?{replyTo:replyTarget}:{})
           });
           clearReply();
+        };
+        function fanWallpaperKey(){return `goldenEagle_chatWallpaper:${currentUser?.uid||"guest"}`}
+        function applyFanChatWallpaper(){
+          const value=currentUser?localStorage.getItem(fanWallpaperKey()):"";
+          matchChat.style.backgroundImage=value?`linear-gradient(rgba(8,13,22,.78),rgba(8,13,22,.78)),url("${value}")`:"";
+          matchChat.style.backgroundSize=value?"cover":"";
+          matchChat.style.backgroundPosition=value?"center":"";
+          matchChat.style.backgroundRepeat=value?"no-repeat":"";
+        }
+        fanChatWallpaperButton.onclick=()=>currentUser?fanChatWallpaperInput.click():openAuth();
+        fanChatWallpaperInput.onchange=event=>{
+          if(!currentUser)return openAuth();
+          const file=event.target.files?.[0];if(!file)return;
+          if(!/^image\\/(jpeg|png|webp)$/.test(file.type)||file.size>10*1024*1024){alert("Choose a JPG, PNG, or WebP image smaller than 10MB.");return}
+          const reader=new FileReader();
+          reader.onload=()=>{const image=new Image();image.onload=()=>{const canvas=document.createElement("canvas"),scale=Math.min(1,1600/Math.max(image.width,image.height));canvas.width=Math.round(image.width*scale);canvas.height=Math.round(image.height*scale);canvas.getContext("2d").drawImage(image,0,0,canvas.width,canvas.height);try{localStorage.setItem(fanWallpaperKey(),canvas.toDataURL("image/jpeg",.78));applyFanChatWallpaper()}catch{alert("This wallpaper is too large to save on this device.")}};image.onerror=()=>alert("The selected image is invalid.");image.src=reader.result};
+          reader.onerror=()=>alert("The wallpaper image could not be loaded.");
+          reader.readAsDataURL(file);event.target.value="";
         };
         recorder.start(); recordTimer=setTimeout(()=>recorder.state==="recording"&&recorder.stop(),30000);
       } catch(error){chatRecordStatus.textContent=error.message}

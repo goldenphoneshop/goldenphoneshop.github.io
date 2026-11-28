@@ -5786,6 +5786,48 @@ exports.sendGoldenChatMessage = onCall(async request => {
   return { sent: true, duplicate, messageId, coinsRemaining };
 });
 
+exports.deleteGoldenChatMessage = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  const { chatId, messageId } = request.data || {};
+  if (typeof chatId !== "string" || !/^chat_[a-f0-9]{40}$/.test(chatId) ||
+      typeof messageId !== "string" || !/^[A-Za-z0-9_-]{20}$/.test(messageId)) {
+    throw new HttpsError("invalid-argument", "Choose a valid Golden Chat message.");
+  }
+  const chatRef = db.collection("goldenChats").doc(chatId);
+  const messageRef = chatRef.collection("messages").doc(messageId);
+  const [chat, message] = await Promise.all([chatRef.get(), messageRef.get()]);
+  if (!chat.exists || !chat.data().participantIds?.includes(auth.uid)) {
+    throw new HttpsError("permission-denied", "You are not a participant in this conversation.");
+  }
+  if (!message.exists) return { deleted: true, alreadyDeleted: true };
+  if (message.data().senderUid !== auth.uid) {
+    throw new HttpsError("permission-denied", "You can only delete your own messages.");
+  }
+  await messageRef.delete();
+  const latest = await chatRef.collection("messages")
+    .orderBy("createdAt", "desc").limit(1).get();
+  if (chat.data().lastMessageId === messageId) {
+    if (latest.empty) {
+      await chatRef.set({
+        lastMessage: "",
+        lastMessageType: "",
+        lastMessageId: "",
+        lastMessageAt: FieldValue.delete()
+      }, { merge: true });
+    } else {
+      const next = latest.docs[0];
+      const data = next.data();
+      await chatRef.set({
+        lastMessage: String(data.text || (data.type === "voice" ? "Voice note" : "Media")),
+        lastMessageType: String(data.type || "text"),
+        lastMessageId: next.id,
+        lastMessageAt: data.createdAt || FieldValue.serverTimestamp()
+      }, { merge: true });
+    }
+  }
+  return { deleted: true, alreadyDeleted: false };
+});
+
 exports.markGoldenChatRead = onCall(async request => {
   const auth = requireVerifiedUser(request);
   const { chatId, messageId } = request.data || {};
@@ -6597,5 +6639,44 @@ exports.deleteCommunityCommentVoice = onDocumentDeleted(
       postId: event.params.postId,
       commentId: event.params.commentId
     });
+  }
+);
+
+exports.deleteGoldenChatMessageMedia = onDocumentDeleted(
+  "goldenChats/{chatId}/messages/{messageId}",
+  async event => {
+    const message = event.data?.data();
+    const mediaPath = message?.mediaPath;
+    if (!mediaPath) return;
+    const expectedPath =
+      `golden-chat-media/${event.params.chatId}/${message.senderUid}/${event.params.messageId}`;
+    if (mediaPath !== expectedPath) {
+      logger.warn("Skipped cleanup for an unexpected Golden Chat media path.", {
+        chatId: event.params.chatId,
+        messageId: event.params.messageId
+      });
+      return;
+    }
+    await getStorage().bucket().file(mediaPath).delete({ ignoreNotFound: true });
+  }
+);
+
+exports.deleteMatchChatVoice = onDocumentDeleted(
+  "match_chats/{matchId}/messages/{messageId}",
+  async event => {
+    const message = event.data?.data();
+    const voicePath = message?.voicePath;
+    if (!voicePath) return;
+    const expectedPattern = new RegExp(
+      `^match_voice_notes/${event.params.matchId}/${message.authorId}_[0-9]+\\.(webm|mp4)$`
+    );
+    if (!expectedPattern.test(voicePath)) {
+      logger.warn("Skipped cleanup for an unexpected match voice note path.", {
+        matchId: event.params.matchId,
+        messageId: event.params.messageId
+      });
+      return;
+    }
+    await getStorage().bucket().file(voicePath).delete({ ignoreNotFound: true });
   }
 );

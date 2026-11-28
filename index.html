@@ -666,6 +666,8 @@
                             </div>
                         </div>
                         <div class="flex flex-shrink-0 items-center gap-1">
+                            <input id="goldenChatWallpaperInput" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" onchange="setChatWallpaper(event)">
+                            <button type="button" onclick="document.getElementById('goldenChatWallpaperInput').click()" title="Change chat wallpaper" class="h-9 w-9 rounded-lg border border-darkBorder text-gray-300 hover:text-gold" aria-label="Change chat wallpaper"><i class="fa-solid fa-image"></i></button>
                             <button type="button" onclick="openChatContactsModal()" title="Find followers and following" class="flex h-9 items-center gap-1.5 rounded-lg border border-gold/40 px-2 text-[10px] font-semibold text-gold hover:bg-gold/10 sm:px-3" aria-label="Find followers and following to start a conversation">
                                 <i class="fa-solid fa-user-plus" aria-hidden="true"></i><span class="hidden sm:inline">New chat</span>
                             </button>
@@ -687,6 +689,18 @@
                             <button type="button" onclick="insertChatText('👍')" class="rounded-lg px-2 py-1 text-xl hover:bg-darkCard" aria-label="Add thumbs up emoji">👍</button>
                             <button type="button" onclick="insertChatText('🙏')" class="rounded-lg px-2 py-1 text-xl hover:bg-darkCard" aria-label="Add folded hands emoji">🙏</button>
                             <button type="button" onclick="insertChatText('🎉')" class="rounded-lg px-2 py-1 text-xl hover:bg-darkCard" aria-label="Add celebration emoji">🎉</button>
+                            <button type="button" onclick="insertChatText('😢')" class="rounded-lg px-2 py-1 text-xl hover:bg-darkCard">😢</button>
+                            <button type="button" onclick="insertChatText('😍')" class="rounded-lg px-2 py-1 text-xl hover:bg-darkCard">😍</button>
+                            <button type="button" onclick="insertChatText('😮')" class="rounded-lg px-2 py-1 text-xl hover:bg-darkCard">😮</button>
+                            <button type="button" onclick="insertChatText('😡')" class="rounded-lg px-2 py-1 text-xl hover:bg-darkCard">😡</button>
+                            <button type="button" onclick="insertChatText('🔥')" class="rounded-lg px-2 py-1 text-xl hover:bg-darkCard">🔥</button>
+                            <button type="button" onclick="insertChatText('👏')" class="rounded-lg px-2 py-1 text-xl hover:bg-darkCard">👏</button>
+                            <button type="button" onclick="insertChatText('🤝')" class="rounded-lg px-2 py-1 text-xl hover:bg-darkCard">🤝</button>
+                            <button type="button" onclick="insertChatText('💯')" class="rounded-lg px-2 py-1 text-xl hover:bg-darkCard">💯</button>
+                            <button type="button" onclick="insertChatText('⚽')" class="rounded-lg px-2 py-1 text-xl hover:bg-darkCard">⚽</button>
+                            <button type="button" onclick="insertChatText('🏆')" class="rounded-lg px-2 py-1 text-xl hover:bg-darkCard">🏆</button>
+                            <button type="button" onclick="insertChatText('🤔')" class="rounded-lg px-2 py-1 text-xl hover:bg-darkCard">🤔</button>
+                            <button type="button" onclick="insertChatText('🥳')" class="rounded-lg px-2 py-1 text-xl hover:bg-darkCard">🥳</button>
                         </div>
                         <div class="w-full border-t border-darkBorder pt-2">
                             <p class="mb-2 text-[10px] font-semibold uppercase text-gray-500">Stickers · preview</p>
@@ -2809,6 +2823,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         async function openRecentlyViewedPage() {
+            if (!currentUser) {
+                showToast('Sign in to view your private Recently viewed history.', 'info');
+                openAuthModal('signin');
+                return;
+            }
             toggleSideMenu(false);
             setGoldenChatFullscreen(false);
             closeChatContactsModal();
@@ -2822,7 +2841,6 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.body.classList.add('recently-viewing');
             renderRecentlyViewed();
             window.scrollTo({ top: 0, behavior: 'smooth' });
-            if (!currentUser) return;
             try {
                 const result = await firebaseFunctions.httpsCallable('listProfileViewers')();
                 renderRecentlyViewedPeople(result.data?.viewers || [], 'profileViewersList', 'viewed you');
@@ -6143,6 +6161,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('chatThreadTitle').textContent = other.name || 'Marketplace member';
             document.getElementById('chatThreadSubtitle').textContent =
                 `${other.role || 'Member'} · Messages charged to sender only`;
+            applyChatWallpaper();
             document.getElementById('chatComposer').classList.remove('hidden');
             document.getElementById('chatMessageInput').disabled = Boolean(chatSendRetry && chatSendRetry.chatId !== chatId);
             renderGoldenChatListFromCurrent();
@@ -6396,6 +6415,30 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 reply.textContent = 'Reply';
                 reply.setAttribute('aria-label', `Reply to message from ${message.senderName || 'Marketplace member'}`);
                 reply.addEventListener('click', () => setGoldenChatReply(entry.doc.id, message, chatId));
+                const reactions = document.createElement('div');
+                reactions.className = 'flex flex-wrap gap-1 pt-1';
+                ['👍', '👎', '❤️', '😂', '🤣', '😊', '😮', '😢', '😡',
+                    '🔥', '👏', '🙏', '🎉', '⚽', '🏆', '💯', '😍', '🤝'].forEach(emoji => {
+                    const reaction = document.createElement('button');
+                    reaction.type = 'button';
+                    reaction.className = 'rounded-full border border-darkBorder bg-darkBg px-2 py-1 text-sm hover:border-gold';
+                    reaction.textContent = emoji;
+                    reaction.setAttribute('aria-label', `Reply with ${emoji}`);
+                    reaction.addEventListener('click', () => {
+                        setGoldenChatReply(entry.doc.id, message, chatId);
+                        insertChatText(emoji);
+                    });
+                    reactions.appendChild(reaction);
+                });
+                bubble.appendChild(reactions);
+                if (message.senderUid === currentUser?.uid) {
+                    const remove = document.createElement('button');
+                    remove.type = 'button';
+                    remove.className = 'text-[10px] font-semibold text-red-300 hover:underline';
+                    remove.textContent = 'Delete';
+                    remove.addEventListener('click', () => deleteGoldenChatMessage(chatId, entry.doc.id));
+                    bubble.appendChild(remove);
+                }
                 bubble.appendChild(reply);
                 if (message.type === 'text') enableGoldenChatSwipeReply(bubble, entry.doc.id, message, chatId);
                 row.appendChild(bubble);
@@ -6404,6 +6447,68 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             container.scrollTop = container.scrollHeight;
             activeGoldenChatLatestMessageId = snapshot.docs[0]?.id || null;
             if (activeGoldenChatLatestMessageId) acknowledgeGoldenChatRead(chatId, activeGoldenChatLatestMessageId);
+        }
+
+        async function deleteGoldenChatMessage(chatId, messageId) {
+            if (!currentUser || !confirm('Delete your message for everyone?')) return;
+            try {
+                await firebaseFunctions.httpsCallable('deleteGoldenChatMessage')({ chatId, messageId });
+                showToast('Message deleted.', 'success');
+            } catch (error) {
+                console.error('Unable to delete Golden Chat message.', error);
+                showToast(error.message || 'The message could not be deleted.', 'error');
+            }
+        }
+
+        function chatWallpaperStorageKey() {
+            return `goldenEagle_chatWallpaper:${currentUser?.uid || 'guest'}`;
+        }
+
+        function applyChatWallpaper() {
+            const surface = document.getElementById('chatMessages');
+            if (!surface) return;
+            const image = currentUser ? localStorage.getItem(chatWallpaperStorageKey()) : "";
+            surface.style.backgroundImage = image
+                ? `linear-gradient(rgba(11,15,25,.78),rgba(11,15,25,.78)),url("${image}")`
+                : "";
+            surface.style.backgroundSize = image ? "cover" : "";
+            surface.style.backgroundPosition = image ? "center" : "";
+            surface.style.backgroundRepeat = image ? "no-repeat" : "";
+        }
+
+        function setChatWallpaper(event) {
+            if (!currentUser) return openAuthModal('signin');
+            const file = event.target.files?.[0];
+            if (!file) return;
+            if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 10 * 1024 * 1024) {
+                showToast('Choose a JPG, PNG, or WebP image smaller than 10MB.', 'error');
+                event.target.value = "";
+                return;
+            }
+            const reader = new FileReader();
+            reader.onerror = () => showToast('The wallpaper image could not be loaded.', 'error');
+            reader.onload = () => {
+                const image = new Image();
+                image.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
+                    canvas.width = Math.round(image.width * scale);
+                    canvas.height = Math.round(image.height * scale);
+                    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+                    const wallpaper = canvas.toDataURL('image/jpeg', .78);
+                    try {
+                        localStorage.setItem(chatWallpaperStorageKey(), wallpaper);
+                        applyChatWallpaper();
+                        showToast('Chat wallpaper updated on this device.', 'success');
+                    } catch (error) {
+                        showToast('This wallpaper is too large to save on this device.', 'error');
+                    }
+                };
+                image.onerror = () => showToast('The selected image is invalid.', 'error');
+                image.src = reader.result;
+            };
+            reader.readAsDataURL(file);
+            event.target.value = "";
         }
 
         function acknowledgeGoldenChatRead(chatId, messageId) {

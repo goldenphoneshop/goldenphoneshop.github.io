@@ -254,6 +254,17 @@ test("football client contains no provider key and uses privacy-enhanced embeds"
   assert.match(marketplaceHtml, /serviceWorker\.register/);
   assert.match(marketplaceHtml, /register\(['"]\/sw\.js['"]/);
   assert.match(html, /register\(["']\/sw\.js["']/);
+  assert.match(marketplaceHtml, /openRecentlyViewedPage[\s\S]{0,220}Sign in to view/);
+  assert.match(marketplaceHtml, /deleteGoldenChatMessage/);
+  assert.match(marketplaceHtml, /setChatWallpaper/);
+  assert.match(marketplaceHtml, /reply.*emoji|reactions/);
+  assert.match(html, /deleteMatchMessage/);
+  assert.match(html, /replyWithEmoji/);
+  assert.match(html, /fanChatWallpaperInput/);
+  assert.match(source, /exports\.deleteGoldenChatMessage = onCall/);
+  assert.match(source, /deleteGoldenChatMessageMedia/);
+  assert.match(source, /deleteMatchChatVoice/);
+  assert.match(rules, /request\.auth\.uid == resource\.data\.authorId/);
   assert.match(serviceWorker, /addEventListener\("install"/);
   assert.match(serviceWorker, /addEventListener\("fetch"/);
   assert.equal(assetLinks[0].target.package_name, "com.goldeneaglegsm.twa");
