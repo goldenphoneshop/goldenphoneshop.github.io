@@ -8,7 +8,7 @@
     <meta name="application-name" content="Golden Eagle">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="manifest" href="/manifest.json">
     <link rel="icon" type="image/png" sizes="192x192" href="./Image/icon-192.png">
     <link rel="apple-touch-icon" sizes="512x512" href="./Image/icon-512.png">
     <!-- Tailwind CSS CDN -->
@@ -26,12 +26,10 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js"></script>
     <script src="https://checkout.flutterwave.com/v3.js"></script>
     <script>
-        window.addEventListener('load', () => {
-            if ('serviceWorker' in navigator) {
-                navigator.serviceWorker.register('./service-worker.js', { scope: './' })
-                    .catch(error => console.error('Unable to register the Golden Eagle service worker.', error));
-            }
-        });
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('/sw.js', { scope: '/' })
+                .catch(error => console.error('Unable to register the Golden Eagle service worker.', error));
+        }
     </script>
 
     <script>

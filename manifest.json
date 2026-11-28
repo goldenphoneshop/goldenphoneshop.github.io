@@ -1,0 +1,31 @@
+{
+  "id": "/",
+  "name": "Golden Eagle GSM Marketplace",
+  "short_name": "Golden Eagle",
+  "description": "Premier GSM & Electronics Marketplace and Live Football Hub",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b1120",
+  "theme_color": "#f59e0b",
+  "icons": [
+    {
+      "src": "/Image/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/Image/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/Image/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

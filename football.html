@@ -8,7 +8,7 @@
   <meta name="application-name" content="Golden Eagle">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="./Image/icon-192.png">
   <link rel="apple-touch-icon" sizes="512x512" href="./Image/icon-512.png">
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -187,10 +187,8 @@
     let messaging = null;
     if ("serviceWorker" in navigator && firebase.messaging.isSupported()) messaging = firebase.messaging();
     if ("serviceWorker" in navigator) {
-      window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./service-worker.js", { scope: "./" })
-          .catch(error => console.error("Unable to register the Golden Eagle service worker.", error));
-      });
+      navigator.serviceWorker.register("/sw.js", { scope: "/" })
+        .catch(error => console.error("Unable to register the Golden Eagle service worker.", error));
     }
     const OWNER_UID = "LROHsLUXfEPnC6bDmSvy3vcRnNE3";
     const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[char]));

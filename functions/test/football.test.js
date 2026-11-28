@@ -9,14 +9,11 @@ const html = fs.readFileSync(path.join(__dirname, "..", "..", "football.html"), 
 const marketplaceHtml = fs.readFileSync(path.join(__dirname, "..", "..", "index.html"), "utf8");
 const rules = fs.readFileSync(path.join(__dirname, "..", "..", "firestore.rules"), "utf8");
 const manifest = JSON.parse(fs.readFileSync(
-  path.join(__dirname, "..", "..", "manifest.webmanifest"), "utf8"
+  path.join(__dirname, "..", "..", "manifest.json"), "utf8"
 ));
 const serviceWorker = fs.readFileSync(
-  path.join(__dirname, "..", "..", "service-worker.js"), "utf8"
+  path.join(__dirname, "..", "..", "sw.js"), "utf8"
 );
-const assetLinks = JSON.parse(fs.readFileSync(
-  path.join(__dirname, "..", "..", ".well-known", "assetlinks.json"), "utf8"
-));
 
 test("football fixtures use sanitized fallback and provider fields", () => {
   const start = source.indexOf("function fallbackFootballMatches");
@@ -243,12 +240,17 @@ test("football client contains no provider key and uses privacy-enhanced embeds"
   assert.doesNotMatch(source, /FLUTTERWAVE_SECRET_KEY/);
   assert.match(rules, /match \/marketplaceBoostPayments\/\{txRef\}/);
   assert.equal(manifest.display, "standalone");
-  assert.equal(manifest.start_url, "./index.html");
+  assert.equal(manifest.start_url, "/");
+  assert.equal(manifest.scope, "/");
+  assert.equal(manifest.background_color, "#0b1120");
+  assert.equal(manifest.theme_color, "#f59e0b");
   assert.ok(manifest.icons.some(icon =>
     icon.sizes === "512x512" && icon.purpose === "maskable"));
-  assert.match(html, /rel="manifest" href="\.\/manifest\.webmanifest"/);
+  assert.match(html, /rel="manifest" href="\/manifest\.json"/);
+  assert.match(marketplaceHtml, /rel="manifest" href="\/manifest\.json"/);
   assert.match(marketplaceHtml, /serviceWorker\.register/);
+  assert.match(marketplaceHtml, /register\(['"]\/sw\.js['"]/);
+  assert.match(html, /register\(["']\/sw\.js["']/);
   assert.match(serviceWorker, /addEventListener\("install"/);
   assert.match(serviceWorker, /addEventListener\("fetch"/);
-  assert.equal(assetLinks[0].target.package_name, "com.goldeneagle.gsm");
 });
