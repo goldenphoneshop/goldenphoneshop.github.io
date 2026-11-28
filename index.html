@@ -17,6 +17,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js"></script>
+    <script src="https://checkout.flutterwave.com/v3.js"></script>
 
     <script>
         tailwind.config = {
@@ -1752,6 +1753,7 @@
             measurementId: "G-M8S05C406W"
         };
         const firebaseApp = firebase.initializeApp(firebaseConfig);
+        const FLUTTERWAVE_PUBLIC_KEY = "FLWPUBK-a1db7868a4f3726099f8c23ce5fd3e57-X";
         const firebaseAuth = firebase.auth();
         const firebaseFirestore = firebase.firestore();
         const firebaseStorage = firebase.storage();
@@ -8355,7 +8357,13 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function getProductBoostUntilMs(product) {
-            const value = product?.boostedUntil;
+            const paidValue = product?.boosted === true ? product?.boostExpiresAt : null;
+            const paidUntil = parseProductBoostTimestamp(paidValue);
+            const legacyUntil = parseProductBoostTimestamp(product?.boostedUntil);
+            return Math.max(paidUntil, legacyUntil);
+        }
+
+        function parseProductBoostTimestamp(value) {
             if (value && typeof value.toMillis === 'function') {
                 const timestamp = value.toMillis();
                 return Number.isFinite(timestamp) ? timestamp : 0;
@@ -8373,6 +8381,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 return Number.isFinite(timestamp) ? timestamp : 0;
             }
             return 0;
+        }
+
+        function hasPaidProductBoost(product, now = Date.now()) {
+            return product?.boosted === true && parseProductBoostTimestamp(product.boostExpiresAt) > now;
         }
 
         function renderEscrowFeePreview(productPrice) {
@@ -8423,12 +8435,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 .map((product, index) => ({
                     product,
                     index,
-                    boostedUntilMs: getProductBoostUntilMs(product)
+                    boostedUntilMs: getProductBoostUntilMs(product),
+                    featured: hasPaidProductBoost(product, now)
                 }))
                 .sort((a, b) => {
                     const aIsBoosted = a.boostedUntilMs > now;
                     const bIsBoosted = b.boostedUntilMs > now;
                     if (aIsBoosted !== bIsBoosted) return bIsBoosted - aIsBoosted;
+                    if (a.featured !== b.featured) return b.featured - a.featured;
                     if (aIsBoosted && a.boostedUntilMs !== b.boostedUntilMs) {
                         return b.boostedUntilMs - a.boostedUntilMs;
                     }
@@ -8481,7 +8495,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                             <i class="fa-solid fa-expand mr-1"></i>Tap to view photos/video (${getProductMedia(prod).length})
                         </div>
                         ${getProductBoostUntilMs(prod) > now
-                            ? `<div class="absolute top-3 right-3 rounded-full border border-gold/50 bg-gold px-2.5 py-1 text-[10px] font-extrabold text-black"><i class="fa-solid fa-bolt mr-1"></i>Boosted</div>`
+                            ? `<div class="absolute top-3 right-3 rounded-full border border-gold/50 bg-gold px-2.5 py-1 text-[10px] font-extrabold text-black"><i class="fa-solid fa-star mr-1"></i>${hasPaidProductBoost(prod, now) ? 'Featured' : 'Boosted'}</div>`
                             : ''}
                         <div class="absolute bottom-3 right-3 bg-black/75 backdrop-blur-md px-2 py-0.5 rounded text-[10px] text-gray-300">
                             Stock: ${Number(prod.stock)}
@@ -8523,7 +8537,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                                 </button>
                             </div>
                             ${currentUser?.role === 'Vendor' && currentUser.uid === prod.ownerUid
-                                ? `<button type="button" onclick="boostProductListing(this.dataset.productId, this)" data-product-id="${escapeHtml(prod.id)}" class="mt-3 w-full rounded-lg border border-gold/50 bg-gold/10 px-3 py-2 text-[10px] font-extrabold text-gold transition hover:bg-gold/20"><i class="fa-solid fa-bolt mr-1"></i>Boost Listing (5 Coins)</button>`
+                                ? `<button type="button" onclick="buyMarketplaceProductBoost(this.dataset.productId, this)" data-product-id="${escapeHtml(prod.id)}" class="mt-3 w-full rounded-lg border border-gold/50 bg-gold/10 px-3 py-2 text-[10px] font-extrabold text-gold transition hover:bg-gold/20"><i class="fa-solid fa-star mr-1"></i>Boost Listing (₦1,500 / 7 Days)</button><button type="button" onclick="boostProductListing(this.dataset.productId, this)" data-product-id="${escapeHtml(prod.id)}" class="mt-2 w-full rounded-lg border border-darkBorder px-3 py-2 text-[10px] font-extrabold text-gray-200 transition hover:border-gold/50 hover:text-gold"><i class="fa-solid fa-bolt mr-1"></i>24-hour Coin Boost (5 Coins)</button>`
                                 : ''}
                             ${currentUser?.role === 'Vendor' && currentUser.uid === prod.ownerUid
                                 ? `<button type="button" onclick="sendStockAlert(this.dataset.productId, this)" data-product-id="${escapeHtml(prod.id)}" ${Number(prod.stock) > 0 ? '' : 'disabled'} class="mt-2 w-full rounded-lg border border-darkBorder px-3 py-2 text-[10px] font-extrabold text-gray-200 transition hover:border-gold/50 hover:text-gold disabled:cursor-not-allowed disabled:opacity-50"><i class="fa-solid fa-bell mr-1"></i>${Number(prod.stock) > 0 ? 'Alert Followers (10 Coins)' : 'Restock to alert followers'}</button>`
@@ -8569,6 +8583,73 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 if (label.dataset.feedProductLikes !== productId) return;
                 label.textContent = subscription.error ? 'Unavailable'
                     : subscription.count === null ? '—' : subscription.count.toLocaleString();
+            });
+        }
+
+        function buyMarketplaceProductBoost(productId, button) {
+            if (!currentUser || currentUser.role !== 'Vendor') {
+                showToast('Only Vendors can purchase listing boosts.', 'info');
+                return;
+            }
+            const product = products.find(item => item.id === productId);
+            if (!product || product.ownerUid !== currentUser.uid) {
+                showToast('You can only boost your own product listings.', 'error');
+                return;
+            }
+            if (typeof FlutterwaveCheckout !== 'function') {
+                showToast('Secure checkout could not load. Refresh and try again.', 'error');
+                return;
+            }
+            const txRef = `boost_${productId}_${currentUser.uid}_${Date.now()}_${crypto.getRandomValues(new Uint32Array(1))[0].toString(36)}`;
+            const originalMarkup = button?.innerHTML;
+            if (button) {
+                button.disabled = true;
+                button.textContent = 'Opening checkout…';
+            }
+            FlutterwaveCheckout({
+                public_key: FLUTTERWAVE_PUBLIC_KEY,
+                tx_ref: txRef,
+                amount: 1500,
+                currency: 'NGN',
+                payment_options: 'card,mobilemoney,ussd,banktransfer',
+                customer: {
+                    email: currentUser.email || '',
+                    name: currentUser.name || currentUser.displayName || 'Golden Eagle Vendor',
+                    phone_number: currentUser.phone || ''
+                },
+                customizations: {
+                    title: 'Golden Eagle Featured Listing',
+                    description: `Boost ${product.title} for 7 days`,
+                    logo: 'https://goldeneaglegsm.com/Image/app-logo.jpg'
+                },
+                callback: async response => {
+                    try {
+                        const result = await firebaseFunctions.httpsCallable('verifyMarketplaceBoostPayment')({
+                            productId,
+                            transactionId: String(response.transaction_id || ''),
+                            txRef: response.tx_ref || txRef
+                        });
+                        if (result.data?.boosted !== true ||
+                            !Number.isSafeInteger(result.data.boostExpiresAtMs)) {
+                            throw new Error('The listing boost could not be verified.');
+                        }
+                        product.boosted = true;
+                        product.boostExpiresAt = new Date(result.data.boostExpiresAtMs);
+                        product.boostedUntil = new Date(result.data.boostExpiresAtMs);
+                        saveProductsData();
+                        renderProducts();
+                        showToast('Listing featured for 7 days.', 'success');
+                    } catch (error) {
+                        console.error('Unable to verify marketplace boost payment.', error);
+                        showToast(error.message || 'The boost payment could not be verified.', 'error');
+                    }
+                },
+                onclose: () => {
+                    if (button?.isConnected) {
+                        button.disabled = false;
+                        button.innerHTML = originalMarkup;
+                    }
+                }
             });
         }
 
@@ -8931,7 +9012,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                                 ${escapeHtml(prod.category)}
                             </span>
                             ${getProductBoostUntilMs(prod) > Date.now()
-                                ? `<span class="rounded-full border border-gold/50 bg-gold px-3 py-1 text-[10px] font-extrabold text-black"><i class="fa-solid fa-bolt mr-1"></i>Boosted · until ${new Date(getProductBoostUntilMs(prod)).toLocaleString()}</span>`
+                                ? `<span class="rounded-full border border-gold/50 bg-gold px-3 py-1 text-[10px] font-extrabold text-black"><i class="fa-solid fa-star mr-1"></i>${hasPaidProductBoost(prod) ? 'Featured' : 'Boosted'} · until ${new Date(getProductBoostUntilMs(prod)).toLocaleString()}</span>`
                                 : ''}
                         </div>
                         <h2 class="text-xl font-extrabold text-white mb-2 leading-snug">${escapeHtml(prod.title)}</h2>
@@ -8961,7 +9042,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
                     <div class="space-y-2 pt-3 border-t border-darkBorder">
                         ${currentUser?.role === 'Vendor' && currentUser.uid === prod.ownerUid
-                            ? `<button type="button" onclick="boostProductListing(this.dataset.productId, this)" data-product-id="${escapeHtml(prod.id)}" class="w-full rounded-xl border border-gold/50 bg-gold/10 py-3 text-sm font-bold text-gold hover:bg-gold/20"><i class="fa-solid fa-bolt mr-2"></i>Boost Listing (5 Coins)</button>`
+                            ? `<button type="button" onclick="buyMarketplaceProductBoost(this.dataset.productId, this)" data-product-id="${escapeHtml(prod.id)}" class="w-full rounded-xl border border-gold/50 bg-gold/10 py-3 text-sm font-bold text-gold hover:bg-gold/20"><i class="fa-solid fa-star mr-2"></i>Boost Listing (₦1,500 / 7 Days)</button><button type="button" onclick="boostProductListing(this.dataset.productId, this)" data-product-id="${escapeHtml(prod.id)}" class="w-full rounded-xl border border-darkBorder py-3 text-sm font-bold text-gray-200 hover:border-gold/50 hover:text-gold"><i class="fa-solid fa-bolt mr-2"></i>24-hour Coin Boost (5 Coins)</button>`
                             : ''}
                         ${currentUser?.role === 'Vendor' && currentUser.uid === prod.ownerUid
                             ? `<button type="button" onclick="sendStockAlert(this.dataset.productId, this)" data-product-id="${escapeHtml(prod.id)}" ${Number(prod.stock) > 0 ? '' : 'disabled'} class="w-full rounded-xl border border-darkBorder py-3 text-sm font-bold text-gray-200 hover:border-gold/50 hover:text-gold disabled:cursor-not-allowed disabled:opacity-50"><i class="fa-solid fa-bell mr-2"></i>${Number(prod.stock) > 0 ? 'Alert Followers (10 Coins)' : 'Restock to alert followers'}</button>`

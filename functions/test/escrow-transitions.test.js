@@ -406,7 +406,7 @@ test("enabled production payouts use the live key and debit cash only", async ()
   });
   context.process.env.GCLOUD_PROJECT = "golden-eagle-marketplace";
   context.process.env.ESCROW_LIVE_PAYOUTS_ENABLED = "true";
-  context.FLUTTERWAVE_SECRET_KEY.value = () => "FLWSECK-live-example";
+  context.FLW_SECRET_KEY.value = () => "FLWSECK-live-example";
   documents.set("users/vendor", { role: "Vendor" });
   documents.set("vendorPayoutBalances/vendor", { availableKobo: 254075 });
   documents.set("quizWallets/vendor", { coins: 9999 });
@@ -427,7 +427,7 @@ test("enabled production payouts use the live key and debit cash only", async ()
   for (const name of ["getVendorPayoutBanks", "saveVendorBankAccount", "getVendorBankAccount",
     "getVendorPayoutQuote", "requestVendorWithdrawal", "checkVendorWithdrawal",
     "adminCheckVendorWithdrawal", "reconcileEscrowWithdrawal"]) {
-    assert.ok(bindings.get(functions[name]).secrets.includes(context.FLUTTERWAVE_SECRET_KEY));
+    assert.ok(bindings.get(functions[name]).secrets.includes(context.FLW_SECRET_KEY));
   }
   context.process.env.ESCROW_LIVE_PAYOUTS_ENABLED = "false";
   assert.equal((await functions.checkVendorWithdrawal(request("vendor", { withdrawalId: payout.withdrawalId }))).status, "PENDING");
@@ -1091,8 +1091,7 @@ test("production checkout, verification and webhook use the wallet merchant key"
     }) };
   });
   context.process.env.GCLOUD_PROJECT = "golden-eagle-marketplace";
-  context.FLW_SECRET_KEY.value = () => "FLWSECK-different-escrow-merchant";
-  context.FLUTTERWAVE_SECRET_KEY.value = () => "FLWSECK-live";
+  context.FLW_SECRET_KEY.value = () => "FLWSECK-live";
   documents.set("users/buyer", { role: "Buyer" });
   documents.set("users/vendor", { role: "Vendor" });
   documents.set("products/product1", { ownerUid: "vendor", title: "Phone", stock: 1, price: 85000 });
@@ -1112,12 +1111,12 @@ test("production checkout, verification and webhook use the wallet merchant key"
   assert.equal(response.code, 200);
 });
 
-test("escrow payment functions bind both production and sandbox secrets", () => {
+test("escrow payment functions bind the synchronized Flutterwave secret", () => {
   const { functions, context, bindings } = setup();
   for (const name of ["initiateEscrowCheckout", "verifyEscrowPayment", "reconcileExpiredEscrowPayments"]) {
     const secrets = bindings.get(functions[name]).secrets;
     assert.ok(secrets.includes(context.FLW_SECRET_KEY));
-    assert.ok(secrets.includes(context.FLUTTERWAVE_SECRET_KEY));
+    assert.equal(secrets.length, 1);
   }
 });
 
@@ -1127,7 +1126,7 @@ test("checkout rejects keys from the wrong environment or an unconfigured projec
   context.process.env.ESCROW_TEST_PROJECT_ID = "golden-eagle-marketplace";
   await assert.rejects(functions.initiateEscrowCheckout(request("buyer")),
     error => error.code === "failed-precondition");
-  context.FLUTTERWAVE_SECRET_KEY.value = () => "FLWSECK-";
+  context.FLW_SECRET_KEY.value = () => "FLWSECK-";
   await assert.rejects(functions.initiateEscrowCheckout(request("buyer")),
     error => error.code === "failed-precondition");
   context.process.env.GCLOUD_PROJECT = "escrow-test";
@@ -1183,7 +1182,7 @@ test("sandbox webhook validates its hash and verifies payment before creating an
 test("shared webhook keeps wallet routing and only routes escrow when enabled", async () => {
   const txRef = "escrow-12345678-1234-1234-1234-123456789abc";
   const { documents, functions, context } = setup(async (url, options) => {
-    assert.equal(options.headers.Authorization, "Bearer FLWSECK_TEST-wallet");
+    assert.equal(options.headers.Authorization, "Bearer FLWSECK_TEST-test");
     return { ok: true, json: async () => ({
       status: "success",
       data: { id: 123, status: "successful", tx_ref: txRef, amount: 8875, currency: "NGN",
@@ -1229,7 +1228,7 @@ test("production shared webhook routes verified escrow payments without a flag",
     }) };
   });
   context.process.env.GCLOUD_PROJECT = "golden-eagle-marketplace";
-  context.FLUTTERWAVE_SECRET_KEY.value = () => "FLWSECK-live-wallet";
+  context.FLW_SECRET_KEY.value = () => "FLWSECK-live-wallet";
   documents.set(`escrowPendingPayments/${txRef}`, {
     ...heldOrder(), productId: "product1", productTitle: "Phone",
     email: "buyer@example.test", status: "PENDING", reservationStatus: "HELD", currency: "NGN"
@@ -1481,7 +1480,7 @@ test("manual live refunds lock disputed orders and require matching provider ver
       }) };
     });
     context.process.env.GCLOUD_PROJECT = "golden-eagle-marketplace";
-    context.FLUTTERWAVE_SECRET_KEY.value = () => "FLWSECK-live";
+    context.FLW_SECRET_KEY.value = () => "FLWSECK-live";
     documents.set("escrowOrders/order1", {
       ...heldOrder(), status: "DISPUTED", platformFee: 562.5,
       fulfillment: { method: "delivery" }, fulfillmentFee: 2750, totalPaid: 10812.5,

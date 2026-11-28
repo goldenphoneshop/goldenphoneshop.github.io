@@ -6,6 +6,7 @@ const vm = require("node:vm");
 
 const source = fs.readFileSync(path.join(__dirname, "..", "index.js"), "utf8");
 const html = fs.readFileSync(path.join(__dirname, "..", "..", "football.html"), "utf8");
+const marketplaceHtml = fs.readFileSync(path.join(__dirname, "..", "..", "index.html"), "utf8");
 const rules = fs.readFileSync(path.join(__dirname, "..", "..", "firestore.rules"), "utf8");
 
 test("football fixtures use sanitized fallback and provider fields", () => {
@@ -220,4 +221,16 @@ test("football client contains no provider key and uses privacy-enhanced embeds"
   assert.match(rules, /'vipActive',\s*\n\s*'vipTier',\s*\n\s*'vipExpiresAt'/);
   assert.match(rules, /affectedKeys\(\)\.hasAny\(\[/);
   assert.match(rules, /match \/footballVipTransactions\/\{txRef\}/);
+  assert.match(marketplaceHtml, /FLWPUBK-a1db7868a4f3726099f8c23ce5fd3e57-X/);
+  assert.match(marketplaceHtml, /buyMarketplaceProductBoost/);
+  assert.match(marketplaceHtml, /amount: 1500/);
+  assert.match(marketplaceHtml, /currency: 'NGN'/);
+  assert.match(marketplaceHtml, /verifyMarketplaceBoostPayment/);
+  assert.match(marketplaceHtml, /hasPaidProductBoost/);
+  assert.match(source, /verifyMarketplaceBoostPayment = onCall\(\{ secrets: \[FLW_SECRET_KEY\] \}/);
+  assert.match(source, /Number\(payment\.amount\) < PAID_PRODUCT_BOOST_AMOUNT/);
+  assert.match(source, /payment\.currency !== "NGN"/);
+  assert.match(source, /boostExpiresAt/);
+  assert.doesNotMatch(source, /FLUTTERWAVE_SECRET_KEY/);
+  assert.match(rules, /match \/marketplaceBoostPayments\/\{txRef\}/);
 });

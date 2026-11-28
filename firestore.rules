@@ -207,7 +207,11 @@ service cloud.firestore {
           'vendorContact',
           'rating',
           'createdAt',
-          'boostedUntil'
+          'boostedUntil',
+          'boosted',
+          'boostExpiresAt',
+          'boostedBy',
+          'boostedAt'
         ])
         && data.ownerUid is string
         && data.id is string
@@ -242,7 +246,15 @@ service cloud.firestore {
         && data.rating is number
         && data.createdAt is string
         && (!data.keys().hasAny(['boostedUntil'])
-          || data.boostedUntil is timestamp);
+          || data.boostedUntil is timestamp)
+        && (!data.keys().hasAny(['boosted'])
+          || data.boosted is bool)
+        && (!data.keys().hasAny(['boostExpiresAt'])
+          || data.boostExpiresAt is timestamp)
+        && (!data.keys().hasAny(['boostedBy'])
+          || data.boostedBy is string)
+        && (!data.keys().hasAny(['boostedAt'])
+          || data.boostedAt is timestamp);
     }
 
     match /users/{userId} {
@@ -440,7 +452,19 @@ service cloud.firestore {
 
     match /products/{productId} {
       allow read: if true;
-      allow create, update, delete: if false;
+      allow create, delete: if false;
+      allow update: if false
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'boosted',
+          'boostExpiresAt',
+          'boostedBy',
+          'boostedAt',
+          'boostedUntil'
+        ]);
+    }
+
+    match /marketplaceBoostPayments/{txRef} {
+      allow read, write: if false;
     }
 
     match /verifiedDealers/{vendorUid} {

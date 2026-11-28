@@ -38,7 +38,6 @@ exports.expireUnansweredCalls = onSchedule(
   { schedule: "* * * * *", timeZone: "Etc/UTC", timeoutSeconds: 540, retryCount: 3 },
   notifications.expireCalls
 );
-const FLUTTERWAVE_SECRET_KEY = defineSecret("FLUTTERWAVE_SECRET_KEY");
 const FLUTTERWAVE_WEBHOOK_HASH = defineSecret("FLUTTERWAVE_WEBHOOK_HASH");
 const FLW_SECRET_KEY = defineSecret("FLW_SECRET_KEY");
 const FLW_SECRET_HASH = defineSecret("FLW_SECRET_HASH");
@@ -65,6 +64,8 @@ const MAX_CHAT_VOICE_BYTES = 25 * 1024 * 1024;
 const CHAT_MEDIA_RESERVATION_MS = 10 * 60 * 1000;
 const PRODUCT_BOOST_COST = 5;
 const PRODUCT_BOOST_DURATION_MS = 24 * 60 * 60 * 1000;
+const PAID_PRODUCT_BOOST_AMOUNT = 1500;
+const PAID_PRODUCT_BOOST_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
 const STOCK_ALERT_COST = 10;
 const STOCK_ALERT_PAGE_SIZE = 400;
 const REFERRER_REFERRAL_BONUS = 10;
@@ -2066,7 +2067,7 @@ async function ensurePurchaseIsVerified(txRef, transactionId, secretKey) {
 }
 
 exports.beginWalletPurchase = onCall(
-  { secrets: [FLUTTERWAVE_SECRET_KEY] },
+  { secrets: [FLW_SECRET_KEY] },
   async request => {
     const auth = requireVerifiedUser(request);
     const product = request.data?.product;
@@ -2143,7 +2144,7 @@ exports.beginWalletPurchase = onCall(
       const response = await fetch("https://api.flutterwave.com/v3/payments", {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${FLUTTERWAVE_SECRET_KEY.value()}`,
+          Authorization: `Bearer ${FLW_SECRET_KEY.value()}`,
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
@@ -2195,7 +2196,7 @@ exports.beginWalletPurchase = onCall(
 );
 
 exports.verifyWalletPayment = onCall(
-  { secrets: [FLUTTERWAVE_SECRET_KEY] },
+  { secrets: [FLW_SECRET_KEY] },
   async request => {
     const auth = requireVerifiedUser(request);
     const txRef = request.data?.txRef;
@@ -2215,12 +2216,12 @@ exports.verifyWalletPayment = onCall(
         !["chatCoins12", "chatCoins50", "chatCoins350"].includes(purchaseSnapshot.data().product)) {
       throw new HttpsError("failed-precondition", "This receipt is not for a Golden Chat coin purchase.");
     }
-    return ensurePurchaseIsVerified(txRef, transactionId, FLUTTERWAVE_SECRET_KEY.value());
+    return ensurePurchaseIsVerified(txRef, transactionId, FLW_SECRET_KEY.value());
   }
 );
 
 exports.flutterwaveWalletWebhook = onRequest(
-  { secrets: [FLUTTERWAVE_SECRET_KEY, FLUTTERWAVE_WEBHOOK_HASH] },
+  { secrets: [FLW_SECRET_KEY, FLUTTERWAVE_WEBHOOK_HASH] },
   async (request, response) => {
     const suppliedHash = request.get("verif-hash") || "";
     const expectedHash = FLUTTERWAVE_WEBHOOK_HASH.value();
@@ -2236,7 +2237,7 @@ exports.flutterwaveWalletWebhook = onRequest(
     if (process.env.GCLOUD_PROJECT === "golden-eagle-marketplace" ||
         process.env.ESCROW_LIVE_WEBHOOK_ENABLED === "true") {
       try {
-        if (await routeEscrowWebhookEvent(request.body, FLUTTERWAVE_SECRET_KEY.value())) {
+        if (await routeEscrowWebhookEvent(request.body, FLW_SECRET_KEY.value())) {
           response.status(200).send("Escrow event processed.");
           return;
         }
@@ -2250,7 +2251,7 @@ exports.flutterwaveWalletWebhook = onRequest(
       await ensurePurchaseIsVerified(
         txRef,
         String(transactionId || ""),
-        FLUTTERWAVE_SECRET_KEY.value()
+        FLW_SECRET_KEY.value()
       );
       response.status(200).send("Payment verified.");
     } catch (error) {
@@ -2370,7 +2371,7 @@ function escrowPaymentKey() {
   if (process.env.GCLOUD_PROJECT !== "golden-eagle-marketplace") {
     return escrowSandboxKey();
   }
-  const key = FLUTTERWAVE_SECRET_KEY.value();
+  const key = FLW_SECRET_KEY.value();
   if (typeof key !== "string" || !/^FLWSECK-\S+$/.test(key)) {
     throw new HttpsError("failed-precondition", "Configure a live Flutterwave wallet secret key for escrow checkout.");
   }
@@ -2739,7 +2740,7 @@ async function initiateMultiItemEscrowCheckout(request, auth, secret, redirectUr
 }
 
 exports.initiateEscrowCheckout = onCall(
-  { secrets: [FLW_SECRET_KEY, FLUTTERWAVE_SECRET_KEY] },
+  { secrets: [FLW_SECRET_KEY] },
   async request => {
     const auth = requireVerifiedUser(request);
     const secret = escrowPaymentKey();
@@ -3014,7 +3015,7 @@ async function verifyEscrowTransaction(txRef, transactionId, secret) {
 }
 
 exports.verifyEscrowPayment = onCall(
-  { secrets: [FLW_SECRET_KEY, FLUTTERWAVE_SECRET_KEY] },
+  { secrets: [FLW_SECRET_KEY] },
   async request => {
     const auth = requireVerifiedUser(request);
     const secret = escrowPaymentKey();
@@ -3075,7 +3076,7 @@ async function releaseExpiredEscrowStock(txRef, now, paymentFailed = false) {
 }
 
 exports.reconcileExpiredEscrowPayments = onSchedule(
-  { schedule: "every 5 minutes", secrets: [FLW_SECRET_KEY, FLUTTERWAVE_SECRET_KEY], timeoutSeconds: 540 },
+  { schedule: "every 5 minutes", secrets: [FLW_SECRET_KEY], timeoutSeconds: 540 },
   async () => {
     const secret = escrowPaymentKey();
     const now = Date.now();
@@ -3352,7 +3353,7 @@ async function failRejectedProviderTransfer(ref, vendorUid, diagnostic) {
 }
 
 exports.getVendorPayoutQuote = onCall(
-  { secrets: [FLW_SECRET_KEY, FLUTTERWAVE_SECRET_KEY], timeoutSeconds: 120 },
+  { secrets: [FLW_SECRET_KEY], timeoutSeconds: 120 },
   async request => {
     const auth = requireVerifiedUser(request);
     const secret = vendorPayoutKey();
@@ -3374,7 +3375,7 @@ exports.getVendorPayoutQuote = onCall(
 );
 
 exports.getVendorPayoutBanks = onCall(
-  { secrets: [FLW_SECRET_KEY, FLUTTERWAVE_SECRET_KEY] },
+  { secrets: [FLW_SECRET_KEY] },
   async request => {
     const auth = requireVerifiedUser(request);
     const secret = vendorPayoutKey();
@@ -3401,7 +3402,7 @@ exports.getVendorPayoutBanks = onCall(
 );
 
 exports.saveVendorBankAccount = onCall(
-  { secrets: [FLW_SECRET_KEY, FLUTTERWAVE_SECRET_KEY] },
+  { secrets: [FLW_SECRET_KEY] },
   async request => {
     const auth = requireVerifiedUser(request);
     const secret = vendorPayoutKey();
@@ -3446,7 +3447,7 @@ exports.saveVendorBankAccount = onCall(
 );
 
 exports.getVendorBankAccount = onCall(
-  { secrets: [FLW_SECRET_KEY, FLUTTERWAVE_SECRET_KEY] },
+  { secrets: [FLW_SECRET_KEY] },
   async request => {
     const auth = requireVerifiedUser(request);
     const profile = await db.collection("users").doc(auth.uid).get();
@@ -3469,7 +3470,7 @@ exports.getVendorBankAccount = onCall(
 );
 
 exports.requestVendorWithdrawal = onCall(
-  { secrets: [FLW_SECRET_KEY, FLUTTERWAVE_SECRET_KEY], timeoutSeconds: 120 },
+  { secrets: [FLW_SECRET_KEY], timeoutSeconds: 120 },
   async request => {
     const auth = requireVerifiedUser(request);
     const operationId = request.data?.operationId;
@@ -3719,7 +3720,7 @@ async function checkEscrowWithdrawalStatus(withdrawalId, vendorUid, secret, noti
 }
 
 exports.checkVendorWithdrawal = onCall(
-  { secrets: [FLW_SECRET_KEY, FLUTTERWAVE_SECRET_KEY] },
+  { secrets: [FLW_SECRET_KEY] },
   async request => {
     const auth = requireVerifiedUser(request);
     const secret = vendorPayoutKey(false);
@@ -3728,7 +3729,7 @@ exports.checkVendorWithdrawal = onCall(
 );
 
 exports.adminCheckVendorWithdrawal = onCall(
-  { secrets: [FLW_SECRET_KEY, FLUTTERWAVE_SECRET_KEY] },
+  { secrets: [FLW_SECRET_KEY] },
   async request => {
     requireEscrowAdmin(request);
     const secret = vendorPayoutKey(false);
@@ -3747,7 +3748,7 @@ exports.adminCheckVendorWithdrawal = onCall(
 );
 
 exports.reconcileEscrowWithdrawal = onCall(
-  { secrets: [FLW_SECRET_KEY, FLUTTERWAVE_SECRET_KEY] },
+  { secrets: [FLW_SECRET_KEY] },
   async request => {
     const auth = requireVerifiedUser(request);
     if (!isOwnerAdmin(auth)) {
@@ -3959,7 +3960,7 @@ exports.prepareManualEscrowRefund = onCall(async request => {
 });
 
 exports.verifyManualEscrowRefund = onCall(
-  { secrets: [FLW_SECRET_KEY, FLUTTERWAVE_SECRET_KEY] },
+  { secrets: [FLW_SECRET_KEY] },
   async request => {
     const auth = requireEscrowAdmin(request);
     const orderId = request.data?.orderId;
@@ -4517,6 +4518,99 @@ exports.boostProductListing = onCall(async request => {
     coinsRemaining,
     cost: PRODUCT_BOOST_COST
   };
+});
+
+exports.verifyMarketplaceBoostPayment = onCall({ secrets: [FLW_SECRET_KEY] }, async request => {
+  const auth = requireVerifiedUser(request);
+  const input = request.data || {};
+  if (Object.keys(input).some(key =>
+    !["productId", "transactionId", "txRef"].includes(key))) {
+    throw new HttpsError("invalid-argument", "Send only listing boost payment details.");
+  }
+  const productId = String(input.productId || "");
+  const transactionId = String(input.transactionId || "");
+  const txRef = String(input.txRef || "");
+  if (!/^[A-Za-z0-9_-]{1,160}$/.test(productId) ||
+      !/^\d{1,18}$/.test(transactionId) ||
+      !new RegExp(`^boost_${productId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}_` +
+        `${auth.uid}_[a-z0-9]+_[a-z0-9]+$`).test(txRef) ||
+      txRef.length > 300) {
+    throw new HttpsError("invalid-argument", "The listing boost payment details are invalid.");
+  }
+  const productRef = db.collection("products").doc(productId);
+  const paymentRef = db.collection("marketplaceBoostPayments").doc(txRef);
+  const existingPayment = await paymentRef.get();
+  if (existingPayment.exists) {
+    throw new HttpsError("already-exists", "This payment reference has already been used.");
+  }
+  const profile = await db.collection("users").doc(auth.uid).get();
+  if (!profile.exists || profile.data().role !== "Vendor") {
+    throw new HttpsError("permission-denied", "Only Vendors can feature product listings.");
+  }
+  const product = await productRef.get();
+  if (!product.exists || product.data().ownerUid !== auth.uid) {
+    throw new HttpsError("permission-denied", "You can only feature your own product listings.");
+  }
+  const response = await fetch(
+    `https://api.flutterwave.com/v3/transactions/${encodeURIComponent(transactionId)}/verify`,
+    {
+      headers: { Authorization: `Bearer ${FLW_SECRET_KEY.value()}` },
+      signal: AbortSignal.timeout(15000)
+    }
+  );
+  let verification;
+  try {
+    verification = await response.json();
+  } catch (error) {
+    logger.error("Flutterwave listing boost verification returned invalid JSON.", {
+      uid: auth.uid, transactionId
+    });
+    throw new HttpsError("unavailable", "The payment provider response was invalid.");
+  }
+  const payment = verification?.data;
+  const accountEmail = String(auth.token.email || "").trim().toLowerCase();
+  if (!response.ok || verification.status !== "success" ||
+      payment?.status !== "successful" || payment.currency !== "NGN" ||
+      !Number.isFinite(Number(payment.amount)) ||
+      Number(payment.amount) < PAID_PRODUCT_BOOST_AMOUNT ||
+      payment.tx_ref !== txRef ||
+      String(payment.customer?.email || "").trim().toLowerCase() !== accountEmail) {
+    logger.warn("Flutterwave listing boost payment did not match.", {
+      uid: auth.uid, productId, transactionId, txRef
+    });
+    throw new HttpsError("failed-precondition", "The listing boost payment could not be verified.");
+  }
+  let boostExpiresAtMs = 0;
+  await db.runTransaction(async transaction => {
+    const [paymentSnapshot, productSnapshot] =
+      await Promise.all([transaction.get(paymentRef), transaction.get(productRef)]);
+    if (paymentSnapshot.exists) {
+      throw new HttpsError("already-exists", "This payment reference has already been used.");
+    }
+    if (!productSnapshot.exists || productSnapshot.data().ownerUid !== auth.uid) {
+      throw new HttpsError("permission-denied", "This listing is no longer owned by your account.");
+    }
+    const currentExpiry = timestampMillis(productSnapshot.data().boostExpiresAt);
+    boostExpiresAtMs = Math.max(Date.now(), currentExpiry) + PAID_PRODUCT_BOOST_DURATION_MS;
+    const boostExpiresAt = Timestamp.fromMillis(boostExpiresAtMs);
+    transaction.create(paymentRef, {
+      uid: auth.uid,
+      productId,
+      txRef,
+      transactionId,
+      amount: Number(payment.amount),
+      currency: "NGN",
+      verifiedAt: FieldValue.serverTimestamp()
+    });
+    transaction.update(productRef, {
+      boosted: true,
+      boostExpiresAt,
+      boostedUntil: boostExpiresAt,
+      boostedBy: auth.uid,
+      boostedAt: FieldValue.serverTimestamp()
+    });
+  });
+  return { boosted: true, productId, boostExpiresAtMs };
 });
 
 exports.sendStockAlertToFollowers = onCall(async request => {
