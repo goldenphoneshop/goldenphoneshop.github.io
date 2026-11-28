@@ -678,6 +678,15 @@
                             <button type="button" onclick="goldenCalls.start('video')" title="Start a free video call" class="h-9 w-9 rounded-lg border border-darkBorder text-gray-300 hover:text-gold" aria-label="Start video call"><i class="fa-solid fa-video"></i></button>
                         </div>
                     </header>
+                    <div id="chatEscrowWarning" class="hidden border-b border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-100" role="alert">
+                        <div class="flex items-start gap-2">
+                            <i class="fa-solid fa-shield-halved mt-0.5 flex-shrink-0 text-gold" aria-hidden="true"></i>
+                            <div class="min-w-0">
+                                <p id="chatEscrowWarningText" class="font-bold leading-relaxed"></p>
+                                <button id="chatEscrowWarningAcknowledge" type="button" class="mt-2 rounded-lg gold-gradient-bg px-3 py-2 text-[10px] font-extrabold text-black" onclick="acknowledgeChatEscrowWarning()">I understand — use escrow protection</button>
+                            </div>
+                        </div>
+                    </div>
                     <div id="chatProductStatus" class="hidden border-b border-darkBorder bg-gold/5 px-4 py-2 text-[10px] text-gray-300" aria-live="polite"></div>
                     <div id="chatMessages" class="flex-1 space-y-3 overflow-y-auto bg-darkBg/50 p-3 sm:p-5" aria-live="polite"></div>
                     <div id="chatPendingFiles" class="hidden border-t border-darkBorder px-3 pt-3 sm:px-4"></div>
@@ -6155,6 +6164,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             releaseGoldenChatMediaUrls();
             activeGoldenChatId = chatId;
             activeGoldenChatData = chatData;
+            const escrowWarning = document.getElementById('chatEscrowWarning');
+            escrowWarning.classList.add('hidden');
             activeGoldenChatLatestMessageId = null;
             const otherUid = chatData.participantIds.find(uid => uid !== currentUser?.uid);
             const other = chatData.participants?.[otherUid] || {};
@@ -6163,6 +6174,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 `${other.role || 'Member'} · Messages charged to sender only`;
             applyChatWallpaper();
             document.getElementById('chatComposer').classList.remove('hidden');
+            renderChatEscrowWarning(chatData);
             document.getElementById('chatMessageInput').disabled = Boolean(chatSendRetry && chatSendRetry.chatId !== chatId);
             renderGoldenChatListFromCurrent();
             renderGoldenChatProduct(chatData.product || null);
@@ -6240,6 +6252,55 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             status.textContent = `${product.title || 'Product enquiry'} · ${Number(product.stock) > 0
                 ? `${product.stock} listed in stock`
                 : 'Ask the Vendor to confirm current availability'}`;
+        }
+
+        function chatEscrowAcknowledgementKey(chatId) {
+            return `goldenEagle_escrowWarning:${currentUser?.uid || 'guest'}:${chatId}`;
+        }
+
+        function chatEscrowWarningAcknowledged(chatId) {
+            try {
+                return sessionStorage.getItem(chatEscrowAcknowledgementKey(chatId)) === 'yes';
+            } catch (error) {
+                return false;
+            }
+        }
+
+        function renderChatEscrowWarning(chatData) {
+            const warning = document.getElementById('chatEscrowWarning');
+            const text = document.getElementById('chatEscrowWarningText');
+            if (!currentUser || !activeGoldenChatId) {
+                warning.classList.add('hidden');
+                return;
+            }
+            const otherUid = chatData?.participantIds?.find(uid => uid !== currentUser.uid);
+            const otherRole = chatData?.participants?.[otherUid]?.role || '';
+            const marketplaceChat = otherRole === 'Vendor' || currentUser.role === 'Vendor' ||
+                Boolean(chatData?.productId || chatData?.product);
+            if (!marketplaceChat) {
+                warning.classList.add('hidden');
+                return;
+            }
+            text.textContent = currentUser.role === 'Vendor'
+                ? 'Vendor caution: Every marketplace payment must be completed through Golden Eagle Escrow Protection. Do not request or accept payment to a personal bank account, wallet, transfer, or off-platform link. Scam or fraud attempts may result in immediate restriction and permanent account loss after owner review.'
+                : 'Buyer caution: Never transfer money to a vendor’s personal bank account or wallet. Pay only through Golden Eagle Escrow Protection. Off-platform payments are made at your own risk and are not covered by Golden Eagle order protection.';
+            warning.classList.remove('hidden');
+            const acknowledged = chatEscrowWarningAcknowledged(activeGoldenChatId);
+            document.getElementById('chatComposer').classList.toggle('opacity-50', !acknowledged);
+            document.getElementById('chatMessageInput').disabled = !acknowledged;
+            document.querySelector('#chatComposer button[type="submit"]').disabled = !acknowledged;
+            document.getElementById('chatEscrowWarningAcknowledge').classList.toggle('hidden', acknowledged);
+        }
+
+        function acknowledgeChatEscrowWarning() {
+            if (!activeGoldenChatId || !currentUser) return;
+            try {
+                sessionStorage.setItem(chatEscrowAcknowledgementKey(activeGoldenChatId), 'yes');
+            } catch (error) {
+                console.warn('The escrow warning acknowledgement could not be saved.', error);
+            }
+            renderChatEscrowWarning(activeGoldenChatData);
+            document.getElementById('chatMessageInput').focus();
         }
 
         function subscribeToGoldenChatProduct(productId) {
@@ -6556,6 +6617,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         async function sendGoldenChatMessage(event) {
             event.preventDefault();
+            if (activeGoldenChatId &&
+                typeof chatEscrowWarningAcknowledged === 'function' &&
+                !chatEscrowWarningAcknowledged(activeGoldenChatId) &&
+                !document.getElementById('chatEscrowWarning').classList.contains('hidden')) {
+                showToast('Read and accept the Golden Eagle Escrow safety warning before messaging.', 'info');
+                document.getElementById('chatEscrowWarning').scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return;
+            }
             if (!activeGoldenChatId || !currentUser || chatSending) {
                 if (!activeGoldenChatId) showToast('Open a member conversation before sending a message.', 'info');
                 return;

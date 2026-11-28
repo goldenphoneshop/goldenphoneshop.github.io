@@ -257,6 +257,13 @@ test("football client contains no provider key and uses privacy-enhanced embeds"
   assert.match(marketplaceHtml, /openRecentlyViewedPage[\s\S]{0,220}Sign in to view/);
   assert.match(marketplaceHtml, /deleteGoldenChatMessage/);
   assert.match(marketplaceHtml, /setChatWallpaper/);
+  assert.match(marketplaceHtml, /chatEscrowWarning/);
+  assert.match(marketplaceHtml,
+    /Never transfer money to a vendor’s personal bank account or wallet/);
+  assert.match(marketplaceHtml,
+    /immediate restriction and permanent account loss after owner review/);
+  assert.match(marketplaceHtml, /acknowledgeChatEscrowWarning/);
+  assert.match(marketplaceHtml, /Pay only through Golden Eagle Escrow Protection/);
   assert.match(marketplaceHtml, /reply.*emoji|reactions/);
   assert.match(html, /deleteMatchMessage/);
   assert.match(html, /replyWithEmoji/);
