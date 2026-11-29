@@ -1105,7 +1105,7 @@ test("production checkout, verification and webhook use the wallet merchant key"
   assert.equal(documents.get(`escrowOrders/${checkout.txRef}`).status, "HELD_IN_ESCROW");
   const response = { code: null, status(code) { this.code = code; return this; }, send() {} };
   await functions.flutterwaveWalletWebhook({
-    get: () => "wallet-webhook-hash",
+    get: () => "test-webhook-hash",
     body: { event: "charge.completed", data: { id: 123, tx_ref: checkout.txRef } }
   }, response);
   assert.equal(response.code, 200);
@@ -1260,7 +1260,7 @@ test("shared webhook keeps wallet routing and only routes escrow when enabled", 
   function response() {
     return { code: null, status(code) { this.code = code; return this; }, send() {} };
   }
-  const wallet = { get: () => "wallet-webhook-hash",
+  const wallet = { get: () => "test-webhook-hash",
     body: { event: "charge.completed", data: { id: 99, tx_ref: "wallet-reference", status: "successful" } } };
   await functions.flutterwaveWalletWebhook(wallet, response());
   assert.equal(context.walletCalls.length, 1);
@@ -1271,7 +1271,7 @@ test("shared webhook keeps wallet routing and only routes escrow when enabled", 
   await functions.flutterwaveWalletWebhook(escrow, denied);
   assert.equal(denied.code, 401);
   assert.equal(documents.has(`escrowOrders/${txRef}`), false);
-  escrow.get = () => "wallet-webhook-hash";
+  escrow.get = () => "test-webhook-hash";
   const accepted = response();
   await functions.flutterwaveWalletWebhook(escrow, accepted);
   assert.equal(accepted.code, 200);
@@ -1304,7 +1304,7 @@ test("production shared webhook routes verified escrow payments without a flag",
   await functions.flutterwaveWalletWebhook(event, denied);
   assert.equal(denied.code, 401);
   assert.equal(documents.has(`escrowOrders/${txRef}`), false);
-  event.get = () => "wallet-webhook-hash";
+  event.get = () => "test-webhook-hash";
   const accepted = response();
   await functions.flutterwaveWalletWebhook(event, accepted);
   assert.equal(accepted.code, 200);
@@ -1313,7 +1313,7 @@ test("production shared webhook routes verified escrow payments without a flag",
   await functions.flutterwaveWalletWebhook(event, response());
   assert.equal(documents.get(`escrowOrders/${txRef}`).status, "HELD_IN_ESCROW");
   await functions.flutterwaveWalletWebhook({
-    get: () => "wallet-webhook-hash",
+    get: () => "test-webhook-hash",
     body: { event: "charge.completed", data: { id: 99, tx_ref: "wallet-reference" } }
   }, response());
   assert.equal(context.walletCalls.length, 1);
@@ -1328,7 +1328,7 @@ test("production escrow webhook reports provider verification failures for retry
   });
   const response = { code: null, status(code) { this.code = code; return this; }, send() {} };
   await functions.flutterwaveWalletWebhook({
-    get: () => "wallet-webhook-hash",
+    get: () => "test-webhook-hash",
     body: { event: "charge.completed", data: { id: 123, tx_ref: txRef } }
   }, response);
   assert.equal(response.code, 500);

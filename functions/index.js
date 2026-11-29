@@ -16,6 +16,11 @@ const { calculateEscrowFee } = require("./escrow-fee");
 const escrowFulfillment = require("./escrow-fulfillment");
 const { answerGoldenAi } = require("./golden-ai");
 const { createNotifications } = require("./notifications");
+const {
+  assertPin,
+  hashWalletPin,
+  walletPinAttempt
+} = require("./wallet-security");
 
 initializeApp();
 
@@ -38,7 +43,6 @@ exports.expireUnansweredCalls = onSchedule(
   { schedule: "* * * * *", timeZone: "Etc/UTC", timeoutSeconds: 540, retryCount: 3 },
   notifications.expireCalls
 );
-const FLUTTERWAVE_WEBHOOK_HASH = defineSecret("FLUTTERWAVE_WEBHOOK_HASH");
 const FLW_SECRET_KEY = defineSecret("FLW_SECRET_KEY");
 const FLW_SECRET_HASH = defineSecret("FLW_SECRET_HASH");
 const GEMINI_API_KEY = defineSecret("GEMINI_API_KEY");
@@ -2221,19 +2225,28 @@ exports.verifyWalletPayment = onCall(
 );
 
 exports.flutterwaveWalletWebhook = onRequest(
-  { secrets: [FLW_SECRET_KEY, FLUTTERWAVE_WEBHOOK_HASH] },
+  { secrets: [FLW_SECRET_KEY, FLW_SECRET_HASH] },
   async (request, response) => {
-    const suppliedHash = request.get("verif-hash") || "";
-    const expectedHash = FLUTTERWAVE_WEBHOOK_HASH.value();
-    const supplied = Buffer.from(suppliedHash);
-    const expected = Buffer.from(expectedHash);
-    if (!expectedHash || supplied.length !== expected.length ||
-        !crypto.timingSafeEqual(supplied, expected)) {
+    if (!webhookSignatureIsValid(request)) {
       response.status(401).send("Invalid webhook signature.");
       return;
     }
     const txRef = request.body?.data?.tx_ref;
     const transactionId = request.body?.data?.id;
+    if (typeof txRef === "string" && txRef.startsWith("cash-wallet-funding-")) {
+      try {
+        const payment = await verifyFlutterwaveWebhookTransaction(String(transactionId || ""), txRef);
+        const result = await fulfillWalletFundingWebhook(payment, String(transactionId || ""), txRef);
+        response.status(200).send(result.handled ? "Wallet funding processed." : "Ignored reference.");
+      } catch (error) {
+        logger.error("Flutterwave wallet funding webhook failed.", {
+          txRef, transactionId, message: error.message
+        });
+        response.status(error instanceof HttpsError ? 400 : 500)
+          .send("Wallet funding requires reconciliation.");
+      }
+      return;
+    }
     if (process.env.GCLOUD_PROJECT === "golden-eagle-marketplace" ||
         process.env.ESCROW_LIVE_WEBHOOK_ENABLED === "true") {
       try {
@@ -2248,6 +2261,10 @@ exports.flutterwaveWalletWebhook = onRequest(
       }
     }
     try {
+      if (typeof txRef !== "string" || !txRef.startsWith("wallet-")) {
+        response.status(200).send("Ignored reference.");
+        return;
+      }
       await ensurePurchaseIsVerified(
         txRef,
         String(transactionId || ""),
@@ -2427,6 +2444,672 @@ async function fulfillMarketplaceBoostWebhook(payment, transactionId, txRef) {
   return { kind: "boost", duplicate };
 }
 
+function walletOperationId(value) {
+  if (typeof value !== "string" || !/^[A-Za-z0-9_-]{20,128}$/.test(value)) {
+    throw new HttpsError("invalid-argument", "A valid operation ID is required.");
+  }
+  return value;
+}
+
+function walletAmountKobo(value) {
+  return escrowAmountKobo(value);
+}
+
+function walletBalance(snapshot) {
+  const balanceKobo = snapshot.exists ? snapshot.data()?.balanceKobo : 0;
+  if (!Number.isSafeInteger(balanceKobo) || balanceKobo < 0) {
+    throw new HttpsError("failed-precondition", "The cash wallet ledger needs reconciliation.");
+  }
+  return balanceKobo;
+}
+
+function walletFundingTxRef(uid) {
+  const digest = crypto.createHash("sha256").update(uid).digest("hex");
+  return `cash-wallet-funding-${digest.slice(0, 40)}`;
+}
+
+function safeWalletView(wallet) {
+  return {
+    accountNumber: wallet.accountNumber,
+    bankName: wallet.bankName,
+    accountName: wallet.accountName,
+    flwRef: wallet.flwRef,
+    orderRef: wallet.orderRef,
+    accountReference: wallet.orderRef || wallet.flwRef || wallet.fundingTxRef || "",
+    pinSet: wallet.pinSet === true,
+    currency: "NGN",
+    balanceKobo: Number.isSafeInteger(wallet.balanceKobo) ? wallet.balanceKobo : 0,
+    status: wallet.status
+  };
+}
+
+function committedPinFailure(result) {
+  if (result.valid) return null;
+  if (result.locked) {
+    return new HttpsError("failed-precondition",
+      `Wallet PIN is temporarily locked. Try again after ${new Date(result.lockedUntilMs).toISOString()}.`);
+  }
+  return new HttpsError("permission-denied", "The wallet PIN is incorrect.");
+}
+
+async function verifyWalletPin(uid, pin) {
+  try {
+    assertPin(pin);
+  } catch (error) {
+    throw new HttpsError("invalid-argument", "Wallet PIN must contain 4 to 6 digits.");
+  }
+  const ref = db.collection("walletPins").doc(uid);
+  const result = await db.runTransaction(async transaction => {
+    const snapshot = await transaction.get(ref);
+    if (!snapshot.exists) throw new HttpsError("failed-precondition", "Set a wallet PIN first.");
+    const attempt = walletPinAttempt(snapshot.data(), pin);
+    if (attempt.changed) transaction.update(ref, {
+      failedAttempts: attempt.record.failedAttempts,
+      lockedUntilMs: attempt.record.lockedUntilMs,
+      updatedAt: FieldValue.serverTimestamp()
+    });
+    return attempt;
+  });
+  const failure = committedPinFailure(result);
+  if (failure) throw failure;
+  return true;
+}
+
+function requireWalletPinInput(pin) {
+  try {
+    return assertPin(pin);
+  } catch (error) {
+    throw new HttpsError("invalid-argument", "Wallet PIN must contain 4 to 6 digits.");
+  }
+}
+
+exports.createUserWallet = onCall(
+  { secrets: [FLW_SECRET_KEY], timeoutSeconds: 40 },
+  async request => {
+    const auth = requireVerifiedUser(request);
+    const identifierType = request.data?.bvn !== undefined
+      ? "bvn"
+      : request.data?.nin !== undefined ? "nin" : null;
+    const identifier = identifierType ? String(request.data[identifierType] || "").trim() : "";
+    if (!identifierType || !/^\d{11}$/.test(identifier) ||
+        (request.data?.bvn !== undefined && request.data?.nin !== undefined)) {
+      throw new HttpsError("invalid-argument", "Provide either an 11-digit BVN or an 11-digit NIN.");
+    }
+    const [profileSnapshot, authUser] = await Promise.all([
+      db.collection("users").doc(auth.uid).get(),
+      getAuth().getUser(auth.uid)
+    ]);
+    if (!profileSnapshot.exists) throw new HttpsError("failed-precondition", "Complete your profile first.");
+    const profile = profileSnapshot.data();
+    const accountName = String(profile.accountName || profile.name || authUser.displayName || "").trim();
+    const email = String(auth.token.email || authUser.email || profile.email || "").trim().toLowerCase();
+    const phone = String(auth.token.phone_number || authUser.phoneNumber || profile.phone ||
+      profile.phonenumber || "").trim();
+    if (!accountName || accountName.length > 160 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+        !/^\+?[0-9 ()-]{8,24}$/.test(phone)) {
+      throw new HttpsError("failed-precondition",
+        "A profile name, valid email, and phone number are required for a static account.");
+    }
+    const names = accountName.split(/\s+/);
+    const txRef = walletFundingTxRef(auth.uid);
+    const walletRef = db.collection("cashWallets").doc(auth.uid);
+    const mappingRef = db.collection("walletFundingRefs").doc(txRef);
+    const existing = await db.runTransaction(async transaction => {
+      const [wallet, mapping] = await Promise.all([
+        transaction.get(walletRef), transaction.get(mappingRef)
+      ]);
+      if (wallet.exists && wallet.data().status === "ACTIVE") return safeWalletView(wallet.data());
+      if (mapping.exists && mapping.data().uid !== auth.uid) {
+        throw new HttpsError("failed-precondition", "The wallet funding reference needs reconciliation.");
+      }
+      transaction.set(walletRef, {
+        balanceKobo: wallet.exists && Number.isSafeInteger(wallet.data().balanceKobo)
+          ? wallet.data().balanceKobo : 0,
+        currency: "NGN", status: "INITIALIZING", fundingTxRef: txRef,
+        pinSet: wallet.exists && wallet.data().pinSet === true,
+        createdAt: wallet.exists ? wallet.data().createdAt || FieldValue.serverTimestamp()
+          : FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+      transaction.set(mappingRef, {
+        uid: auth.uid, txRef, createdAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+      return null;
+    });
+    if (existing) return existing;
+
+    const response = await fetch("https://api.flutterwave.com/v3/virtual-account-numbers", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${FLW_SECRET_KEY.value()}`,
+        "Content-Type": "application/json",
+        "Idempotency-Key": txRef
+      },
+      body: JSON.stringify({
+        is_permanent: true,
+        tx_ref: txRef,
+        email,
+        phonenumber: phone,
+        firstname: names[0],
+        lastname: names.slice(1).join(" ") || names[0],
+        narration: `Golden Eagle wallet ${accountName}`,
+        [identifierType]: identifier
+      }),
+      signal: AbortSignal.timeout(20000)
+    });
+    const result = await response.json();
+    const account = result.data || {};
+    if (!response.ok || result.status !== "success" ||
+        !/^\d{10}$/.test(String(account.account_number || "")) ||
+        typeof account.bank_name !== "string" ||
+        typeof account.flw_ref !== "string" ||
+        typeof account.order_ref !== "string") {
+      await walletRef.set({ status: "INITIALIZATION_FAILED",
+        updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      logger.error("Flutterwave static account creation failed.", {
+        uid: auth.uid, txRef, status: response.status
+      });
+      throw new HttpsError("unavailable", "Flutterwave could not create the static account. Retry safely.");
+    }
+    const saved = {
+      balanceKobo: 0, currency: "NGN", status: "ACTIVE",
+      fundingTxRef: txRef,
+      accountNumber: String(account.account_number),
+      bankName: account.bank_name,
+      accountName,
+      flwRef: account.flw_ref,
+      orderRef: account.order_ref,
+      updatedAt: FieldValue.serverTimestamp()
+    };
+    await db.runTransaction(async transaction => {
+      const wallet = await transaction.get(walletRef);
+      const current = wallet.data() || {};
+      transaction.set(walletRef, {
+        ...saved,
+        balanceKobo: Number.isSafeInteger(current.balanceKobo) ? current.balanceKobo : 0,
+        pinSet: current.pinSet === true
+      }, { merge: true });
+    });
+    const completed = await walletRef.get();
+    return safeWalletView(completed.data());
+  }
+);
+
+exports.setWalletPin = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  let newPin;
+  try {
+    newPin = assertPin(request.data?.newPin);
+  } catch (error) {
+    throw new HttpsError("invalid-argument", "Wallet PIN must contain 4 to 6 digits.");
+  }
+  const pinRef = db.collection("walletPins").doc(auth.uid);
+  const walletRef = db.collection("cashWallets").doc(auth.uid);
+  const result = await db.runTransaction(async transaction => {
+    const [snapshot, wallet] = await Promise.all([
+      transaction.get(pinRef), transaction.get(walletRef)
+    ]);
+    if (!wallet.exists) {
+      throw new HttpsError("failed-precondition", "Create your wallet before setting a PIN.");
+    }
+    if (!snapshot.exists) {
+      transaction.create(pinRef, {
+        ...hashWalletPin(newPin), failedAttempts: 0, lockedUntilMs: 0,
+        createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp()
+      });
+      transaction.update(walletRef, {
+        pinSet: true, pinConfiguredAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      return { valid: true, created: true };
+    }
+    const currentPin = request.data?.currentPin;
+    if (typeof currentPin !== "string") {
+      throw new HttpsError("invalid-argument", "Enter the current wallet PIN.");
+    }
+    requireWalletPinInput(currentPin);
+    const attempt = walletPinAttempt(snapshot.data(), currentPin);
+    if (!attempt.valid) {
+      if (attempt.changed) transaction.update(pinRef, {
+        failedAttempts: attempt.record.failedAttempts,
+        lockedUntilMs: attempt.record.lockedUntilMs,
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      return attempt;
+    }
+    transaction.set(pinRef, {
+      ...hashWalletPin(newPin), failedAttempts: 0, lockedUntilMs: 0,
+      updatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+    transaction.update(walletRef, {
+      pinSet: true, pinConfiguredAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp()
+    });
+    return { valid: true, created: false };
+  });
+  const failure = committedPinFailure(result);
+  if (failure) throw failure;
+  return { configured: true, created: result.created === true };
+});
+
+exports.payWithWallet = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  requireWalletPinInput(request.data?.pin);
+  const operationId = walletOperationId(request.data?.operationId);
+  const txRef = request.data?.txRef;
+  if (typeof txRef !== "string" || !/^escrow-[0-9a-f-]{36}$/i.test(txRef)) {
+    throw new HttpsError("invalid-argument", "Choose a valid escrow payment.");
+  }
+  const expectedKobo = walletAmountKobo(request.data?.expectedAmount);
+  const operationRef = db.collection("walletPayments").doc(
+    crypto.createHash("sha256").update(`${auth.uid}\0${operationId}`).digest("hex")
+  );
+  const outcome = await db.runTransaction(async transaction => {
+    const pinRef = db.collection("walletPins").doc(auth.uid);
+    const walletRef = db.collection("cashWallets").doc(auth.uid);
+    const pendingRef = db.collection("escrowPendingPayments").doc(txRef);
+    const orderRef = db.collection("escrowOrders").doc(txRef);
+    const transactionRef = db.collection("escrowPaymentTransactions").doc(operationRef.id);
+    const [operation, pin, wallet, pending, order, claim] = await Promise.all([
+      transaction.get(operationRef), transaction.get(pinRef), transaction.get(walletRef),
+      transaction.get(pendingRef), transaction.get(orderRef), transaction.get(transactionRef)
+    ]);
+    if (!pin.exists) throw new HttpsError("failed-precondition", "Set a wallet PIN first.");
+    const attempt = walletPinAttempt(pin.data(), request.data?.pin);
+    if (!attempt.valid) {
+      if (attempt.changed) transaction.update(pinRef, {
+        failedAttempts: attempt.record.failedAttempts,
+        lockedUntilMs: attempt.record.lockedUntilMs,
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      return attempt;
+    }
+    if (operation.exists) {
+      if (operation.data().txRef !== txRef ||
+          operation.data().amountKobo !== expectedKobo) {
+        throw new HttpsError("already-exists", "This payment operation ID was already used.");
+      }
+      return { valid: true, alreadyPaid: true };
+    }
+    if (attempt.changed) transaction.update(pinRef, {
+      failedAttempts: 0, lockedUntilMs: 0, updatedAt: FieldValue.serverTimestamp()
+    });
+    if (!wallet.exists || !pending.exists || !orderSnapshotIsAbsent(order) || claim.exists) {
+      throw new HttpsError("failed-precondition", "The wallet payment needs reconciliation.");
+    }
+    const payment = pending.data();
+    const availableKobo = walletBalance(wallet);
+    if (payment.buyerUid !== auth.uid || payment.status !== "PENDING" ||
+        payment.reservationStatus !== "HELD" ||
+        !Number.isSafeInteger(payment.reservationExpiresAtMs) ||
+        payment.reservationExpiresAtMs <= Date.now() ||
+        escrowAmountKobo(payment.totalPaid) !== expectedKobo ||
+        availableKobo < expectedKobo || payment.currency !== "NGN") {
+      throw new HttpsError("failed-precondition",
+        "The owned escrow payment is unavailable, expired, changed, or exceeds your balance.");
+    }
+    if (payment.voucherCode) {
+      throw new HttpsError("failed-precondition",
+        "Voucher escrow checkout must be paid through Flutterwave.");
+    }
+    transaction.update(walletRef, {
+      balanceKobo: availableKobo - expectedKobo,
+      updatedAt: FieldValue.serverTimestamp()
+    });
+    const orderData = {
+      buyerUid: payment.buyerUid, vendorUid: payment.vendorUid,
+      ...(Array.isArray(payment.items) ? { items: payment.items } : {}),
+      productId: payment.productId, productTitle: payment.productTitle,
+      productPrice: payment.productPrice, platformFee: payment.platformFee,
+      ...(payment.fulfillment ? {
+        fulfillment: payment.fulfillment, fulfillmentFee: payment.fulfillmentFee
+      } : {}),
+      totalPaid: payment.totalPaid, currency: "NGN",
+      paymentMethod: "CASH_WALLET", walletOperationId: operationRef.id,
+      status: "HELD_IN_ESCROW", createdAt: FieldValue.serverTimestamp()
+    };
+    transaction.create(orderRef, orderData);
+    transaction.create(transactionRef, {
+      txRef, paymentMethod: "CASH_WALLET", operationId,
+      uid: auth.uid, createdAt: FieldValue.serverTimestamp()
+    });
+    transaction.create(operationRef, {
+      uid: auth.uid, operationId, txRef, amountKobo: expectedKobo,
+      status: "PAID", createdAt: FieldValue.serverTimestamp()
+    });
+    transaction.create(db.collection("walletLedger").doc(`payment-${operationRef.id}`), {
+      uid: auth.uid, type: "ESCROW_PAYMENT", amountKobo: -expectedKobo,
+      balanceAfterKobo: availableKobo - expectedKobo, txRef, operationId,
+      createdAt: FieldValue.serverTimestamp()
+    });
+    transaction.update(pendingRef, {
+      status: "VERIFIED", reservationStatus: "CONSUMED",
+      paymentMethod: "CASH_WALLET", walletOperationId: operationRef.id,
+      verifiedAt: FieldValue.serverTimestamp()
+    });
+    return { valid: true, alreadyPaid: false };
+  });
+  const failure = committedPinFailure(outcome);
+  if (failure) throw failure;
+  return { paid: true, txRef, alreadyPaid: outcome.alreadyPaid === true, amountKobo: expectedKobo };
+});
+
+function orderSnapshotIsAbsent(snapshot) {
+  return !snapshot.exists;
+}
+
+async function failCashWalletWithdrawal(withdrawalRef, withdrawalId, amountKobo,
+    providerHttpStatus = 0) {
+  const withdrawal = await withdrawalRef.get();
+  if (!withdrawal.exists) return false;
+  const data = withdrawal.data();
+  await db.runTransaction(async transaction => {
+    const [current, wallet] = await Promise.all([
+      transaction.get(withdrawalRef),
+      transaction.get(db.collection("cashWallets").doc(data.uid))
+    ]);
+    if (!current.exists || ["PAID", "FAILED"].includes(current.data().status)) return;
+    if (current.data().status !== "INITIATING" ||
+        current.data().amountKobo !== amountKobo) {
+      throw new HttpsError("failed-precondition", "The wallet withdrawal needs reconciliation.");
+    }
+    const balanceKobo = walletBalance(wallet);
+    transaction.update(db.collection("cashWallets").doc(data.uid), {
+      balanceKobo: balanceKobo + amountKobo,
+      updatedAt: FieldValue.serverTimestamp()
+    });
+    transaction.update(withdrawalRef, {
+      status: "FAILED",
+      providerHttpStatus,
+      failedAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp()
+    });
+    transaction.create(
+      db.collection("walletLedger").doc(`withdrawal-${withdrawalId}-restore`),
+      {
+        uid: data.uid,
+        type: "WITHDRAWAL_RESTORE",
+        amountKobo,
+        balanceAfterKobo: balanceKobo + amountKobo,
+        withdrawalId,
+        operationId: current.data().operationId,
+        createdAt: FieldValue.serverTimestamp()
+      }
+    );
+  });
+  return true;
+}
+
+exports.withdrawFromWallet = onCall(
+  { secrets: [FLW_SECRET_KEY], timeoutSeconds: 45 },
+  async request => {
+    const auth = requireVerifiedUser(request);
+    requireWalletPinInput(request.data?.pin);
+    const operationId = walletOperationId(request.data?.operationId);
+    const amountKobo = walletAmountKobo(request.data?.amount);
+    const bankCode = String(request.data?.bankCode || "");
+    const accountNumber = String(request.data?.accountNumber || "");
+    const beneficiaryName = String(request.data?.beneficiaryName || "").trim();
+    if (!/^\d{3,6}$/.test(bankCode) || !/^\d{10}$/.test(accountNumber) ||
+        !beneficiaryName || beneficiaryName.length > 200) {
+      throw new HttpsError("invalid-argument", "Enter valid bank and beneficiary details.");
+    }
+    const withdrawalId = crypto.createHash("sha256")
+      .update(`${auth.uid}\0${operationId}`).digest("hex");
+    const withdrawalRef = db.collection("cashWalletWithdrawals").doc(withdrawalId);
+    const reference = `cash-wallet-${withdrawalId}`;
+    const walletRef = db.collection("cashWallets").doc(auth.uid);
+    const pinRef = db.collection("walletPins").doc(auth.uid);
+    const reserved = await db.runTransaction(async transaction => {
+      const [withdrawal, wallet, pin] = await Promise.all([
+        transaction.get(withdrawalRef), transaction.get(walletRef), transaction.get(pinRef)
+      ]);
+      if (!pin.exists) throw new HttpsError("failed-precondition", "Set a wallet PIN first.");
+      const attempt = walletPinAttempt(pin.data(), request.data?.pin);
+      if (!attempt.valid) {
+        if (attempt.changed) transaction.update(pinRef, {
+          failedAttempts: attempt.record.failedAttempts,
+          lockedUntilMs: attempt.record.lockedUntilMs,
+          updatedAt: FieldValue.serverTimestamp()
+        });
+        return attempt;
+      }
+      if (withdrawal.exists) return {
+        valid: true, duplicate: true, status: withdrawal.data().status
+      };
+      if (attempt.changed) transaction.update(pinRef, {
+        failedAttempts: 0, lockedUntilMs: 0, updatedAt: FieldValue.serverTimestamp()
+      });
+      const balanceKobo = walletBalance(wallet);
+      if (balanceKobo < amountKobo) {
+        throw new HttpsError("failed-precondition", "Your cash wallet balance is too low.");
+      }
+      transaction.update(walletRef, {
+        balanceKobo: balanceKobo - amountKobo,
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      transaction.create(withdrawalRef, {
+        uid: auth.uid, operationId, amountKobo, reference,
+        bankCode, accountLastFour: accountNumber.slice(-4), beneficiaryName,
+        status: "INITIATING", createdAt: FieldValue.serverTimestamp()
+      });
+      transaction.create(db.collection("walletLedger").doc(`withdrawal-${withdrawalId}-debit`), {
+        uid: auth.uid, type: "WITHDRAWAL_RESERVE", amountKobo: -amountKobo,
+        balanceAfterKobo: balanceKobo - amountKobo,
+        withdrawalId, operationId, createdAt: FieldValue.serverTimestamp()
+      });
+      return { valid: true, duplicate: false };
+    });
+    const failure = committedPinFailure(reserved);
+    if (failure) throw failure;
+    if (reserved.duplicate) return {
+      withdrawalId, status: reserved.status, alreadyRequested: true
+    };
+    let transfer;
+    let responseStatus = 0;
+    let definitiveFailure = false;
+    try {
+      const response = await fetch("https://api.flutterwave.com/v3/transfers", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${FLW_SECRET_KEY.value()}`,
+          "Content-Type": "application/json", "Idempotency-Key": reference },
+        body: JSON.stringify({
+          account_bank: bankCode,
+          account_number: accountNumber,
+          beneficiary_name: beneficiaryName,
+          amount: amountKobo / 100,
+          currency: "NGN",
+          debit_currency: "NGN",
+          reference,
+          narration: "Golden Eagle wallet withdrawal"
+        }),
+        signal: AbortSignal.timeout(20000)
+      });
+      responseStatus = response.status;
+      const body = await response.json();
+      transfer = body.data;
+      definitiveFailure = response.status >= 400 && response.status < 500;
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (body.status !== "success" || String(transfer?.reference || "") !== reference ||
+          !/^\d{1,32}$/.test(String(transfer?.id || "")) ||
+          !["NEW", "PENDING", "SUCCESSFUL", "FAILED"].includes(transfer?.status)) {
+        throw new Error("Invalid provider transfer response.");
+      }
+      definitiveFailure = transfer.status === "FAILED";
+    } catch (error) {
+      if (definitiveFailure) {
+        await failCashWalletWithdrawal(
+          withdrawalRef, withdrawalId, amountKobo, responseStatus
+        );
+        throw new HttpsError("failed-precondition", "Flutterwave definitively rejected the withdrawal.");
+      }
+      await withdrawalRef.set({ status: "PENDING_RECONCILIATION",
+        providerHttpStatus: responseStatus, updatedAt: FieldValue.serverTimestamp() },
+      { merge: true });
+      throw new HttpsError("unavailable",
+        "Withdrawal status is uncertain. Contact support; do not retry this operation.");
+    }
+    if (transfer.status === "FAILED") {
+      await failCashWalletWithdrawal(
+        withdrawalRef, withdrawalId, amountKobo, responseStatus
+      );
+      throw new HttpsError("failed-precondition", "The withdrawal was rejected.");
+    }
+    await withdrawalRef.update({
+      status: transfer.status === "SUCCESSFUL" ? "PAID" : "PENDING",
+      providerTransferId: String(transfer.id),
+      updatedAt: FieldValue.serverTimestamp()
+    });
+    return { withdrawalId, status: transfer.status === "SUCCESSFUL" ? "PAID" : "PENDING",
+      alreadyRequested: false };
+  }
+);
+
+async function reconcileCashWalletWithdrawal(withdrawalId, transferId, secret) {
+  if (!/^[a-f0-9]{64}$/.test(withdrawalId) || !/^\d{1,32}$/.test(transferId)) {
+    throw new HttpsError("invalid-argument", "The cash wallet transfer is invalid.");
+  }
+  const withdrawalRef = db.collection("cashWalletWithdrawals").doc(withdrawalId);
+  const withdrawalSnapshot = await withdrawalRef.get();
+  if (!withdrawalSnapshot.exists) {
+    throw new HttpsError("not-found", "Cash wallet withdrawal not found.");
+  }
+  const withdrawal = withdrawalSnapshot.data();
+  if (withdrawal.providerTransferId &&
+      String(withdrawal.providerTransferId) !== transferId) {
+    throw new HttpsError("failed-precondition", "The wallet transfer ID does not match.");
+  }
+  const response = await fetch(
+    `https://api.flutterwave.com/v3/transfers/${encodeURIComponent(transferId)}`,
+    { headers: { Authorization: `Bearer ${secret}` }, signal: AbortSignal.timeout(15000) }
+  );
+  const result = await response.json();
+  const transfer = result.data;
+  if (!response.ok || result.status !== "success" ||
+      String(transfer?.id || "") !== transferId ||
+      String(transfer?.reference || "") !== withdrawal.reference ||
+      transfer?.currency !== "NGN" ||
+      Math.abs(Number(transfer.amount) * 100 - withdrawal.amountKobo) > 0.00001) {
+    throw new HttpsError("failed-precondition", "Flutterwave could not verify the wallet transfer.");
+  }
+  const status = String(transfer.status || "").toUpperCase();
+  return db.runTransaction(async transaction => {
+    const [current, wallet] = await Promise.all([
+      transaction.get(withdrawalRef),
+      transaction.get(db.collection("cashWallets").doc(withdrawal.uid))
+    ]);
+    if (!current.exists) throw new HttpsError("not-found", "Cash wallet withdrawal not found.");
+    const state = current.data();
+    if (state.status === "PAID") return { withdrawalId, status: "PAID", duplicate: true };
+    if (state.status === "FAILED") return { withdrawalId, status: "FAILED", duplicate: true };
+    if (state.reference !== withdrawal.reference || state.amountKobo !== withdrawal.amountKobo) {
+      throw new HttpsError("failed-precondition", "The wallet withdrawal changed during reconciliation.");
+    }
+    if (status === "SUCCESSFUL") {
+      transaction.update(withdrawalRef, {
+        status: "PAID",
+        providerTransferId: transferId,
+        completedAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      return { withdrawalId, status: "PAID", duplicate: false };
+    }
+    if (status === "FAILED") {
+      if (!wallet.exists) throw new HttpsError("failed-precondition", "Cash wallet not found.");
+      const balanceKobo = walletBalance(wallet) + state.amountKobo;
+      transaction.update(db.collection("cashWallets").doc(withdrawal.uid), {
+        balanceKobo, updatedAt: FieldValue.serverTimestamp()
+      });
+      transaction.update(withdrawalRef, {
+        status: "FAILED",
+        providerTransferId: transferId,
+        failedAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      transaction.create(
+        db.collection("walletLedger").doc(`withdrawal-${withdrawalId}-restore`),
+        {
+          uid: withdrawal.uid,
+          type: "WITHDRAWAL_RESTORE",
+          amountKobo: state.amountKobo,
+          balanceAfterKobo: balanceKobo,
+          withdrawalId,
+          operationId: state.operationId,
+          createdAt: FieldValue.serverTimestamp()
+        }
+      );
+      return { withdrawalId, status: "FAILED", duplicate: false };
+    }
+    transaction.update(withdrawalRef, {
+      status: "PENDING",
+      providerTransferId: transferId,
+      updatedAt: FieldValue.serverTimestamp()
+    });
+    return { withdrawalId, status: "PENDING", duplicate: false };
+  });
+}
+
+async function fulfillWalletFundingWebhook(payment, transactionId, txRef) {
+  if (!/^cash-wallet-funding-[a-f0-9]{40}$/.test(txRef) ||
+      !/^\d{1,32}$/.test(transactionId) ||
+      payment.currency !== "NGN" || payment.status !== "successful") {
+    return { handled: false };
+  }
+  const amountKobo = Math.round(Number(payment.amount) * 100);
+  if (!Number.isSafeInteger(amountKobo) || amountKobo <= 0 ||
+      Math.abs(Number(payment.amount) * 100 - amountKobo) > 0.00001) {
+    throw new HttpsError("failed-precondition", "The static account funding amount is invalid.");
+  }
+  const mappingRef = db.collection("walletFundingRefs").doc(txRef);
+  const processedRef = db.collection("walletProcessedTransactions").doc(transactionId);
+  const ledgerRef = db.collection("walletLedger").doc(`funding-${transactionId}`);
+  const outcome = await db.runTransaction(async transaction => {
+    const [mapping, processed] = await Promise.all([
+      transaction.get(mappingRef), transaction.get(processedRef)
+    ]);
+    if (processed.exists) {
+      if (processed.data().txRef !== txRef) {
+        throw new HttpsError("failed-precondition", "A Flutterwave transaction reference is duplicated.");
+      }
+      return { duplicate: true };
+    }
+    if (!mapping.exists) return { handled: false };
+    const uid = mapping.data().uid;
+    if (typeof uid !== "string" || !uid) {
+      throw new HttpsError("failed-precondition", "The wallet funding reference needs reconciliation.");
+    }
+    const walletRef = db.collection("cashWallets").doc(uid);
+    const wallet = await transaction.get(walletRef);
+    if (!wallet.exists || wallet.data().fundingTxRef !== txRef ||
+        wallet.data().status !== "ACTIVE") {
+      throw new HttpsError("failed-precondition", "The static account wallet is not active.");
+    }
+    const balanceKobo = walletBalance(wallet);
+    const updatedKobo = balanceKobo + amountKobo;
+    if (!Number.isSafeInteger(updatedKobo)) {
+      throw new HttpsError("failed-precondition", "The wallet balance exceeds its supported limit.");
+    }
+    transaction.update(walletRef, {
+      balanceKobo: updatedKobo, updatedAt: FieldValue.serverTimestamp()
+    });
+    transaction.update(mappingRef, {
+      lastProcessedTransactionId: transactionId, lastFundedAt: FieldValue.serverTimestamp()
+    });
+    transaction.create(processedRef, {
+      uid, txRef, transactionId, amountKobo, createdAt: FieldValue.serverTimestamp()
+    });
+    transaction.create(ledgerRef, {
+      uid, type: "STATIC_ACCOUNT_FUNDING", amountKobo,
+      balanceAfterKobo: updatedKobo, transactionId, txRef,
+      createdAt: FieldValue.serverTimestamp()
+    });
+    return { duplicate: false };
+  });
+  if (outcome.handled === false) return outcome;
+  return { handled: true, ...outcome };
+}
+
 exports.flutterwaveWebhook = onRequest(
   { secrets: [FLW_SECRET_KEY, FLW_SECRET_HASH] },
   async (request, response) => {
@@ -2439,17 +3122,38 @@ exports.flutterwaveWebhook = onRequest(
       return;
     }
     const event = String(request.body?.event || "");
-    if (!["charge.completed", "charge.succeeded"].includes(event)) {
+    if (!["charge.completed", "charge.succeeded",
+      "transfer.completed", "transfer.failed"].includes(event)) {
       response.status(200).send("Ignored event.");
       return;
     }
     const data = request.body?.data || {};
+    if (event === "transfer.completed" || event === "transfer.failed") {
+      try {
+        const handled = await routeEscrowWebhookEvent(request.body, FLW_SECRET_KEY.value());
+        if (handled) {
+          response.status(200).send("Transfer event processed.");
+          return;
+        }
+      } catch (error) {
+        logger.error("Flutterwave transfer webhook failed.", {
+          transferId: String(data.id || ""), reference: String(data.reference || "")
+        });
+        response.status(error instanceof HttpsError ? 400 : 500)
+          .send("Transfer event requires reconciliation.");
+        return;
+      }
+      response.status(200).send("Unrecognized transfer reference.");
+      return;
+    }
     const transactionId = String(data.id || "");
     const txRef = String(data.tx_ref || "");
     try {
       const payment = await verifyFlutterwaveWebhookTransaction(transactionId, txRef);
       let result;
-      if (txRef.startsWith("vip_")) {
+      if (txRef.startsWith("cash-wallet-funding-")) {
+        result = await fulfillWalletFundingWebhook(payment, transactionId, txRef);
+      } else if (txRef.startsWith("vip_")) {
         result = await fulfillFootballVipWebhook(payment, transactionId, txRef);
       } else if (txRef.startsWith("boost_")) {
         result = await fulfillMarketplaceBoostWebhook(payment, transactionId, txRef);
@@ -3408,6 +4112,13 @@ async function routeEscrowWebhookEvent(body, secret) {
     await checkEscrowWithdrawalStatus(withdrawalId, snapshot.data().vendorUid, secret, transferId);
     return true;
   }
+  if ((event === "transfer.completed" || event === "transfer.failed") &&
+      typeof data?.reference === "string" &&
+      /^cash-wallet-[a-f0-9]{64}$/.test(data.reference)) {
+    const withdrawalId = data.reference.slice("cash-wallet-".length);
+    await reconcileCashWalletWithdrawal(withdrawalId, String(data.id || ""), secret);
+    return true;
+  }
   const rawRefund = !event && data && Object.hasOwn(data, "TransactionId") &&
     Object.hasOwn(data, "AmountRefunded") && Object.hasOwn(data, "id");
   if (event === "refund.completed" || rawRefund) {
@@ -4149,14 +4860,21 @@ exports.prepareManualEscrowRefund = onCall(async request => {
     const order = orderSnapshot.data();
     if (refundSnapshot.exists) {
       const refund = refundSnapshot.data();
+      if (refund.mode === "MANUAL" && refund.status === "REFUNDED" &&
+          order.status === "REFUNDED" && order.paymentMethod === "CASH_WALLET") {
+        return { orderId, transactionId: refund.transactionId, amountKobo: refund.amountKobo,
+          alreadyPrepared: true, walletRefunded: true };
+      }
       if (refund.mode === "MANUAL" && ["INITIATING", "PENDING"].includes(refund.status) &&
           ["REFUND_INITIATING", "REFUND_PENDING"].includes(order.status)) {
         return { orderId, transactionId: refund.transactionId, amountKobo: refund.amountKobo, alreadyPrepared: true };
       }
       throw new HttpsError("failed-precondition", "This refund already exists or needs reconciliation.");
     }
+    const cashWalletPayment = order.paymentMethod === "CASH_WALLET";
     if (order.status !== "DISPUTED" ||
-        typeof order.transactionId !== "string" || !/^\d{1,32}$/.test(order.transactionId)) {
+        (!cashWalletPayment && (typeof order.transactionId !== "string" ||
+          !/^\d{1,32}$/.test(order.transactionId)))) {
       throw new HttpsError("failed-precondition", "Only a disputed order with a verified payment can be prepared.");
     }
     const productKobo = escrowAmountKobo(order.productPrice);
@@ -4168,8 +4886,39 @@ exports.prepareManualEscrowRefund = onCall(async request => {
       throw new HttpsError("failed-precondition", "The order amount needs reconciliation.");
     }
     const amountKobo = order.fulfillment && order.shippedAt ? productKobo : totalKobo;
-    if (amountKobo < 10000) {
+    if (!cashWalletPayment && amountKobo < 10000) {
       throw new HttpsError("failed-precondition", "Flutterwave's minimum refund is NGN 100; contact support.");
+    }
+    if (cashWalletPayment) {
+      const walletRef = db.collection("cashWallets").doc(order.buyerUid);
+      const revenueRef = db.collection("escrowPlatformAccounting").doc("revenue");
+      const [wallet, revenue] =
+        await Promise.all([transaction.get(walletRef), transaction.get(revenueRef)]);
+      const balanceKobo = walletBalance(wallet) + amountKobo;
+      const retainedKobo = totalKobo - amountKobo;
+      const retainedBalanceKobo = escrowStoredBalance(revenue, "retainedKobo") + retainedKobo;
+      if (!Number.isSafeInteger(balanceKobo) || !Number.isSafeInteger(retainedBalanceKobo)) {
+        throw new HttpsError("failed-precondition", "The cash wallet ledger needs reconciliation.");
+      }
+      transaction.create(refundRef, { orderId,
+        transactionId: order.transactionId || order.walletOperationId, amountKobo,
+        retainedKobo, mode: "MANUAL", status: "REFUNDED",
+        initiatedBy: auth.uid, createdAt: FieldValue.serverTimestamp() });
+      transaction.update(walletRef, { balanceKobo, updatedAt: FieldValue.serverTimestamp() });
+      if (retainedKobo > 0) {
+        transaction.set(revenueRef, {
+          retainedKobo: retainedBalanceKobo, updatedAt: FieldValue.serverTimestamp()
+        }, { merge: true });
+      }
+      transaction.create(db.collection("walletLedger").doc(`escrow-refund-${orderId}`), {
+        uid: order.buyerUid, type: "ESCROW_REFUND", amountKobo,
+        balanceAfterKobo: balanceKobo, txRef: orderId,
+        createdAt: FieldValue.serverTimestamp()
+      });
+      transaction.update(orderRef, { status: "REFUNDED",
+        refundedAt: FieldValue.serverTimestamp() });
+      return { orderId, transactionId: order.walletOperationId, amountKobo,
+        alreadyPrepared: false, walletRefunded: true };
     }
     transaction.create(refundRef, { orderId, transactionId: order.transactionId, amountKobo,
       retainedKobo: totalKobo - amountKobo, mode: "MANUAL", status: "INITIATING",
@@ -4219,13 +4968,48 @@ async function startEscrowRefund(orderId, secret, initiatedBy, requiredStatus) {
         (!pendingSnapshot.exists || pendingSnapshot.data().reservationStatus !== "REFUND_NEEDED")) {
       throw new HttpsError("failed-precondition", "The automatic refund needs reconciliation.");
     }
-    if (typeof order.transactionId !== "string" || !/^\d{1,32}$/.test(order.transactionId)) {
+    const cashWalletPayment = order.paymentMethod === "CASH_WALLET";
+    if (!cashWalletPayment && (typeof order.transactionId !== "string" ||
+        !/^\d{1,32}$/.test(order.transactionId))) {
       throw new HttpsError("failed-precondition", "The payment needs reconciliation before refund.");
     }
     const amountKobo = initiatedBy !== "automatic" && order.fulfillment && order.shippedAt
       ? escrowAmountKobo(order.productPrice) : escrowAmountKobo(order.totalPaid);
-    if (amountKobo < 10000) {
+    if (!cashWalletPayment && amountKobo < 10000) {
       throw new HttpsError("failed-precondition", "Flutterwave's minimum refund is NGN 100; contact support.");
+    }
+    if (cashWalletPayment) {
+      const walletRef = db.collection("cashWallets").doc(order.buyerUid);
+      const revenueRef = db.collection("escrowPlatformAccounting").doc("revenue");
+      const [wallet, revenue] =
+        await Promise.all([transaction.get(walletRef), transaction.get(revenueRef)]);
+      const balanceKobo = walletBalance(wallet) + amountKobo;
+      const retainedKobo = escrowAmountKobo(order.totalPaid) - amountKobo;
+      const retainedBalanceKobo = escrowStoredBalance(revenue, "retainedKobo") + retainedKobo;
+      if (!Number.isSafeInteger(balanceKobo) || !Number.isSafeInteger(retainedBalanceKobo)) {
+        throw new HttpsError("failed-precondition", "The cash wallet ledger needs reconciliation.");
+      }
+      transaction.create(refundRef, {
+        orderId, transactionId: order.walletOperationId, amountKobo,
+        retainedKobo, status: "REFUNDED", initiatedBy, createdAt: FieldValue.serverTimestamp()
+      });
+      transaction.update(walletRef, { balanceKobo, updatedAt: FieldValue.serverTimestamp() });
+      if (retainedKobo > 0) {
+        transaction.set(revenueRef, {
+          retainedKobo: retainedBalanceKobo, updatedAt: FieldValue.serverTimestamp()
+        }, { merge: true });
+      }
+      transaction.create(db.collection("walletLedger").doc(`escrow-refund-${orderId}`), {
+        uid: order.buyerUid, type: "ESCROW_REFUND", amountKobo,
+        balanceAfterKobo: balanceKobo, txRef: orderId,
+        createdAt: FieldValue.serverTimestamp()
+      });
+      transaction.update(orderRef, { status: "REFUNDED",
+        refundedAt: FieldValue.serverTimestamp() });
+      if (initiatedBy === "automatic") {
+        transaction.update(pendingRef, { reservationStatus: "CONSUMED" });
+      }
+      return { walletRefunded: true, status: "REFUNDED", amountKobo };
     }
     transaction.create(refundRef, {
       orderId, transactionId: order.transactionId, amountKobo,
@@ -4240,6 +5024,7 @@ async function startEscrowRefund(orderId, secret, initiatedBy, requiredStatus) {
     }
     return { transactionId: order.transactionId, amountKobo };
   });
+  if (details.walletRefunded) return { status: details.status };
 
   let refund;
   try {

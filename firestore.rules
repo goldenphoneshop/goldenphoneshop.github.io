@@ -651,6 +651,34 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
+    match /cashWallets/{uid} {
+      allow read, write: if false;
+    }
+
+    match /walletPins/{uid} {
+      allow read, write: if false;
+    }
+
+    match /walletLedger/{entryId} {
+      allow read, write: if false;
+    }
+
+    match /walletFundingRefs/{txRef} {
+      allow read, write: if false;
+    }
+
+    match /walletProcessedTransactions/{transactionId} {
+      allow read, write: if false;
+    }
+
+    match /walletPayments/{operationId} {
+      allow read, write: if false;
+    }
+
+    match /cashWalletWithdrawals/{withdrawalId} {
+      allow read, write: if false;
+    }
+
     match /escrowWithdrawals/{withdrawalId} {
       allow read: if verifiedAccount()
         && (request.auth.uid == resource.data.vendorUid

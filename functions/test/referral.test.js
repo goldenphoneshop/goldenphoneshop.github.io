@@ -87,6 +87,7 @@ function setup() {
       })
     },
     "node:crypto": crypto,
+    "./wallet-security": require("../wallet-security"),
     "firebase-functions/v2/scheduler": { onSchedule: handler },
     "firebase-functions/v2/firestore": {
       onDocumentCreated: handler,
