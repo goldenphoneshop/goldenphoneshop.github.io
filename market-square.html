@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0b1120">
+  <title>ALL GOLDEN EAGLE MARKET SQUARE</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="./Image/icon-192.png">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js"></script>
+  <style>
+    :root{color-scheme:dark;--bg:#080d16;--card:#111a2a;--card2:#182235;--line:#29364d;--gold:#f59e0b;--muted:#98a5ba}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#17243a 0,var(--bg) 48%);color:#f7f9fc;font-family:Inter,system-ui,sans-serif}
+    button,input,select,textarea{font:inherit}button{cursor:pointer}a{color:inherit;text-decoration:none}
+    header{position:sticky;top:0;z-index:20;border-bottom:1px solid var(--line);background:rgba(8,13,22,.94);backdrop-filter:blur(14px)}
+    .nav{display:flex;align-items:center;justify-content:space-between;gap:.75rem;max-width:1180px;margin:auto;padding:.8rem 1rem}
+    .brand{display:flex;align-items:center;gap:.6rem;font-weight:900}.brand img{width:38px;height:38px;border-radius:50%;border:1px solid var(--gold)}
+    .nav-actions{display:flex;gap:.45rem}.button,.pill{border:1px solid var(--line);border-radius:.75rem;background:var(--card2);color:#fff;padding:.55rem .8rem;font-weight:700}
+    .primary{border-color:var(--gold);background:var(--gold);color:#111827}.pill{border-radius:999px}.active{border-color:var(--gold);background:rgba(245,158,11,.14);color:var(--gold)}
+    main{max-width:1180px;margin:auto;padding:1rem}.hero{padding:2.2rem 1rem;text-align:center}.hero h1{margin:.2rem 0;font-size:clamp(1.7rem,6vw,3.2rem)}.muted{color:var(--muted)}
+    .notice{border:1px solid rgba(245,158,11,.45);border-radius:1rem;background:rgba(245,158,11,.09);padding:1rem;color:#fde68a}
+    .filters{display:flex;gap:.5rem;overflow-x:auto;padding:1rem 0}.filters button{white-space:nowrap}.search{display:flex;gap:.5rem}.search input,.form-control{width:100%;border:1px solid var(--line);border-radius:.75rem;background:#0a1120;color:#fff;padding:.7rem}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:1rem;margin-top:1rem}.card{min-width:0;border:1px solid var(--line);border-radius:1rem;background:var(--card);overflow:hidden}
+    .card img{width:100%;height:210px;object-fit:cover}.card-body{padding:1rem}.category{font-size:.72rem;color:var(--gold);font-weight:800;text-transform:uppercase}.card h3{margin:.35rem 0;font-size:1rem}.price{font-size:1.2rem;font-weight:900;color:var(--gold)}
+    .card-actions{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.8rem}.card-actions .button{flex:1;font-size:.8rem}.featured{display:inline-flex;margin-left:.4rem;border:1px solid var(--gold);border-radius:999px;padding:.15rem .4rem;color:var(--gold);font-size:.65rem}
+    .modal{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:1rem;background:rgba(0,0,0,.78)}[hidden]{display:none!important}
+    .modal-card{width:min(650px,100%);max-height:90vh;overflow:auto;border:1px solid var(--line);border-radius:1rem;background:var(--card);padding:1rem}.row{display:flex;justify-content:space-between;align-items:center;gap:.5rem}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}.field{display:block}.field span{display:block;margin-bottom:.3rem;color:var(--muted);font-size:.75rem}.field textarea{min-height:100px;resize:vertical}
+    .camera-row{display:flex;gap:.5rem;flex-wrap:wrap}.status{min-height:1.3rem;margin:.6rem 0;font-size:.8rem}.footer-note{margin:2rem 0;text-align:center;font-size:.75rem;color:var(--muted)}
+    @media(max-width:640px){.nav-actions .market{display:none}.form-grid{grid-template-columns:1fr}.nav{padding:.65rem}.hero{padding:1.5rem .25rem}.grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav">
+      <a class="brand" href="./index.html"><img src="./Image/app-logo.jpg" alt=""><span>GOLDEN EAGLE <span style="color:var(--gold)">MARKET SQUARE</span></span></a>
+      <div class="nav-actions">
+        <a class="button market" href="./index.html">Phone Market</a>
+        <button class="button" id="accountButton" type="button">Sign in</button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <section class="hero">
+      <p class="muted">ALL GOLDEN EAGLE MARKET SQUARE</p>
+      <h1>Discover more than phones</h1>
+      <p class="muted">Electronics, home essentials, fashion, beauty, tools, hardware, and general goods from approved Golden Eagle vendors.</p>
+      <p class="notice"><strong>Payment protection:</strong> Never pay a vendor directly. Complete purchases only through Golden Eagle Escrow Protection.</p>
+      <button class="button primary" id="sellButton" type="button"><i class="fa-solid fa-circle-plus"></i> List an other product</button>
+    </section>
+    <div class="filters" id="categoryFilters"></div>
+    <div class="search">
+      <input id="productSearch" class="search-input" type="search" placeholder="Search Market Square products…">
+      <button class="button" id="clearSearch" type="button">Clear</button>
+    </div>
+    <p class="status muted" id="status">Loading Market Square…</p>
+    <section id="productGrid" class="grid"></section>
+    <p class="footer-note">Reports, seller verification, anti-spam checks, Golden Chat, Flutterwave checkout, escrow, and dispute rules are shared with the main marketplace.</p>
+  </main>
+
+  <div class="modal" id="sellerModal" hidden>
+    <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="sellerTitle">
+      <div class="row"><h2 id="sellerTitle">List a Market Square product</h2><button class="button" id="closeSeller" type="button">×</button></div>
+      <p class="muted">Only approved Vendors can publish. Do not include phone numbers, bank details, or off-platform payment links.</p>
+      <form id="sellerForm">
+        <div class="form-grid">
+          <label class="field"><span>Product title</span><input class="form-control" id="title" maxlength="160" required></label>
+          <label class="field"><span>Category</span><select class="form-control" id="category" required></select></label>
+          <label class="field"><span>Price (₦)</span><input class="form-control" id="price" type="number" min="1" step="0.01" required></label>
+          <label class="field"><span>Stock</span><input class="form-control" id="stock" type="number" min="0" step="1" value="1" required></label>
+        </div>
+        <label class="field"><span>Short summary</span><textarea class="form-control" id="shortDesc" maxlength="500" required></textarea></label>
+        <label class="field"><span>Full description</span><textarea class="form-control" id="fullDesc" maxlength="3000"></textarea></label>
+        <div class="camera-row">
+          <button class="button" type="button" id="takePhoto"><i class="fa-solid fa-camera"></i> Take photo</button>
+          <button class="button" type="button" id="recordVideo"><i class="fa-solid fa-video"></i> Record video</button>
+          <input class="hidden" id="cameraPhoto" type="file" accept="image/*" capture="environment" hidden>
+          <input class="hidden" id="cameraVideo" type="file" accept="video/*" capture="environment" hidden>
+        </div>
+        <label class="field"><span>Upload photos/video</span><input class="form-control" id="media" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime" multiple></label>
+        <p class="status muted" id="sellerMediaStatus"></p>
+        <label class="field"><span>Location</span><input class="form-control" id="location" maxlength="200" required></label>
+        <p class="status" id="sellerStatus"></p>
+        <button class="button primary" style="width:100%" type="submit">Publish through Golden Eagle</button>
+      </form>
+    </section>
+  </div>
+
+  <script>
+    const firebaseConfig={apiKey:"AIzaSyAuEIGypz6qdsHfTYuSg4nS-CloXcqDGGc",authDomain:"golden-eagle-marketplace.firebaseapp.com",projectId:"golden-eagle-marketplace",storageBucket:"golden-eagle-marketplace.firebasestorage.app",messagingSenderId:"120512676475",appId:"1:120512676475:web:9f451f54ff3d36771258de"};
+    firebase.initializeApp(firebaseConfig);
+    const auth=firebase.auth(),db=firebase.firestore(),storage=firebase.storage(),functions=firebase.functions();
+    const MARKET_CATEGORIES=["Electronics","Home & Appliances","Fashion","Beauty & Personal Care","Tools & Hardware","General Goods"];
+    const PHONE_CATEGORIES=new Set(["Smartphones & Feature Phones","GSM Repair Tools & Parts","Mobile Accessories","Tablets & Wearables","Network & SIM Equipment"]);
+    const $=id=>document.getElementById(id);
+    const categoryFilters=$("categoryFilters"),productSearch=$("productSearch"),
+      clearSearch=$("clearSearch"),status=$("status"),sellButton=$("sellButton"),
+      sellerModal=$("sellerModal"),sellerForm=$("sellerForm"),sellerStatus=$("sellerStatus"),
+      sellerMediaStatus=$("sellerMediaStatus"),category=$("category"),accountButton=$("accountButton"),
+      productGrid=$("productGrid"),cameraPhoto=$("cameraPhoto"),cameraVideo=$("cameraVideo"),
+      media=$("media"),takePhoto=$("takePhoto"),recordVideo=$("recordVideo"),closeSeller=$("closeSeller");
+    const escapeHtml=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[char]));
+    let currentUser=null,currentProfile=null,products=[],activeCategory="All",selectedFiles=[];
+    if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js",{scope:"/"}).catch(console.error);
+    category.innerHTML=MARKET_CATEGORIES.map(value=>`<option value="${value}">${value}</option>`).join("");
+    function boostedUntil(product){
+      const value=product?.boosted===true?product.boostExpiresAt:product.boostedUntil;
+      if(value?.toMillis)return value.toMillis();
+      if(value?.seconds)return value.seconds*1000;
+      return Date.parse(value)||0;
+    }
+    function renderFilters(){
+      categoryFilters.innerHTML=["All",...MARKET_CATEGORIES].map(value=>`<button class="pill ${value===activeCategory?"active":""}" type="button" data-category="${value}">${value}</button>`).join("");
+      categoryFilters.querySelectorAll("button").forEach(button=>button.onclick=()=>{activeCategory=button.dataset.category;renderFilters();renderProducts()});
+    }
+    function filtered(){
+      const query=productSearch.value.trim().toLowerCase();
+      return products.filter(product=>(activeCategory==="All"||product.category===activeCategory)&&(!query||[product.title,product.shortDesc,product.fullDesc,product.vendorName,product.category].join(" ").toLowerCase().includes(query)))
+        .sort((a,b)=>{const now=Date.now(),aLive=boostedUntil(a)>now,bLive=boostedUntil(b)>now;if(aLive!==bLive)return bLive-aLive;return String(b.createdAt).localeCompare(String(a.createdAt))});
+    }
+    function renderProducts(){
+      const visible=filtered();productGrid.innerHTML=visible.map(product=>`<article class="card">
+        <img src="${escapeHtml(product.imageUrl||product.imageUrls?.[0]||"./Image/app-logo.jpg")}" alt="${escapeHtml(product.title)}">
+        <div class="card-body"><span class="category">${escapeHtml(product.category)}</span>${boostedUntil(product)>Date.now()?'<span class="featured">Featured</span>':""}
+        <h3>${escapeHtml(product.title)}</h3><p class="muted">${escapeHtml(product.shortDesc||"")}</p><div class="price">₦${Number(product.price).toLocaleString()}</div>
+        <p class="muted">Sold by ${escapeHtml(product.vendorName||"Golden Eagle Vendor")} · Stock ${Number(product.stock)||0}</p>
+        <div class="card-actions"><a class="button primary" href="./index.html?productId=${encodeURIComponent(product.id)}">View / Buy with Escrow</a><a class="button" href="./index.html?productId=${encodeURIComponent(product.id)}">Chat with Vendor</a></div>
+        </div></article>`).join("")||'<p class="muted">No products are available in this category yet.</p>';
+      status.textContent=`${visible.length} Market Square listing${visible.length===1?"":"s"}`;
+    }
+    auth.onAuthStateChanged(async user=>{
+      currentUser=user;
+      accountButton.textContent=user?(user.displayName||"Account"):"Sign in";
+      if(user){
+        const profile=await db.collection("users").doc(user.uid).get();
+        currentProfile=profile.data()||null;
+      }else currentProfile=null;
+      sellButton.textContent=currentProfile?.role==="Vendor"?"List an other product":"Vendor listing access";
+    });
+    accountButton.onclick=()=>currentUser?location.assign("./index.html"):location.assign("./index.html");
+    db.collection("products").orderBy("createdAt","desc").limit(500).onSnapshot(snapshot=>{
+      products=snapshot.docs.map(doc=>({id:doc.id,...doc.data()})).filter(product=>!PHONE_CATEGORIES.has(product.category));renderFilters();renderProducts();
+    },error=>{console.error(error);status.textContent="Market Square products could not load."});
+    productSearch.oninput=renderProducts;clearSearch.onclick=()=>{productSearch.value="";renderProducts()};
+    sellButton.onclick=()=>{
+      if(!currentUser)return location.assign("./index.html");
+      if(currentProfile?.role!=="Vendor")return alert("Only approved Vendors can publish Market Square products.");
+      sellerModal.hidden=false;
+    };
+    closeSeller.onclick=()=>sellerModal.hidden=true;
+    takePhoto.onclick=()=>cameraPhoto.click();recordVideo.onclick=()=>cameraVideo.click();
+    function setMedia(files){selectedFiles=[...selectedFiles,...Array.from(files||[])];sellerMediaStatus.textContent=`${selectedFiles.length} file(s) selected.`}
+    cameraPhoto.onchange=event=>setMedia(event.target.files);cameraVideo.onchange=event=>setMedia(event.target.files);media.onchange=event=>setMedia(event.target.files);
+    async function videoDuration(file){
+      return new Promise((resolve,reject)=>{const video=document.createElement("video"),url=URL.createObjectURL(file);video.preload="metadata";video.onloadedmetadata=()=>{URL.revokeObjectURL(url);resolve(video.duration)};video.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("The video could not be opened."))};video.src=url});
+    }
+    sellerForm.onsubmit=async event=>{
+      event.preventDefault();sellerStatus.textContent="";
+      if(!currentUser||currentProfile?.role!=="Vendor")return alert("Only approved Vendors can publish products.");
+      if(!selectedFiles.length)return sellerStatus.textContent="Choose at least one photo or video.";
+      const images=selectedFiles.filter(file=>file.type.startsWith("image/")),videos=selectedFiles.filter(file=>file.type.startsWith("video/"));
+      try{
+        if(images.length+videos.length!==selectedFiles.length||videos.length>1)throw new Error("Choose photos and no more than one video.");
+        if(images.some(file=>!/^image\/(jpeg|png|webp|gif)$/.test(file.type)||file.size<=0||file.size>5*1024*1024))throw new Error("Each photo must be JPG, PNG, WebP, or GIF and no larger than 5 MB.");
+        if(videos.some(file=>!/^video\/(mp4|webm|quicktime)$/.test(file.type)||file.size<=0||file.size>50*1024*1024))throw new Error("Vendor videos must be MP4, WebM, or MOV and no larger than 50 MB.");
+        if(videos[0]&&await videoDuration(videos[0])>10)throw new Error("Vendor videos must be 10 seconds or shorter.");
+        sellerStatus.textContent="Uploading securely…";
+        const id=`prod-${Date.now()}`,imageUrls=[],uploaded=[];
+        let videoUrl="";
+        for(const file of selectedFiles){
+          const safe=(file.name.split(".").pop()||"bin").toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,8)||"bin";
+          const ref=storage.ref(`products/${currentUser.uid}/${id}/${crypto.randomUUID()}.${safe}`);uploaded.push(ref);
+          await ref.put(file,{contentType:file.type});const url=await ref.getDownloadURL();
+          if(file.type.startsWith("video/"))videoUrl=url;else imageUrls.push(url);
+        }
+        const product={id,title:$("title").value.trim(),category:$("category").value,price:Number($("price").value),stock:Number($("stock").value),imageUrl:imageUrls[0]||"",imageUrls,videoUrl,shortDesc:$("shortDesc").value.trim(),fullDesc:$("fullDesc").value.trim(),vendorName:currentProfile.name||currentUser.displayName||"Vendor",vendorLocation:$("location").value.trim(),vendorContact:"In-app chat only",rating:5,createdAt:new Date().toISOString()};
+        try{await functions.httpsCallable("publishMarketplaceProduct")({product})}
+        catch(error){await Promise.all(uploaded.map(ref=>ref.delete().catch(()=>{})));throw error}
+        sellerStatus.textContent="Published. Your listing is available in Market Square.";selectedFiles=[];sellerForm.reset();
+      }catch(error){console.error(error);sellerStatus.textContent=error.message||"The listing could not be published."}
+    };
+    renderFilters();
+  </script>
+</body>
+</html>

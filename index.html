@@ -358,6 +358,9 @@
                 <button type="button" onclick="showMarketplacePage()" class="w-full flex items-center gap-3 rounded-xl px-3 py-3 text-left text-sm text-gray-200 hover:bg-darkBg hover:text-gold">
                     <i class="fa-solid fa-house w-5 text-center"></i> Marketplace Feed
                 </button>
+                <a href="./market-square.html" class="w-full flex items-center gap-3 rounded-xl px-3 py-3 text-left text-sm text-gray-200 hover:bg-darkBg hover:text-gold">
+                    <i class="fa-solid fa-store w-5 text-center"></i> ALL GOLDEN EAGLE MARKET SQUARE
+                </a>
                 <button type="button" onclick="openCommunityPostsPage()" class="w-full flex items-center gap-3 rounded-xl px-3 py-3 text-left text-sm text-gray-200 hover:bg-darkBg hover:text-gold">
                     <i class="fa-solid fa-photo-film w-5 text-center"></i> Community Posts
                 </button>
@@ -2060,6 +2063,14 @@
             'Tablets & Wearables',
             'Network & SIM Equipment'
         ];
+        const MARKET_SQUARE_CATEGORIES = new Set([
+            'Electronics',
+            'Home & Appliances',
+            'Fashion',
+            'Beauty & Personal Care',
+            'Tools & Hardware',
+            'General Goods'
+        ]);
 
         /* ==========================================================================
            INITIALIZATION & LOCALSTORAGE MANAGEMENT
@@ -2320,6 +2331,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     products = [...sharedProducts, ...localOnlyProducts];
                     saveProductsData();
                     renderProducts();
+                    const productId = new URLSearchParams(location.search).get('productId');
+                    if (productId && products.some(product => product.id === productId) &&
+                        document.getElementById('detailModal').classList.contains('hidden')) {
+                        openDetailModal(productId);
+                    }
                 }, error => {
                     console.error('Unable to load shared product listings.', error);
                     showToast('Shared listings could not load. Check Firebase setup and Firestore rules.', 'error');
@@ -8745,8 +8761,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const countBadge = document.getElementById('productCountBadge');
 
             const sourceProducts = selectedProductFeed === 'following'
-                ? products.filter(product => product.ownerUid && followedVendorIds.has(product.ownerUid))
-                : products;
+                ? products.filter(product => product.ownerUid && followedVendorIds.has(product.ownerUid) &&
+                    !MARKET_SQUARE_CATEGORIES.has(product.category))
+                : products.filter(product => !MARKET_SQUARE_CATEGORIES.has(product.category));
             const now = Date.now();
             if (productBoostExpiryTimer) {
                 clearTimeout(productBoostExpiryTimer);

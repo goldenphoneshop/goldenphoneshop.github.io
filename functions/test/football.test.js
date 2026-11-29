@@ -7,6 +7,9 @@ const vm = require("node:vm");
 const source = fs.readFileSync(path.join(__dirname, "..", "index.js"), "utf8");
 const html = fs.readFileSync(path.join(__dirname, "..", "..", "football.html"), "utf8");
 const marketplaceHtml = fs.readFileSync(path.join(__dirname, "..", "..", "index.html"), "utf8");
+const marketSquareHtml = fs.readFileSync(
+  path.join(__dirname, "..", "..", "market-square.html"), "utf8"
+);
 const rules = fs.readFileSync(path.join(__dirname, "..", "..", "firestore.rules"), "utf8");
 const manifest = JSON.parse(fs.readFileSync(
   path.join(__dirname, "..", "..", "manifest.json"), "utf8"
@@ -277,6 +280,13 @@ test("football client contains no provider key and uses privacy-enhanced embeds"
   assert.match(marketplaceHtml, /id="communityCameraVideo"[^>]+capture="environment"/);
   assert.match(marketplaceHtml, /id="chatCameraPhoto"[^>]+capture="environment"/);
   assert.match(marketplaceHtml, /id="chatCameraVideo"[^>]+capture="environment"/);
+  assert.match(marketplaceHtml, /ALL GOLDEN EAGLE MARKET SQUARE/);
+  assert.match(marketplaceHtml, /market-square\.html/);
+  assert.match(marketSquareHtml, /publishMarketplaceProduct/);
+  assert.match(marketSquareHtml, /MARKET_CATEGORIES/);
+  assert.match(marketSquareHtml, /index\.html\?productId=/);
+  assert.match(marketSquareHtml, /Golden Eagle Escrow Protection/);
+  assert.match(marketSquareHtml, /PHONE_CATEGORIES/);
   assert.match(marketplaceHtml, /reply.*emoji|reactions/);
   assert.match(html, /deleteMatchMessage/);
   assert.match(html, /replyWithEmoji/);
