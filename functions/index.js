@@ -90,6 +90,11 @@ const FOOTBALL_LIST_CACHE_MS = 15 * 60 * 1000;
 const FOOTBALL_LIVE_DETAIL_CACHE_MS = 2 * 60 * 1000;
 const FOOTBALL_DETAIL_CACHE_MS = 24 * 60 * 60 * 1000;
 const FOOTBALL_ALERT_WINDOW_MS = 15 * 60 * 1000;
+const FOOTBALL_CHALLENGE_MAX_POINTS = 1000;
+const FOOTBALL_CHALLENGE_CHOICES = new Set(["home", "draw", "away"]);
+const FOOTBALL_ACTIVE_MATCH_STATUSES = new Set([
+  "NS", "TBD", "PST", "1H", "2H", "HT", "ET", "BT", "P", "LIVE"
+]);
 
 function isOwnerAdmin(auth) {
   return auth?.uid === OWNER_ADMIN_UID;
@@ -124,7 +129,9 @@ function cleanFootballFixture(fixture) {
       long: String(fixture.fixture?.status?.long || ""),
       elapsed: Number.isInteger(fixture.fixture?.status?.elapsed)
         ? fixture.fixture.status.elapsed
-        : null
+        : null,
+      extra: Number.isInteger(fixture.fixture?.status?.extra)
+        ? fixture.fixture.status.extra : null
     },
     league: {
       name: String(fixture.league?.name || "Football"),
@@ -187,7 +194,10 @@ function footballQuotaResetMs(nowMs = Date.now()) {
 
 async function fetchFootballFixtures(apiKey) {
   const today = lagosFootballDate();
-  const urls = [`https://v3.football.api-sports.io/fixtures?date=${today}`];
+  const urls = [
+    `https://v3.football.api-sports.io/fixtures?date=${today}`,
+    "https://v3.football.api-sports.io/fixtures?live=all"
+  ];
   const requests = urls.map(url => fetch(url, {
     headers: { "x-apisports-key": apiKey },
     signal: AbortSignal.timeout(12000)
@@ -219,8 +229,10 @@ async function fetchFootballFixtures(apiKey) {
   });
   const fixtures = payloads.flatMap(payload => Array.isArray(payload.response) ? payload.response : []);
   return [...new Map(fixtures.map(item => [item?.fixture?.id, cleanFootballFixture(item)])
-    .filter(([, item]) => item)).values()]
-    .sort((left, right) => String(left.date).localeCompare(String(right.date)));
+    .filter(([, item]) => item && lagosFootballDate(new Date(item.date)) === today)).values()]
+    .sort((left, right) =>
+      footballLeaguePriority(left.league?.name) - footballLeaguePriority(right.league?.name) ||
+      String(left.date).localeCompare(String(right.date)));
 }
 
 function cleanTheSportsDbFixture(event, date = lagosFootballDate()) {
@@ -238,7 +250,8 @@ function cleanTheSportsDbFixture(event, date = lagosFootballDate()) {
     status: {
       short,
       long: status || (short === "FT" ? "Match Finished" : "Not Started"),
-      elapsed: null
+      elapsed: null,
+      extra: null
     },
     league: {
       name: String(event?.strLeague || "Football"),
@@ -324,7 +337,9 @@ function cleanEspnFixture(event, league) {
       short,
       long: String(competition?.status?.type?.description ||
         (short === "FT" ? "Full Time" : short === "LIVE" ? "Live" : "Scheduled")),
-      elapsed
+      elapsed,
+      extra: Number.isInteger(competition?.status?.type?.extra)
+        ? competition.status.type.extra : null
     },
     league: {
       name: league.name,
@@ -355,6 +370,12 @@ async function fetchEspnFixtures(today = lagosFootballDate(),
     tomorrow = lagosFootballDate(new Date(Date.now() + 24 * 60 * 60 * 1000))) {
   const leagues = [
     { code: "eng.1", name: "English Premier League", country: "England" },
+    { code: "eng.2", name: "English Championship", country: "England" },
+    { code: "eng.3", name: "English League One", country: "England" },
+    { code: "eng.4", name: "English League Two", country: "England" },
+    { code: "eng.fa", name: "English FA Cup", country: "England" },
+    { code: "eng.league_cup", name: "English League Cup", country: "England" },
+    { code: "eng.w.1", name: "English Women's Super League", country: "England" },
     { code: "esp.1", name: "La Liga", country: "Spain" },
     { code: "uefa.champions", name: "UEFA Champions League", country: "Europe" },
     { code: "ita.1", name: "Serie A", country: "Italy" },
@@ -396,6 +417,19 @@ function hasStaleKickoffMatch(matches, nowMs = Date.now()) {
   });
 }
 
+function footballLeaguePriority(name) {
+  const text = String(name || "").toLowerCase();
+  if (/champions league/.test(text)) return 0;
+  if (/premier league/.test(text)) return 10;
+  if (/championship|league one|league two|fa cup|league cup|carabao|women.*super league|wsl/.test(text))
+    return 20;
+  if (/la liga/.test(text)) return 30;
+  if (/serie a/.test(text)) return 40;
+  if (/bundesliga/.test(text)) return 50;
+  if (/ligue 1/.test(text)) return 60;
+  return 100;
+}
+
 function mergeFootballFixtures(fixtures, dates) {
   const unique = new Map();
   fixtures.forEach(match => {
@@ -425,17 +459,17 @@ function mergeFootballFixtures(fixtures, dates) {
       unique.set(key, match);
     }
   });
-  return [...unique.values()]
-    .sort((left, right) => String(left.date).localeCompare(String(right.date)));
+  return [...unique.values()].sort((left, right) =>
+    footballLeaguePriority(left.league?.name) - footballLeaguePriority(right.league?.name) ||
+    String(left.date).localeCompare(String(right.date)));
 }
 
 async function fetchPublicFootballFixtures(today = lagosFootballDate()) {
-  const tomorrow = lagosFootballDate(new Date(Date.now() + 24 * 60 * 60 * 1000));
   const results = await Promise.all([
     fetchTheSportsDbFixtures(today),
-    fetchEspnFixtures(today, tomorrow)
+    fetchEspnFixtures(today, today)
   ]);
-  return mergeFootballFixtures(results.flat(), new Set([today, tomorrow]));
+  return mergeFootballFixtures(results.flat(), new Set([today]));
 }
 
 function cleanEspnEvent(event) {
@@ -887,6 +921,9 @@ exports.getMatchLiveDetails = onCall(async request => {
     updatedAt: FieldValue.serverTimestamp()
   };
   await cacheRef.set(payload);
+  if (details.fixture?.status?.short === "FT") {
+    await settleFootballChallenges(details.fixture);
+  }
   return { ...payload, cached: false };
 });
 
@@ -912,6 +949,175 @@ exports.castFootballPrediction = onCall(async request => {
     updatedAt: FieldValue.serverTimestamp()
   });
   return { predicted: true, choice };
+});
+
+async function footballChallengeFixture(fixtureId) {
+  const detail = await db.collection("football_cache").doc(`fixture_${fixtureId}`).get();
+  if (detail.exists && Number(detail.data().fixture?.id) === fixtureId) {
+    return detail.data().fixture;
+  }
+  const list = await db.collection("football_cache").doc("matches").get();
+  return list.exists && Array.isArray(list.data().matches)
+    ? list.data().matches.find(match => Number(match.id) === fixtureId) || null
+    : null;
+}
+
+function validateFootballChallengeFixture(fixture) {
+  if (!fixture || !FOOTBALL_ACTIVE_MATCH_STATUSES.has(fixture.status?.short)) {
+    throw new HttpsError("failed-precondition",
+      "Challenges are available only before or during a match.");
+  }
+}
+
+function footballChallengeStake(value) {
+  if (!Number.isSafeInteger(value) || value < 1 || value > FOOTBALL_CHALLENGE_MAX_POINTS) {
+    throw new HttpsError("invalid-argument",
+      `Stake between 1 and ${FOOTBALL_CHALLENGE_MAX_POINTS} Fan Points.`);
+  }
+  return value;
+}
+
+function footballChallengeChoice(value) {
+  if (!FOOTBALL_CHALLENGE_CHOICES.has(value)) {
+    throw new HttpsError("invalid-argument", "Choose Home Win, Draw, or Away Win.");
+  }
+  return value;
+}
+
+exports.createFootballChallenge = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  const fixtureId = Number(request.data?.fixtureId);
+  if (!Number.isSafeInteger(fixtureId) || fixtureId < 1) {
+    throw new HttpsError("invalid-argument", "Choose a valid match.");
+  }
+  const choice = footballChallengeChoice(request.data?.choice);
+  const stake = footballChallengeStake(request.data?.stake);
+  const [fixture, profileSnapshot] = await Promise.all([
+    footballChallengeFixture(fixtureId),
+    db.collection("users").doc(auth.uid).get()
+  ]);
+  validateFootballChallengeFixture(fixture);
+  const displayName = String(profileSnapshot.data()?.name ||
+    request.auth?.token?.name || auth.token?.email || "Fan").trim().slice(0, 120);
+  const challengeRef = db.collection("footballChallenges").doc();
+  await db.runTransaction(async transaction => {
+    const statsRef = db.collection("footballPredictionStats").doc(auth.uid);
+    const stats = await transaction.get(statsRef);
+    const points = Number.isSafeInteger(stats.data()?.points) ? stats.data().points : 0;
+    if (points < stake) {
+      throw new HttpsError("failed-precondition",
+        "You do not have enough Fan Points for this challenge.");
+    }
+    transaction.set(statsRef, {
+      points: points - stake,
+      updatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+    transaction.create(challengeRef, {
+      fixtureId,
+      homeTeam: String(fixture.teams?.home?.name || "Home").slice(0, 120),
+      awayTeam: String(fixture.teams?.away?.name || "Away").slice(0, 120),
+      kickoffAt: String(fixture.date || "").slice(0, 40),
+      creatorUid: auth.uid,
+      creatorName: displayName,
+      creatorChoice: choice,
+      opponentUid: null,
+      opponentName: null,
+      opponentChoice: null,
+      stake,
+      pool: stake,
+      status: "OPEN",
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp()
+    });
+  });
+  return { challengeId: challengeRef.id, created: true, stake, choice };
+});
+
+exports.joinFootballChallenge = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  const challengeId = request.data?.challengeId;
+  const choice = footballChallengeChoice(request.data?.choice);
+  if (typeof challengeId !== "string" ||
+      !/^[A-Za-z0-9_-]{10,128}$/.test(challengeId)) {
+    throw new HttpsError("invalid-argument", "Choose a valid fan challenge.");
+  }
+  const challengeRef = db.collection("footballChallenges").doc(challengeId);
+  const initial = await challengeRef.get();
+  if (!initial.exists) throw new HttpsError("not-found", "This fan challenge no longer exists.");
+  const fixture = await footballChallengeFixture(Number(initial.data().fixtureId));
+  validateFootballChallengeFixture(fixture);
+  const profile = await db.collection("users").doc(auth.uid).get();
+  const displayName = String(profile.data()?.name ||
+    auth.token?.name || auth.token?.email || "Fan").trim().slice(0, 120);
+  await db.runTransaction(async transaction => {
+    const statsRef = db.collection("footballPredictionStats").doc(auth.uid);
+    const [challenge, stats] = await Promise.all([
+      transaction.get(challengeRef), transaction.get(statsRef)
+    ]);
+    if (!challenge.exists || challenge.data().status !== "OPEN" ||
+        challenge.data().opponentUid !== null) {
+      throw new HttpsError("failed-precondition", "This challenge has already been claimed.");
+    }
+    const data = challenge.data();
+    if (data.creatorUid === auth.uid) {
+      throw new HttpsError("failed-precondition", "You cannot accept your own challenge.");
+    }
+    if (choice === data.creatorChoice) {
+      throw new HttpsError("failed-precondition",
+        "That prediction side is already locked. Choose a different result.");
+    }
+    const stake = footballChallengeStake(data.stake);
+    const points = Number.isSafeInteger(stats.data()?.points) ? stats.data().points : 0;
+    if (points < stake) {
+      throw new HttpsError("failed-precondition",
+        "You do not have enough Fan Points for this challenge.");
+    }
+    transaction.set(statsRef, {
+      points: points - stake,
+      updatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+    transaction.update(challengeRef, {
+      opponentUid: auth.uid,
+      opponentName: displayName,
+      opponentChoice: choice,
+      pool: stake * 2,
+      status: "MATCHED",
+      matchedAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp()
+    });
+  });
+  return { challengeId, joined: true, choice };
+});
+
+exports.listFootballChallenges = onCall(async request => {
+  requireVerifiedUser(request);
+  const fixtureId = Number(request.data?.fixtureId);
+  if (!Number.isSafeInteger(fixtureId) || fixtureId < 1) {
+    throw new HttpsError("invalid-argument", "Choose a valid match.");
+  }
+  const [challengeSnapshot, leaderboardSnapshot] = await Promise.all([
+    db.collection("footballChallenges").where("fixtureId", "==", fixtureId).limit(100).get(),
+    db.collection("footballPredictorLeaderboard").orderBy("pointsWon", "desc").limit(20).get()
+  ]);
+  const challenges = challengeSnapshot.docs.map(doc => ({
+    id: doc.id,
+    ...doc.data(),
+    createdAt: doc.data().createdAt?.toDate?.()?.toISOString() || null,
+    updatedAt: doc.data().updatedAt?.toDate?.()?.toISOString() || null,
+    matchedAt: doc.data().matchedAt?.toDate?.()?.toISOString() || null,
+    settledAt: doc.data().settledAt?.toDate?.()?.toISOString() || null
+  })).sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)));
+  const leaderboard = leaderboardSnapshot.docs.map(doc => {
+    const data = doc.data();
+    return {
+      uid: doc.id,
+      displayName: String(data.displayName || "Fan").slice(0, 120),
+      pointsWon: Number.isSafeInteger(data.pointsWon) ? data.pointsWon : 0,
+      wins: Number.isSafeInteger(data.wins) ? data.wins : 0,
+      challenges: Number.isSafeInteger(data.challenges) ? data.challenges : 0
+    };
+  });
+  return { challenges, leaderboard };
 });
 
 exports.verifyFootballVipPayment = onCall({ secrets: [FLW_SECRET_KEY] }, async request => {
@@ -1182,6 +1388,118 @@ exports.onFootballChatReply = onDocumentCreated(
   }
 );
 
+async function settleFootballChallenges(fixture) {
+  if (!Number.isSafeInteger(fixture?.id) || fixture.status?.short !== "FT" ||
+      !Number.isInteger(fixture.goals?.home) || !Number.isInteger(fixture.goals?.away)) return;
+  const outcome = fixture.goals.home === fixture.goals.away
+    ? "draw"
+    : fixture.goals.home > fixture.goals.away ? "home" : "away";
+  const challenges = await db.collection("footballChallenges")
+    .where("fixtureId", "==", fixture.id).get();
+  await Promise.all(challenges.docs.map(challengeSnapshot => db.runTransaction(
+    async transaction => {
+      const challengeRef = db.collection("footballChallenges").doc(challengeSnapshot.id);
+      const challenge = await transaction.get(challengeRef);
+      if (!challenge.exists || !["OPEN", "MATCHED"].includes(challenge.data().status)) return;
+      const data = challenge.data();
+      const stake = footballChallengeStake(data.stake);
+      const creatorStatsRef = db.collection("footballPredictionStats").doc(data.creatorUid);
+      const creatorLeaderboardRef =
+        db.collection("footballPredictorLeaderboard").doc(data.creatorUid);
+      const creatorStats = await transaction.get(creatorStatsRef);
+      if (data.status === "OPEN") {
+        if (data.pool !== stake) {
+          throw new HttpsError("failed-precondition",
+            "An open fan challenge needs reconciliation.");
+        }
+        transaction.set(creatorStatsRef, {
+          points: (Number.isSafeInteger(creatorStats.data()?.points)
+            ? creatorStats.data().points : 0) + stake,
+          updatedAt: FieldValue.serverTimestamp()
+        }, { merge: true });
+        transaction.update(challengeRef, {
+          status: "SETTLED",
+          settlement: "UNMATCHED_REFUND",
+          winningChoice: outcome,
+          settledAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp()
+        });
+        return;
+      }
+      if (typeof data.opponentUid !== "string" || data.creatorChoice === data.opponentChoice ||
+          !FOOTBALL_CHALLENGE_CHOICES.has(data.creatorChoice) ||
+          !FOOTBALL_CHALLENGE_CHOICES.has(data.opponentChoice) ||
+          data.pool !== stake * 2) {
+        throw new HttpsError("failed-precondition",
+          "A matched fan challenge needs reconciliation.");
+      }
+      const opponentStatsRef = db.collection("footballPredictionStats").doc(data.opponentUid);
+      const opponentLeaderboardRef =
+        db.collection("footballPredictorLeaderboard").doc(data.opponentUid);
+      const [opponentStats, creatorLeaderboard, opponentLeaderboard] = await Promise.all([
+        transaction.get(opponentStatsRef),
+        transaction.get(creatorLeaderboardRef),
+        transaction.get(opponentLeaderboardRef)
+      ]);
+      const winnerUid = data.creatorChoice === outcome
+        ? data.creatorUid
+        : data.opponentChoice === outcome ? data.opponentUid : null;
+      const creatorBalance = Number.isSafeInteger(creatorStats.data()?.points)
+        ? creatorStats.data().points : 0;
+      const opponentBalance = Number.isSafeInteger(opponentStats.data()?.points)
+        ? opponentStats.data().points : 0;
+      if (!winnerUid) {
+        transaction.set(creatorStatsRef, {
+          points: creatorBalance + stake,
+          updatedAt: FieldValue.serverTimestamp()
+        }, { merge: true });
+        transaction.set(opponentStatsRef, {
+          points: opponentBalance + stake,
+          updatedAt: FieldValue.serverTimestamp()
+        }, { merge: true });
+        transaction.update(challengeRef, {
+          status: "SETTLED",
+          settlement: "VOID_REFUND",
+          winningChoice: outcome,
+          settledAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp()
+        });
+        return;
+      }
+      const winnerIsCreator = winnerUid === data.creatorUid;
+      transaction.set(winnerIsCreator ? creatorStatsRef : opponentStatsRef, {
+        points: (winnerIsCreator ? creatorBalance : opponentBalance) + data.pool,
+        updatedAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+      const updateLeaderboard = (snapshot, displayName, won) => {
+        const current = snapshot.data() || {};
+        return {
+          displayName,
+          pointsWon: (Number.isSafeInteger(current.pointsWon) ? current.pointsWon : 0) +
+            (won ? data.pool : 0),
+          wins: (Number.isSafeInteger(current.wins) ? current.wins : 0) + (won ? 1 : 0),
+          challenges: (Number.isSafeInteger(current.challenges) ? current.challenges : 0) + 1,
+          updatedAt: FieldValue.serverTimestamp()
+        };
+      };
+      transaction.set(creatorLeaderboardRef,
+        updateLeaderboard(creatorLeaderboard, data.creatorName,
+          winnerIsCreator), { merge: true });
+      transaction.set(opponentLeaderboardRef,
+        updateLeaderboard(opponentLeaderboard, data.opponentName,
+          !winnerIsCreator), { merge: true });
+      transaction.update(challengeRef, {
+        status: "SETTLED",
+        settlement: "PAID_FAN_POINTS",
+        winningChoice: outcome,
+        winnerUid,
+        settledAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp()
+      });
+    }
+  )));
+}
+
 exports.awardFootballPredictionPoints = onSchedule("every 5 minutes", async () => {
   const caches = await db.collection("football_cache").get();
   for (const result of caches.docs) {
@@ -1193,6 +1511,7 @@ exports.awardFootballPredictionPoints = onSchedule("every 5 minutes", async () =
     const outcome = fixture.fixture.goals.home === fixture.fixture.goals.away
       ? "draw"
       : fixture.fixture.goals.home > fixture.fixture.goals.away ? "home" : "away";
+    await settleFootballChallenges(fixture.fixture);
     const votes = await db.collection("match_polls").doc(String(fixture.fixture.id))
       .collection("votes").get();
     await Promise.all(votes.docs.map(vote => db.runTransaction(async transaction => {

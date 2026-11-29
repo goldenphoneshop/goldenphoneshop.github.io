@@ -40,6 +40,7 @@ test("football fixtures use sanitized fallback and provider fields", () => {
   });
   assert.equal(match.id, 42);
   assert.equal(match.status.elapsed, 12);
+  assert.equal(match.status.extra, null);
   assert.equal(match.goals.home, 1);
 });
 
@@ -65,11 +66,12 @@ test("football fixture sync requests one daily feed and logs provider errors", a
   vm.runInNewContext(source.slice(start, end), context);
   const fixtures = await context.fetchFootballFixtures("server-only-key");
   assert.equal(fixtures.length, 0);
-  assert.equal(urls.length, 1);
+  assert.equal(urls.length, 2);
   assert.match(urls[0], /date=\d{4}-\d{2}-\d{2}$/);
-  assert.doesNotMatch(urls[0], /live=all/);
-  assert.equal(errors.length, 1);
+  assert.equal(urls[1], "https://v3.football.api-sports.io/fixtures?live=all");
+  assert.equal(errors.length, 2);
   assert.equal(errors[0].fields.errors.plan, "limited");
+  assert.equal(errors[1].fields.errors.plan, "limited");
 });
 
 test("football quota fallback merges full public league feeds", async () => {
@@ -138,9 +140,13 @@ test("football quota fallback merges full public league feeds", async () => {
   assert.equal(fixtures.find(fixture => fixture.id === 778).league.name,
     "Community Sunday League");
   assert.equal(urls.filter(url => url.includes("eventsnextleague.php")).length, 6);
-  assert.equal(urls.filter(url => url.includes("site.api.espn.com")).length, 8);
+  assert.equal(urls.filter(url => url.includes("site.api.espn.com")).length, 14);
+  for (const code of ["eng.2", "eng.3", "eng.4", "eng.fa", "eng.league_cup", "eng.w.1"]) {
+    assert.ok(urls.some(url => url.includes(`/${code}/scoreboard`)), code);
+  }
   assert.match(urls.find(url => url.includes("eventsday.php")),
     /eventsday\.php\?d=2026-11-27&s=Soccer$/);
+  assert.equal(fixtures[0].league.name, "English Premier League");
 });
 
 test("football timestamps use explicit UTC and bypass stale kickoff entries", () => {
@@ -167,6 +173,11 @@ test("football timestamps use explicit UTC and bypass stale kickoff entries", ()
   assert.equal(event.time, 63);
   assert.equal(event.player, "Saka");
   assert.equal(event.team, "Arsenal");
+  const cleaned = context.cleanFootballFixture({
+    fixture: { id: 99, status: { short: "1H", elapsed: 45, extra: 2 } },
+    league: {}, teams: {}, goals: {}
+  });
+  assert.equal(cleaned.status.extra, 2);
 });
 
 test("football detail fallback requests ESPN summary timeline", async () => {
@@ -278,6 +289,13 @@ test("football client contains no provider key and uses privacy-enhanced embeds"
   assert.match(html, /renderDisciplineStrip/);
   assert.match(html, /ball-meta/);
   assert.match(html, /attack-arrow/);
+  assert.match(html, /id="pitchHud"/);
+  assert.match(html, /pitch-hud-clock/);
+  assert.match(html, /function matchClock/);
+  assert.match(html, /status\.extra/);
+  assert.match(html, /All England/);
+  assert.match(html, /Serie A/);
+  assert.match(html, /Bundesliga/);
   assert.match(html, /discipline-card/);
   assert.match(rules, /match \/match_reports\/\{reportId\}/);
   assert.match(marketplaceHtml, /id="productCameraPhoto"[^>]+capture="environment"/);
@@ -311,4 +329,219 @@ test("football client contains no provider key and uses privacy-enhanced embeds"
     "D7:29:16:FC:BD:52:0F:A3:6F:23:67:C0:8C:F2:9D:36:" +
       "DD:94:FD:AC:D1:85:A2:08:41:20:8D:A1:12:88:44:64"
   ]);
+});
+
+function challengeHarness(initialDocuments = new Map()) {
+  const documents = new Map(initialDocuments);
+  let nextId = 1;
+  let queue = Promise.resolve();
+  function snapshot(key) {
+    const value = documents.get(key);
+    return { id: key.split("/").slice(1).join("/"), key,
+      exists: value !== undefined, data: () => value };
+  }
+  function query(name, filters) {
+    let maximum = Infinity;
+    return {
+      where(field, operator, value) {
+        return query(name, [...filters, { field, operator, value }]);
+      },
+      orderBy() { return this; },
+      limit(value) { maximum = value; return this; },
+      async get() {
+        const docs = [...documents.entries()]
+          .filter(([key, value]) => key.startsWith(`${name}/`) && filters.every(filter =>
+            filter.operator === "==" && value?.[filter.field] === filter.value))
+          .slice(0, maximum)
+          .map(([key]) => snapshot(key));
+        return { docs, empty: docs.length === 0 };
+      }
+    };
+  }
+  const db = {
+    collection(name) {
+      return {
+        where: (field, operator, value) => query(name, [{ field, operator, value }]),
+        orderBy: () => query(name, []),
+        doc(id) {
+          const actualId = id || `challenge-${nextId++}`;
+          const key = `${name}/${actualId}`;
+          return {
+            id: actualId, key,
+            get: async () => snapshot(key),
+            set: async data => documents.set(key, data)
+          };
+        }
+      };
+    },
+    runTransaction(callback) {
+      const run = queue.then(async () => {
+        const writes = [];
+        const transaction = {
+          get: async ref => snapshot(ref.key),
+          set(ref, data, options) {
+            writes.push(() => documents.set(ref.key,
+              options?.merge ? { ...documents.get(ref.key), ...data } : data));
+          },
+          create(ref, data) {
+            writes.push(() => {
+              assert.equal(documents.has(ref.key), false);
+              documents.set(ref.key, data);
+            });
+          },
+          update(ref, data) {
+            writes.push(() => {
+              assert.ok(documents.has(ref.key));
+              documents.set(ref.key, { ...documents.get(ref.key), ...data });
+            });
+          }
+        };
+        const result = await callback(transaction);
+        writes.forEach(write => write());
+        return result;
+      });
+      queue = run.catch(() => {});
+      return run;
+    }
+  };
+  class HttpsError extends Error {
+    constructor(code, message) { super(message); this.code = code; }
+  }
+  const functions = {};
+  const context = {
+    db, HttpsError, exports: functions, onCall: handler => handler,
+    FieldValue: { serverTimestamp: () => "timestamp" },
+    FOOTBALL_CHALLENGE_MAX_POINTS: 1000,
+    FOOTBALL_CHALLENGE_CHOICES: new Set(["home", "draw", "away"]),
+    FOOTBALL_ACTIVE_MATCH_STATUSES: new Set([
+      "NS", "TBD", "PST", "1H", "2H", "HT", "ET", "BT", "P", "LIVE"
+    ]),
+    requireVerifiedUser: request => {
+      if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Sign in.");
+      return request.auth;
+    },
+    Number, String, Set, Date
+  };
+  const start = source.indexOf("async function footballChallengeFixture");
+  const end = source.indexOf("\nexports.verifyFootballVipPayment", start);
+  vm.runInNewContext(source.slice(start, end), context);
+  return { context, documents, functions };
+}
+
+test("1v1 Fan Point challenge atomically locks one opponent and a distinct side", async () => {
+  const { documents, functions } = challengeHarness(new Map([
+    ["football_cache/matches", { matches: [{
+      id: 101, date: "2026-12-01T18:00:00Z", status: { short: "NS" },
+      teams: { home: { name: "Home" }, away: { name: "Away" } }
+    }] }],
+    ["users/creator", { name: "Creator" }],
+    ["users/one", { name: "One" }],
+    ["users/two", { name: "Two" }],
+    ["footballPredictionStats/creator", { points: 25 }],
+    ["footballPredictionStats/one", { points: 25 }],
+    ["footballPredictionStats/two", { points: 25 }]
+  ]));
+  const created = await functions.createFootballChallenge({
+    auth: { uid: "creator", token: {} },
+    data: { fixtureId: 101, choice: "home", stake: 10 }
+  });
+  assert.equal(documents.get("footballPredictionStats/creator").points, 15);
+  await assert.rejects(functions.joinFootballChallenge({
+    auth: { uid: "one", token: {} },
+    data: { challengeId: created.challengeId, choice: "home" }
+  }), error => error.code === "failed-precondition");
+  assert.equal(documents.get("footballPredictionStats/one").points, 25);
+  const attempts = await Promise.allSettled([
+    functions.joinFootballChallenge({
+      auth: { uid: "one", token: {} },
+      data: { challengeId: created.challengeId, choice: "away" }
+    }),
+    functions.joinFootballChallenge({
+      auth: { uid: "two", token: {} },
+      data: { challengeId: created.challengeId, choice: "draw" }
+    })
+  ]);
+  assert.equal(attempts.filter(result => result.status === "fulfilled").length, 1);
+  assert.equal(attempts.filter(result => result.status === "rejected").length, 1);
+  const challenge = documents.get(`footballChallenges/${created.challengeId}`);
+  assert.equal(challenge.status, "MATCHED");
+  assert.notEqual(challenge.opponentChoice, challenge.creatorChoice);
+  assert.equal(challenge.pool, 20);
+});
+
+test("full-time challenge settlement awards the pool once and is idempotent", async () => {
+  const { context, documents } = challengeHarness(new Map([
+    ["footballChallenges/challenge-1", {
+      fixtureId: 101, creatorUid: "creator", creatorName: "Creator", creatorChoice: "home",
+      opponentUid: "opponent", opponentName: "Opponent", opponentChoice: "away",
+      stake: 10, pool: 20, status: "MATCHED"
+    }],
+    ["footballPredictionStats/creator", { points: 5 }],
+    ["footballPredictionStats/opponent", { points: 30 }]
+  ]));
+  const start = source.indexOf("async function settleFootballChallenges");
+  const end = source.indexOf("\nexports.awardFootballPredictionPoints", start);
+  vm.runInNewContext(source.slice(start, end), context);
+  const fixture = { id: 101, status: { short: "FT" },
+    goals: { home: 2, away: 1 } };
+  await context.settleFootballChallenges(fixture);
+  assert.equal(documents.get("footballPredictionStats/creator").points, 25);
+  assert.equal(documents.get("footballPredictionStats/opponent").points, 30);
+  assert.equal(documents.get("footballPredictorLeaderboard/creator").pointsWon, 20);
+  assert.equal(documents.get("footballPredictorLeaderboard/creator").wins, 1);
+  await context.settleFootballChallenges(fixture);
+  assert.equal(documents.get("footballPredictionStats/creator").points, 25);
+  assert.equal(documents.get("footballPredictorLeaderboard/creator").wins, 1);
+});
+
+test("full-time challenge settlement refunds unmatched and uncovered outcomes", async () => {
+  const { context, documents } = challengeHarness(new Map([
+    ["footballChallenges/open", {
+      fixtureId: 101, creatorUid: "creator", creatorName: "Creator", creatorChoice: "home",
+      opponentUid: null, opponentChoice: null, stake: 7, pool: 7, status: "OPEN"
+    }],
+    ["footballChallenges/void", {
+      fixtureId: 101, creatorUid: "creator2", creatorName: "Creator2", creatorChoice: "home",
+      opponentUid: "opponent", opponentName: "Opponent", opponentChoice: "away",
+      stake: 5, pool: 10, status: "MATCHED"
+    }],
+    ["footballPredictionStats/creator", { points: 2 }],
+    ["footballPredictionStats/creator2", { points: 3 }],
+    ["footballPredictionStats/opponent", { points: 4 }]
+  ]));
+  const start = source.indexOf("async function settleFootballChallenges");
+  const end = source.indexOf("\nexports.awardFootballPredictionPoints", start);
+  vm.runInNewContext(source.slice(start, end), context);
+  await context.settleFootballChallenges({
+    id: 101, status: { short: "FT" }, goals: { home: 1, away: 1 }
+  });
+  assert.equal(documents.get("footballChallenges/open").settlement, "UNMATCHED_REFUND");
+  assert.equal(documents.get("footballPredictionStats/creator").points, 9);
+  assert.equal(documents.get("footballChallenges/void").settlement, "VOID_REFUND");
+  assert.equal(documents.get("footballPredictionStats/creator2").points, 8);
+  assert.equal(documents.get("footballPredictionStats/opponent").points, 9);
+});
+
+test("Football 1v1 challenge UI and rules are server-only and cash-free", () => {
+  assert.match(html, /data-stage-tab="challenges"/);
+  assert.match(html, /1-on-1 Match Prediction Challenge/);
+  assert.match(html, /No cash, wallet balance, purchase, or payout is involved/);
+  assert.match(html, /createFootballChallenge/);
+  assert.match(html, /joinFootballChallenge/);
+  assert.match(html, /listFootballChallenges/);
+  assert.match(html, /Top Fan Predictors/);
+  assert.doesNotMatch(html, /cashWallets|payWithWallet|withdrawFromWallet|Flutterwave.*challenge/i);
+  assert.match(source, /exports\.createFootballChallenge = onCall/);
+  assert.match(source, /exports\.joinFootballChallenge = onCall/);
+  assert.match(source, /choice === data\.creatorChoice/);
+  assert.match(source, /settleFootballChallenges/);
+  assert.match(source, /UNMATCHED_REFUND/);
+  assert.match(source, /VOID_REFUND/);
+  assert.match(rules, /match \/footballChallenges\/\{challengeId\}/);
+  assert.match(rules, /match \/footballPredictorLeaderboard\/\{uid\}/);
+  const challengeRule = rules.slice(
+    rules.indexOf("match /footballChallenges/"),
+    rules.indexOf("function validUserProfile", rules.indexOf("match /footballChallenges/"))
+  );
+  assert.match(challengeRule, /allow create, update, delete: if false/);
 });

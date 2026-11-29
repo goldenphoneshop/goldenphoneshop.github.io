@@ -139,6 +139,16 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    match /footballChallenges/{challengeId} {
+      allow read: if verifiedAccount();
+      allow create, update, delete: if false;
+    }
+
+    match /footballPredictorLeaderboard/{uid} {
+      allow read: if true;
+      allow write: if false;
+    }
+
     function validUserProfile(data) {
       return data.keys().hasOnly([
           'uid',
