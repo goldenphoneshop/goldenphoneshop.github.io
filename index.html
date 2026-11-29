@@ -746,6 +746,8 @@
             </div>
         </section>
     </main>
+    <div id="chatMessageMenu" class="fixed z-[95] hidden w-[min(360px,calc(100vw-24px))] rounded-2xl border border-darkBorder bg-darkCard p-2 shadow-2xl" role="menu" aria-label="Message actions"></div>
+    <div id="chatMessageMoreMenu" class="fixed z-[96] hidden min-w-36 rounded-xl border border-darkBorder bg-darkCard p-2 shadow-2xl" role="menu" aria-label="More message actions"></div>
 
     <div id="chatCoinStoreModal" class="fixed inset-0 z-[70] hidden items-center justify-center overflow-y-auto bg-black/80 p-4" role="dialog" aria-modal="true" aria-labelledby="chatCoinStoreHeading" onclick="if (event.target === this) closeChatCoinStore()">
         <section class="my-8 w-full max-w-lg rounded-2xl border border-gold/40 bg-darkCard p-5 shadow-2xl sm:p-6">
@@ -6476,31 +6478,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 reply.textContent = 'Reply';
                 reply.setAttribute('aria-label', `Reply to message from ${message.senderName || 'Marketplace member'}`);
                 reply.addEventListener('click', () => setGoldenChatReply(entry.doc.id, message, chatId));
-                const reactions = document.createElement('div');
-                reactions.className = 'flex flex-wrap gap-1 pt-1';
-                ['👍', '👎', '❤️', '😂', '🤣', '😊', '😮', '😢', '😡',
-                    '🔥', '👏', '🙏', '🎉', '⚽', '🏆', '💯', '😍', '🤝'].forEach(emoji => {
-                    const reaction = document.createElement('button');
-                    reaction.type = 'button';
-                    reaction.className = 'rounded-full border border-darkBorder bg-darkBg px-2 py-1 text-sm hover:border-gold';
-                    reaction.textContent = emoji;
-                    reaction.setAttribute('aria-label', `Reply with ${emoji}`);
-                    reaction.addEventListener('click', () => {
-                        setGoldenChatReply(entry.doc.id, message, chatId);
-                        insertChatText(emoji);
-                    });
-                    reactions.appendChild(reaction);
-                });
-                bubble.appendChild(reactions);
-                if (message.senderUid === currentUser?.uid) {
-                    const remove = document.createElement('button');
-                    remove.type = 'button';
-                    remove.className = 'text-[10px] font-semibold text-red-300 hover:underline';
-                    remove.textContent = 'Delete';
-                    remove.addEventListener('click', () => deleteGoldenChatMessage(chatId, entry.doc.id));
-                    bubble.appendChild(remove);
-                }
                 bubble.appendChild(reply);
+                if (reply.classList) reply.classList.add('hidden');
+                if (typeof enableGoldenChatMessageMenu === 'function') {
+                    enableGoldenChatMessageMenu(bubble, entry.doc.id, message, chatId);
+                }
                 if (message.type === 'text') enableGoldenChatSwipeReply(bubble, entry.doc.id, message, chatId);
                 row.appendChild(bubble);
                 container.appendChild(row);
@@ -6509,6 +6491,137 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             activeGoldenChatLatestMessageId = snapshot.docs[0]?.id || null;
             if (activeGoldenChatLatestMessageId) acknowledgeGoldenChatRead(chatId, activeGoldenChatLatestMessageId);
         }
+
+        const goldenChatEmojiReplies = ['👍', '👎', '❤️', '😂', '🤣', '😊', '😮', '😢',
+            '😡', '🔥', '👏', '🙏', '🎉', '⚽', '🏆', '💯', '😍', '🤝'];
+        let goldenChatMessageMenuTimer = null;
+
+        function closeGoldenChatMessageMenus() {
+            chatMessageMenu.classList.add('hidden');
+            chatMessageMoreMenu.classList.add('hidden');
+        }
+
+        function enableGoldenChatMessageMenu(bubble, messageId, message, chatId) {
+            const open = event => {
+                if (event?.cancelable) event.preventDefault();
+                event?.stopPropagation();
+                showGoldenChatMessageMenu(bubble, messageId, message, chatId);
+            };
+            bubble.addEventListener('contextmenu', open);
+            let timer = null;
+            let pointer = null;
+            bubble.addEventListener('pointerdown', event => {
+                if (event.target.closest('button,a,audio,video,input,textarea')) return;
+                pointer = { x: event.clientX, y: event.clientY };
+                timer = setTimeout(() => {
+                    timer = null;
+                    showGoldenChatMessageMenu(bubble, messageId, message, chatId);
+                    navigator.vibrate?.(25);
+                }, 520);
+            });
+            bubble.addEventListener('pointermove', event => {
+                if (pointer && (Math.abs(event.clientX - pointer.x) > 10 ||
+                    Math.abs(event.clientY - pointer.y) > 10)) {
+                    clearTimeout(timer);
+                    timer = null;
+                }
+            });
+            ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(name =>
+                bubble.addEventListener(name, () => {
+                    clearTimeout(timer);
+                    timer = null;
+                    pointer = null;
+                }));
+        }
+
+        function showGoldenChatMessageMenu(bubble, messageId, message, chatId) {
+            const own = message.senderUid === currentUser?.uid;
+            const label = message.type === 'voice' ? 'Voice note'
+                : message.type === 'image' ? 'Photo'
+                    : message.type === 'video' ? 'Video' : String(message.text || 'Message');
+            chatMessageMenu.innerHTML = `
+                <div class="mb-2 flex flex-wrap justify-center gap-1 border-b border-darkBorder pb-2">${goldenChatEmojiReplies.map(emoji =>
+                    `<button type="button" class="rounded-lg px-2 py-1 text-xl hover:bg-darkBg" data-message-emoji="${emoji}" aria-label="Reply with ${emoji}">${emoji}</button>`).join('')}</div>
+                <div class="grid grid-cols-4 gap-1">
+                    <button type="button" data-message-action="reply" class="rounded-lg px-2 py-2 text-xs text-white hover:bg-darkBg">Reply</button>
+                    <button type="button" data-message-action="forward" class="rounded-lg px-2 py-2 text-xs text-white hover:bg-darkBg">Forward</button>
+                    <button type="button" data-message-action="copy" class="rounded-lg px-2 py-2 text-xs text-white hover:bg-darkBg">Copy</button>
+                    <button type="button" data-message-action="more" class="rounded-lg px-2 py-2 text-xs text-white hover:bg-darkBg">••• More</button>
+                    ${own ? '<button type="button" data-message-action="delete" class="col-span-4 rounded-lg px-2 py-2 text-xs font-bold text-red-300 hover:bg-red-500/10">Delete</button>' : ''}
+                </div>`;
+            chatMessageMenu.classList.remove('hidden');
+            const rect = bubble.getBoundingClientRect();
+            const width = chatMessageMenu.offsetWidth;
+            const height = chatMessageMenu.offsetHeight;
+            chatMessageMenu.style.left = `${Math.min(innerWidth - width - 12, Math.max(12, rect.left + rect.width / 2 - width / 2))}px`;
+            chatMessageMenu.style.top = `${Math.max(12, rect.top - height - 8)}px`;
+            chatMessageMenu.querySelectorAll('[data-message-emoji]').forEach(button =>
+                button.onclick = () => {
+                    setGoldenChatReply(messageId, message, chatId);
+                    insertChatText(button.dataset.messageEmoji);
+                    closeGoldenChatMessageMenus();
+                });
+            chatMessageMenu.querySelector('[data-message-action="reply"]').onclick = () => {
+                setGoldenChatReply(messageId, message, chatId);
+                closeGoldenChatMessageMenus();
+            };
+            chatMessageMenu.querySelector('[data-message-action="copy"]').onclick = async () => {
+                try {
+                    await navigator.clipboard.writeText(label);
+                    showToast('Message copied.', 'success');
+                } catch (error) {
+                    showToast('Copy is unavailable in this browser.', 'error');
+                }
+                closeGoldenChatMessageMenus();
+            };
+            chatMessageMenu.querySelector('[data-message-action="forward"]').onclick = async () => {
+                const text = message.text?.trim() || `${label} from ${message.senderName || 'Marketplace member'}`;
+                if (navigator.share) {
+                    try { await navigator.share({ title: 'Golden Eagle message', text }); }
+                    catch (error) { if (error.name !== 'AbortError') showToast('Sharing failed.', 'error'); }
+                } else {
+                    try { await navigator.clipboard.writeText(text); showToast('Forward text copied. Paste it into a chat.', 'success'); }
+                    catch (error) { showToast('Forwarding is unavailable in this browser.', 'error'); }
+                }
+                closeGoldenChatMessageMenus();
+            };
+            chatMessageMenu.querySelector('[data-message-action="delete"]')?.addEventListener('click', () => {
+                closeGoldenChatMessageMenus();
+                deleteGoldenChatMessage(chatId, messageId);
+            });
+            chatMessageMenu.querySelector('[data-message-action="more"]').onclick = event => {
+                showGoldenChatMoreMenu(event.currentTarget, label, message.senderName, chatId, messageId);
+            };
+        }
+
+        function showGoldenChatMoreMenu(anchor, label, senderName, chatId, messageId) {
+            chatMessageMoreMenu.innerHTML = `
+                <button type="button" data-more-action="report" class="block w-full rounded-lg px-3 py-2 text-left text-xs text-red-300 hover:bg-red-500/10">Report</button>
+                <button type="button" data-more-action="translate" class="block w-full rounded-lg px-3 py-2 text-left text-xs text-white hover:bg-darkBg">Translate</button>`;
+            const rect = anchor.getBoundingClientRect();
+            chatMessageMoreMenu.classList.remove('hidden');
+            chatMessageMoreMenu.style.left = `${Math.min(innerWidth - chatMessageMoreMenu.offsetWidth - 12,
+                Math.max(12, rect.left))}px`;
+            chatMessageMoreMenu.style.top = `${Math.min(innerHeight - chatMessageMoreMenu.offsetHeight - 12,
+                rect.bottom + 6)}px`;
+            chatMessageMoreMenu.querySelector('[data-more-action="report"]').onclick = () => {
+                closeGoldenChatMessageMenus();
+                openComplaintModal(`${senderName || 'Marketplace member'} · chat ${chatId.slice(-8)} · message ${messageId}`);
+            };
+            chatMessageMoreMenu.querySelector('[data-more-action="translate"]').onclick = () => {
+                closeGoldenChatMessageMenus();
+                if (!label.trim()) return showToast('There is no text to translate.', 'info');
+                window.open(`https://translate.google.com/?sl=auto&tl=en&text=${encodeURIComponent(label)}&op=translate`,
+                    '_blank', 'noopener,noreferrer');
+            };
+        }
+
+        document.addEventListener?.('pointerdown', event => {
+            if (!event.target.closest('#chatMessageMenu,#chatMessageMoreMenu')) closeGoldenChatMessageMenus();
+        });
+        document.addEventListener?.('keydown', event => {
+            if (event.key === 'Escape') closeGoldenChatMessageMenus();
+        });
 
         async function deleteGoldenChatMessage(chatId, messageId) {
             if (!currentUser || !confirm('Delete your message for everyone?')) return;

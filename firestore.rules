@@ -113,6 +113,27 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    match /match_reports/{reportId} {
+      allow read, update, delete: if false;
+      allow create: if verifiedAccount()
+        && request.resource.data.keys().hasOnly([
+          'matchId', 'messageId', 'reportedAuthorId', 'reporterId', 'preview', 'reason', 'createdAt'
+        ])
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.matchId is string
+        && request.resource.data.matchId.size() <= 32
+        && request.resource.data.messageId is string
+        && request.resource.data.messageId.size() <= 80
+        && request.resource.data.reportedAuthorId is string
+        && request.resource.data.reportedAuthorId.size() <= 128
+        && request.resource.data.preview is string
+        && request.resource.data.preview.size() <= 200
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() > 0
+        && request.resource.data.reason.size() <= 500
+        && request.resource.data.createdAt == request.time;
+    }
+
     match /footballPredictionStats/{uid} {
       allow read: if verifiedAccount() && uid == request.auth.uid;
       allow write: if false;

@@ -32,6 +32,7 @@
     .chat{height:360px;overflow:auto;display:flex;flex-direction:column;gap:.55rem;padding:.2rem}.msg{max-width:90%;border:1px solid var(--line);border-radius:.8rem;background:#0a1120;padding:.6rem;font-size:.85rem}.msg.mine{align-self:flex-end;border-color:rgba(245,200,76,.5)}.reply{border-left:2px solid var(--gold);padding-left:.45rem;margin-bottom:.35rem;color:var(--muted);font-size:.72rem}.chat-actions{display:flex;justify-content:flex-end;gap:.4rem;margin-top:.35rem}.voice-wave{width:100%;height:34px;display:block}.rec{background:#a52834}.recording{animation:pulse 1s infinite}@keyframes pulse{50%{opacity:.55}}
     .videos,.products{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:1rem}.video iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:.75rem}.product img{width:100%;height:120px;object-fit:cover;border-radius:.7rem}.promo{display:flex;justify-content:space-between;gap:1rem;align-items:center;margin:1rem 0;border:1px solid rgba(245,200,76,.5);border-radius:1rem;background:linear-gradient(90deg,#2b2108,var(--card));padding:1rem}.hidden{display:none!important}
     .modal{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:1rem;background:rgba(0,0,0,.8)}.modal-card{width:min(440px,100%);border:1px solid var(--line);border-radius:1rem;background:var(--card);padding:1rem}.toggle{display:flex;justify-content:space-between;gap:1rem;align-items:center;border-bottom:1px solid var(--line);padding:.8rem 0}.vip-modal-card{border-color:rgba(245,200,76,.65);background:linear-gradient(145deg,#241b08,var(--card) 55%)}.vip-badge{display:inline-flex;align-items:center;border:1px solid var(--gold);border-radius:999px;background:rgba(245,200,76,.12);color:var(--gold);padding:.12rem .4rem;font-size:.68rem;font-weight:900}.vip-plans{display:grid;grid-template-columns:1fr 1fr;gap:.75rem;margin:1rem 0}.vip-plan{text-align:left;border:1px solid rgba(245,200,76,.5);border-radius:.9rem;background:#111a2a;color:#fff;padding:1rem}.vip-plan strong{display:block;color:var(--gold);font-size:1.35rem}.vip-upgrade{margin-top:.55rem}.upgrade-vip-button{border-color:rgba(245,200,76,.65);color:var(--gold)}
+    #fanMessageMenu,#fanMessageMoreMenu{position:fixed;z-index:120}.fan-menu-open{overflow:hidden}
     @media(max-width:760px){.content-grid{grid-template-columns:1fr}.stage-number{font-size:2rem}.top{padding:.65rem .7rem;gap:.35rem}.top nav{min-width:0;gap:.3rem;overflow:hidden}.top nav .pill{padding:.42rem .5rem;font-size:.74rem;white-space:nowrap}.top nav .active{display:none}.top #accountButton{max-width:96px;overflow:hidden;text-overflow:ellipsis}.brand{min-width:0;gap:.4rem}.brand img{width:32px;height:32px;flex:0 0 auto}.brand>span{display:block;min-width:0;max-width:156px;font-size:.72rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.promo{flex-direction:column;align-items:flex-start}main{padding:.75rem}.stage-shell{margin-top:.3rem}.filters{padding-bottom:.2rem}.stage-team img{width:38px;height:38px;margin-top:12px}.stage-team strong{font-size:.72rem}.stage-body{padding:1rem .5rem .5rem;gap:.35rem}.stage-head{padding:.5rem;gap:.3rem}.stage-head button{padding:.42rem .5rem;font-size:.7rem}.stage-live{padding:.3rem .5rem;font-size:.65rem}.prematch-card{padding:.6rem}.prematch-actions .pill{font-size:.72rem}.matches{grid-template-columns:minmax(0,1fr)}.teams{gap:.4rem}.team img{width:36px;height:36px}.team strong{font-size:.85rem}.score{font-size:1.25rem}.match{padding:.8rem}}@media(max-width:419px){.brand .gold{display:none}.brand>span{max-width:100px}.stage-head button{padding:.38rem .42rem}.stage-head #alertsButton .alert-label{display:none}.stage-head #alertsButton{font-size:.9rem}.vip-plans{grid-template-columns:1fr}}
   </style>
 </head>
@@ -154,6 +155,9 @@
       <p id="alertsStatus" class="muted"></p>
     </section>
   </div>
+
+  <div id="fanMessageMenu" class="fixed hidden z-[120] w-[min(360px,calc(100vw-24px))] rounded-2xl border border-darkBorder bg-[var(--card)] p-2 shadow-2xl" role="menu" aria-label="Fan message actions"></div>
+  <div id="fanMessageMoreMenu" class="fixed hidden z-[121] min-w-36 rounded-xl border border-darkBorder bg-[var(--card)] p-2 shadow-2xl" role="menu" aria-label="More fan message actions"></div>
 
   <div id="vipModal" class="modal" hidden>
     <section class="modal-card vip-modal-card">
@@ -526,21 +530,71 @@
         }
         matchChat.innerHTML = snapshot.docs.map(doc => {
           const msg = doc.data(); const own = msg.authorId === currentUser?.uid;
-          return `<div id="message-${escapeHtml(doc.id)}" class="msg ${own ? "mine" : ""}">
+          return `<div id="message-${escapeHtml(doc.id)}" class="msg ${own ? "mine" : ""}" data-message-context="${encodeURIComponent(JSON.stringify({id:doc.id,authorId:msg.authorId||"",authorName:msg.authorName||"",text:msg.text||"",voicePath:msg.voicePath||""}))}">
             ${msg.replyTo ? `<button type="button" class="reply" onclick="jumpToMessage('${escapeHtml(msg.replyTo.id)}')"><strong>${escapeHtml(msg.replyTo.senderName)}</strong><br>${escapeHtml(msg.replyTo.textPreview)}</button>` : ""}
             <strong>${escapeHtml(msg.authorName)}</strong> ${vipProfileCache.get(msg.authorId) ? '<span class="vip-badge">VIP</span>' : ""}<br>${msg.text ? escapeHtml(msg.text) : ""}
             ${msg.voicePath ? `<audio controls preload="none" class="voice-wave" data-voice-path="${escapeHtml(msg.voicePath)}"></audio>` : ""}
-            <div class="chat-actions"><button class="secondary small" type="button" onclick="setReply('${escapeHtml(doc.id)}','${escapeHtml(msg.authorName)}','${escapeHtml((msg.text || "Voice note").slice(0,120))}')">Reply</button>${own ? `<button class="secondary small" type="button" onclick="deleteMatchMessage('${escapeHtml(doc.id)}','${escapeHtml(msg.voicePath || "")}')">Delete</button>` : ""}</div>
-            <div class="chat-actions">${["👍","👎","❤️","😂","🤣","😊","😮","😢","😡","🔥","👏","🙏","🎉","⚽","🏆","💯","😍","🤝"].map(emoji => `<button class="secondary small" type="button" onclick="replyWithEmoji('${escapeHtml(doc.id)}','${escapeHtml(msg.authorName)}','${emoji}','${escapeHtml((msg.text || "Voice note").slice(0,120))}')">${emoji}</button>`).join("")}</div>
           </div>`;
         }).join("");
         matchChat.querySelectorAll("[data-voice-path]").forEach(async audio => {
           try { audio.src = await storage.ref(audio.dataset.voicePath).getDownloadURL(); }
           catch (error) { console.error("Unable to load match voice note.", error); }
         });
+        matchChat.querySelectorAll("[data-message-context]").forEach(enableFanMessageMenu);
         matchChat.scrollTop = matchChat.scrollHeight;
       });
     }
+    function closeFanMessageMenus(){fanMessageMenu.classList.add("hidden");fanMessageMoreMenu.classList.add("hidden")}
+    function enableFanMessageMenu(node){
+      let timer=null,start=null;
+      const open=event=>{
+        event?.preventDefault();event?.stopPropagation();
+        const context=JSON.parse(decodeURIComponent(node.dataset.messageContext));
+        showFanMessageMenu(node,context);
+      };
+      node.addEventListener("contextmenu",open);
+      node.addEventListener("pointerdown",event=>{
+        if(event.target.closest("button,a,audio,video"))return;
+        start={x:event.clientX,y:event.clientY};
+        timer=setTimeout(open,520);
+      });
+      node.addEventListener("pointermove",event=>{
+        if(start&&(Math.abs(event.clientX-start.x)>10||Math.abs(event.clientY-start.y)>10)){clearTimeout(timer);timer=null}
+      });
+      ["pointerup","pointercancel","lostpointercapture"].forEach(name=>node.addEventListener(name,()=>{clearTimeout(timer);timer=null;start=null}));
+    }
+    function showFanMessageMenu(node,message){
+      const own=message.authorId===currentUser?.uid,label=message.text|| (message.voicePath?"Voice note":"Message");
+      fanMessageMenu.innerHTML=`<div class="row" style="justify-content:center;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:.4rem;margin-bottom:.4rem">${["👍","👎","❤️","😂","🤣","😊","😮","😢","😡","🔥","👏","🙏","🎉","⚽","🏆","💯","😍","🤝"].map(emoji=>`<button class="secondary small" type="button" data-emoji="${emoji}">${emoji}</button>`).join("")}</div><div class="row" style="justify-content:center"><button class="secondary small" data-action="reply" type="button">Reply</button><button class="secondary small" data-action="forward" type="button">Forward</button><button class="secondary small" data-action="copy" type="button">Copy</button><button class="secondary small" data-action="more" type="button">••• More</button>${own?'<button class="secondary small" data-action="delete" type="button">Delete</button>':""}</div>`;
+      fanMessageMenu.classList.remove("hidden");
+      const rect=node.getBoundingClientRect(),width=fanMessageMenu.offsetWidth,height=fanMessageMenu.offsetHeight;
+      fanMessageMenu.style.left=`${Math.min(innerWidth-width-12,Math.max(12,rect.left+rect.width/2-width/2))}px`;
+      fanMessageMenu.style.top=`${Math.max(12,rect.top-height-8)}px`;
+      fanMessageMenu.querySelectorAll("[data-emoji]").forEach(button=>button.onclick=()=>{replyWithEmoji(message.id,message.authorName,button.dataset.emoji,message.text||"Voice note");closeFanMessageMenus()});
+      fanMessageMenu.querySelector('[data-action="reply"]').onclick=()=>{setReply(message.id,message.authorName,message.text||"Voice note");closeFanMessageMenus()};
+      fanMessageMenu.querySelector('[data-action="copy"]').onclick=async()=>{try{await navigator.clipboard.writeText(label);closeFanMessageMenus()}catch{alert("Copy is unavailable in this browser.")}};
+      fanMessageMenu.querySelector('[data-action="forward"]').onclick=async()=>{try{if(navigator.share)await navigator.share({title:"Golden Eagle Fan Chat",text:label});else{await navigator.clipboard.writeText(label);alert("Forward text copied. Paste it into another chat.")}}catch(error){if(error.name!=="AbortError")alert("Forwarding failed.")}closeFanMessageMenus()};
+      fanMessageMenu.querySelector('[data-action="delete"]')?.addEventListener("click",()=>{closeFanMessageMenus();deleteMatchMessage(message.id)});
+      fanMessageMenu.querySelector('[data-action="more"]').onclick=event=>showFanMoreMenu(event.currentTarget,message,label);
+    }
+    async function reportFanMessage(message,label){
+      if(!currentUser)return openAuth();
+      const reason=prompt("Why are you reporting this message?")?.trim();
+      if(!reason)return;
+      await db.collection("match_reports").add({matchId:String(selectedMatch.id),messageId:message.id,reportedAuthorId:message.authorId,reporterId:currentUser.uid,preview:label.slice(0,200),reason:reason.slice(0,500),createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+      alert("Report submitted for review.");
+    }
+    function showFanMoreMenu(anchor,message,label){
+      fanMessageMoreMenu.innerHTML='<button class="secondary small" data-more="report" style="display:block;width:100%" type="button">Report</button><button class="secondary small" data-more="translate" style="display:block;width:100%;margin-top:.35rem" type="button">Translate</button>';
+      fanMessageMoreMenu.classList.remove("hidden");
+      const rect=anchor.getBoundingClientRect();
+      fanMessageMoreMenu.style.left=`${Math.min(innerWidth-fanMessageMoreMenu.offsetWidth-12,Math.max(12,rect.left))}px`;
+      fanMessageMoreMenu.style.top=`${Math.min(innerHeight-fanMessageMoreMenu.offsetHeight-12,rect.bottom+6)}px`;
+      fanMessageMoreMenu.querySelector('[data-more="report"]').onclick=()=>{closeFanMessageMenus();reportFanMessage(message,label)};
+      fanMessageMoreMenu.querySelector('[data-more="translate"]').onclick=()=>{closeFanMessageMenus();if(!label.trim())return alert("There is no text to translate.");window.open(`https://translate.google.com/?sl=auto&tl=en&text=${encodeURIComponent(label)}&op=translate`,"_blank","noopener,noreferrer")};
+    }
+    document.addEventListener("pointerdown",event=>{if(!event.target.closest("#fanMessageMenu,#fanMessageMoreMenu"))closeFanMessageMenus()});
+    document.addEventListener("keydown",event=>{if(event.key==="Escape")closeFanMessageMenus()});
     function setReply(id,name,text){ replyTarget={id,senderName:name,textPreview:text}; replyContext.hidden=false; replyContext.innerHTML=`<div class="row" style="justify-content:space-between"><span>Replying to <strong>${escapeHtml(name)}</strong><br><span class="muted">${escapeHtml(text)}</span></span><button class="secondary" type="button" onclick="clearReply()">×</button></div>`; }
     function replyWithEmoji(id,name,emoji,text){if(!currentUser)return openAuth();setReply(id,name,text);chatMessage.value=emoji;chatMessage.focus()}
     async function deleteMatchMessage(messageId){
