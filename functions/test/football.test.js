@@ -273,6 +273,12 @@ test("football client contains no provider key and uses privacy-enhanced embeds"
   assert.match(html, /showFanMessageMenu/);
   assert.match(html, /reportFanMessage/);
   assert.match(html, /translate\.google\.com/);
+  assert.match(html, /id="disciplineStrip"/);
+  assert.match(html, /inferPossessionSide/);
+  assert.match(html, /renderDisciplineStrip/);
+  assert.match(html, /ball-meta/);
+  assert.match(html, /attack-arrow/);
+  assert.match(html, /discipline-card/);
   assert.match(rules, /match \/match_reports\/\{reportId\}/);
   assert.match(marketplaceHtml, /id="productCameraPhoto"[^>]+capture="environment"/);
   assert.match(marketplaceHtml, /id="productCameraVideo"[^>]+capture="environment"/);
