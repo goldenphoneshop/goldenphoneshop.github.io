@@ -736,10 +736,6 @@
                                     <i class="fa-solid fa-paperclip"></i>
                                 </label>
                                 <input id="chatMediaInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime" class="hidden" onchange="previewChatFiles(event)">
-                                <button type="button" onclick="document.getElementById('chatCameraPhoto').click()" class="h-9 w-9 rounded-lg border border-darkBorder text-gray-300 hover:text-gold" title="Take a photo" aria-label="Take a photo"><i class="fa-solid fa-camera"></i></button>
-                                <input id="chatCameraPhoto" type="file" accept="image/*" capture="environment" class="hidden" onchange="previewChatFiles(event)">
-                                <button type="button" onclick="document.getElementById('chatCameraVideo').click()" class="h-9 w-9 rounded-lg border border-darkBorder text-gray-300 hover:text-gold" title="Record a video" aria-label="Record a video"><i class="fa-solid fa-video"></i></button>
-                                <input id="chatCameraVideo" type="file" accept="video/*" capture="environment" class="hidden" onchange="previewChatFiles(event)">
                                 <button type="button" onclick="toggleChatEmojiPanel()" class="h-9 w-9 rounded-lg border border-darkBorder text-xl text-gray-300 hover:text-gold" aria-label="Open emojis and stickers">😊</button>
                                 <button id="chatVoiceRecordButton" type="button" onclick="toggleChatVoiceRecording()" title="Record a voice note · 3 coins" class="h-9 w-9 rounded-lg border border-darkBorder text-gray-300 hover:text-gold" aria-label="Record a voice note"><i class="fa-solid fa-microphone"></i></button>
                             </div>
@@ -1333,8 +1329,8 @@
                 <div>
                     <label for="postMediaFiles" class="mb-1 block text-xs font-semibold text-gray-300">Upload product photos or a short video <span class="text-gold">*</span></label>
                     <div class="mb-2 flex flex-wrap gap-2">
-                        <button type="button" onclick="document.getElementById('productCameraPhoto').click()" class="rounded-lg border border-gold/40 bg-gold/10 px-3 py-2 text-xs font-bold text-gold"><i class="fa-solid fa-camera mr-1"></i>Take photo</button>
-                        <button type="button" onclick="document.getElementById('productCameraVideo').click()" class="rounded-lg border border-gold/40 bg-gold/10 px-3 py-2 text-xs font-bold text-gold"><i class="fa-solid fa-video mr-1"></i>Record video</button>
+                        <button type="button" onclick="toggleCameraChoice('productCameraChooser')" class="rounded-lg border border-gold/40 bg-gold/10 px-3 py-2 text-xs font-bold text-gold"><i class="fa-solid fa-camera mr-1"></i>Camera</button>
+                        <div id="productCameraChooser" class="hidden gap-2"><button type="button" onclick="document.getElementById('productCameraPhoto').click()" class="rounded-lg border border-gold/40 px-3 py-2 text-xs font-bold text-gold">Take photo</button><button type="button" onclick="document.getElementById('productCameraVideo').click()" class="rounded-lg border border-gold/40 px-3 py-2 text-xs font-bold text-gold">Record video</button></div>
                     </div>
                     <input id="productCameraPhoto" type="file" accept="image/*" capture="environment" class="hidden">
                     <input id="productCameraVideo" type="file" accept="video/*" capture="environment" class="hidden">
@@ -1390,8 +1386,8 @@
                 <div>
                     <label for="communityPostFiles" class="mb-1 block text-xs font-semibold text-gray-300">Photos or short video</label>
                     <div class="mb-2 flex flex-wrap gap-2">
-                        <button type="button" onclick="document.getElementById('communityCameraPhoto').click()" class="rounded-lg border border-gold/40 bg-gold/10 px-3 py-2 text-xs font-bold text-gold"><i class="fa-solid fa-camera mr-1"></i>Take photo</button>
-                        <button type="button" onclick="document.getElementById('communityCameraVideo').click()" class="rounded-lg border border-gold/40 bg-gold/10 px-3 py-2 text-xs font-bold text-gold"><i class="fa-solid fa-video mr-1"></i>Record video</button>
+                        <button type="button" onclick="toggleCameraChoice('communityCameraChooser')" class="rounded-lg border border-gold/40 bg-gold/10 px-3 py-2 text-xs font-bold text-gold"><i class="fa-solid fa-camera mr-1"></i>Camera</button>
+                        <div id="communityCameraChooser" class="hidden gap-2"><button type="button" onclick="document.getElementById('communityCameraPhoto').click()" class="rounded-lg border border-gold/40 px-3 py-2 text-xs font-bold text-gold">Take photo</button><button type="button" onclick="document.getElementById('communityCameraVideo').click()" class="rounded-lg border border-gold/40 px-3 py-2 text-xs font-bold text-gold">Record video</button></div>
                     </div>
                     <input id="communityCameraPhoto" type="file" accept="image/*" capture="environment" class="hidden">
                     <input id="communityCameraVideo" type="file" accept="video/*" capture="environment" class="hidden">
@@ -6109,8 +6105,6 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             pendingChatVoiceBlob = null;
             document.getElementById('chatMessageInput').value = '';
             document.getElementById('chatMediaInput').value = '';
-            document.getElementById('chatCameraPhoto').value = '';
-            document.getElementById('chatCameraVideo').value = '';
             document.getElementById('chatVoiceRecordStatus').classList.add('hidden');
             renderPendingChatFiles();
         }
@@ -8025,6 +8019,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             status.textContent = files.length
                 ? `${images.length} photo${images.length === 1 ? '' : 's'}${videos.length ? ' and 1 video' : ''} ready to post.`
                 : 'Select as many photos as you like and no more than one video.';
+        }
+
+        function toggleCameraChoice(id) {
+            const chooser = document.getElementById(id);
+            const hidden = chooser.classList.toggle('hidden');
+            chooser.classList.toggle('flex', !hidden);
         }
 
         async function submitCommunityPost(event) {

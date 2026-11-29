@@ -76,8 +76,8 @@
         <label class="field"><span>Short summary</span><textarea class="form-control" id="shortDesc" maxlength="500" required></textarea></label>
         <label class="field"><span>Full description</span><textarea class="form-control" id="fullDesc" maxlength="3000"></textarea></label>
         <div class="camera-row">
-          <button class="button" type="button" id="takePhoto"><i class="fa-solid fa-camera"></i> Take photo</button>
-          <button class="button" type="button" id="recordVideo"><i class="fa-solid fa-video"></i> Record video</button>
+          <button class="button" type="button" id="openCamera"><i class="fa-solid fa-camera"></i> Camera</button>
+          <div class="camera-row" id="cameraChooser" hidden><button class="button" type="button" id="takePhoto">Take photo</button><button class="button" type="button" id="recordVideo">Record video</button></div>
           <input class="hidden" id="cameraPhoto" type="file" accept="image/*" capture="environment" hidden>
           <input class="hidden" id="cameraVideo" type="file" accept="video/*" capture="environment" hidden>
         </div>
@@ -102,7 +102,8 @@
       sellerModal=$("sellerModal"),sellerForm=$("sellerForm"),sellerStatus=$("sellerStatus"),
       sellerMediaStatus=$("sellerMediaStatus"),category=$("category"),accountButton=$("accountButton"),
       productGrid=$("productGrid"),cameraPhoto=$("cameraPhoto"),cameraVideo=$("cameraVideo"),
-      media=$("media"),takePhoto=$("takePhoto"),recordVideo=$("recordVideo"),closeSeller=$("closeSeller");
+      media=$("media"),takePhoto=$("takePhoto"),recordVideo=$("recordVideo"),openCamera=$("openCamera"),
+      cameraChooser=$("cameraChooser"),closeSeller=$("closeSeller");
     const escapeHtml=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[char]));
     let currentUser=null,currentProfile=null,products=[],activeCategory="All",selectedFiles=[];
     if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js",{scope:"/"}).catch(console.error);
@@ -152,6 +153,7 @@
       sellerModal.hidden=false;
     };
     closeSeller.onclick=()=>sellerModal.hidden=true;
+    openCamera.onclick=()=>{cameraChooser.hidden=!cameraChooser.hidden};
     takePhoto.onclick=()=>cameraPhoto.click();recordVideo.onclick=()=>cameraVideo.click();
     function setMedia(files){selectedFiles=[...selectedFiles,...Array.from(files||[])];sellerMediaStatus.textContent=`${selectedFiles.length} file(s) selected.`}
     cameraPhoto.onchange=event=>setMedia(event.target.files);cameraVideo.onchange=event=>setMedia(event.target.files);media.onchange=event=>setMedia(event.target.files);

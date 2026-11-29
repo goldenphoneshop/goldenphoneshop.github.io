@@ -278,8 +278,10 @@ test("football client contains no provider key and uses privacy-enhanced embeds"
   assert.match(marketplaceHtml, /id="productCameraVideo"[^>]+capture="environment"/);
   assert.match(marketplaceHtml, /id="communityCameraPhoto"[^>]+capture="environment"/);
   assert.match(marketplaceHtml, /id="communityCameraVideo"[^>]+capture="environment"/);
-  assert.match(marketplaceHtml, /id="chatCameraPhoto"[^>]+capture="environment"/);
-  assert.match(marketplaceHtml, /id="chatCameraVideo"[^>]+capture="environment"/);
+  assert.doesNotMatch(marketplaceHtml, /id="chatCameraPhoto"/);
+  assert.doesNotMatch(marketplaceHtml, /id="chatCameraVideo"/);
+  assert.match(marketplaceHtml, /id="productCameraChooser"/);
+  assert.match(marketplaceHtml, /id="communityCameraChooser"/);
   assert.match(marketplaceHtml, /ALL GOLDEN EAGLE MARKET SQUARE/);
   assert.match(marketplaceHtml, /market-square\.html/);
   assert.match(marketSquareHtml, /publishMarketplaceProduct/);
@@ -287,6 +289,7 @@ test("football client contains no provider key and uses privacy-enhanced embeds"
   assert.match(marketSquareHtml, /index\.html\?productId=/);
   assert.match(marketSquareHtml, /Golden Eagle Escrow Protection/);
   assert.match(marketSquareHtml, /PHONE_CATEGORIES/);
+  assert.match(marketSquareHtml, /id="cameraChooser"/);
   assert.match(marketplaceHtml, /reply.*emoji|reactions/);
   assert.match(html, /deleteMatchMessage/);
   assert.match(html, /replyWithEmoji/);
