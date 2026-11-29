@@ -2483,6 +2483,47 @@ function safeWalletView(wallet) {
   };
 }
 
+async function walletLedgerForUser(uid) {
+  const snapshot = await db.collection("walletLedger")
+    .where("uid", "==", uid)
+    .orderBy("createdAt", "desc")
+    .limit(25)
+    .get();
+  return snapshot.docs.map(doc => {
+    const entry = doc.data();
+    const createdAt = entry.createdAt?.toDate?.();
+    return {
+      id: doc.id,
+      type: typeof entry.type === "string" ? entry.type : "ACTIVITY",
+      amountKobo: Number.isSafeInteger(entry.amountKobo) ? entry.amountKobo : 0,
+      balanceAfterKobo: Number.isSafeInteger(entry.balanceAfterKobo)
+        ? entry.balanceAfterKobo : null,
+      txRef: typeof entry.txRef === "string" ? entry.txRef : null,
+      withdrawalId: typeof entry.withdrawalId === "string" ? entry.withdrawalId : null,
+      createdAt: createdAt instanceof Date && !Number.isNaN(createdAt.getTime())
+        ? createdAt.toISOString() : null
+    };
+  });
+}
+
+async function fetchNigerianBanks(secret) {
+  const response = await fetch("https://api.flutterwave.com/v3/banks/NG", {
+    headers: { Authorization: `Bearer ${secret}` }, signal: AbortSignal.timeout(15000)
+  });
+  if (!response.ok) throw new HttpsError("unavailable", "Flutterwave could not load Nigerian banks.");
+  const result = await response.json();
+  if (result.status !== "success" || !Array.isArray(result.data)) {
+    throw new HttpsError("unavailable", "Flutterwave returned an invalid bank list.");
+  }
+  const banks = result.data.filter(bank => typeof bank?.code === "string" &&
+    /^\d{3,6}$/.test(bank.code) && typeof bank.name === "string" &&
+    bank.name.trim() && bank.name.length <= 200)
+    .map(bank => ({ code: bank.code, name: bank.name.trim() }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  if (!banks.length) throw new HttpsError("unavailable", "Flutterwave returned no supported banks.");
+  return banks;
+}
+
 function committedPinFailure(result) {
   if (result.valid) return null;
   if (result.locked) {
@@ -2523,6 +2564,33 @@ function requireWalletPinInput(pin) {
   }
 }
 
+exports.getWalletOverview = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  const [wallet, ledger] = await Promise.all([
+    db.collection("cashWallets").doc(auth.uid).get(),
+    walletLedgerForUser(auth.uid)
+  ]);
+  if (!wallet.exists) {
+    return {
+      exists: false,
+      status: "NOT_CREATED",
+      currency: "NGN",
+      balanceKobo: 0,
+      pinSet: false,
+      ledger
+    };
+  }
+  return { exists: true, ...safeWalletView(wallet.data()), ledger };
+});
+
+exports.getWalletBanks = onCall(
+  { secrets: [FLW_SECRET_KEY] },
+  async request => {
+    requireVerifiedUser(request);
+    return { banks: await fetchNigerianBanks(FLW_SECRET_KEY.value()) };
+  }
+);
+
 exports.createUserWallet = onCall(
   { secrets: [FLW_SECRET_KEY], timeoutSeconds: 40 },
   async request => {
@@ -2541,7 +2609,10 @@ exports.createUserWallet = onCall(
     ]);
     if (!profileSnapshot.exists) throw new HttpsError("failed-precondition", "Complete your profile first.");
     const profile = profileSnapshot.data();
-    const accountName = String(profile.accountName || profile.name || authUser.displayName || "").trim();
+    const requestedAccountName = typeof request.data?.legalName === "string"
+      ? request.data.legalName.trim().replace(/\s+/g, " ") : "";
+    const accountName = requestedAccountName ||
+      String(profile.accountName || profile.name || authUser.displayName || "").trim();
     const email = String(auth.token.email || authUser.email || profile.email || "").trim().toLowerCase();
     const phone = String(auth.token.phone_number || authUser.phoneNumber || profile.phone ||
       profile.phonenumber || "").trim();
@@ -2742,6 +2813,7 @@ exports.payWithWallet = onCall(async request => {
     const availableKobo = walletBalance(wallet);
     if (payment.buyerUid !== auth.uid || payment.status !== "PENDING" ||
         payment.reservationStatus !== "HELD" ||
+        payment.paymentMethod === "FLUTTERWAVE" ||
         !Number.isSafeInteger(payment.reservationExpiresAtMs) ||
         payment.reservationExpiresAtMs <= Date.now() ||
         escrowAmountKobo(payment.totalPaid) !== expectedKobo ||
@@ -3482,6 +3554,12 @@ exports.quoteStoreVoucher = onCall(async request => {
 });
 
 async function initiateMultiItemEscrowCheckout(request, auth, secret, redirectUrl) {
+  const requestedPaymentMethod = request.data?.paymentMethod;
+  if (requestedPaymentMethod !== undefined &&
+      !["FLUTTERWAVE", "CASH_WALLET"].includes(requestedPaymentMethod)) {
+    throw new HttpsError("invalid-argument", "Choose a valid escrow payment method.");
+  }
+  const useCashWallet = requestedPaymentMethod === "CASH_WALLET";
   const requestedItems = request.data?.items;
   if (!Array.isArray(requestedItems) || requestedItems.length < 1 || requestedItems.length > 20) {
     throw new HttpsError("invalid-argument", "Select between 1 and 20 products.");
@@ -3617,12 +3695,23 @@ async function initiateMultiItemEscrowCheckout(request, auth, secret, redirectUr
       currency: "NGN",
       email,
       status: "PENDING",
+      paymentMethod: useCashWallet ? "CASH_WALLET" : "FLUTTERWAVE",
       reservationStatus: "HELD",
       reservationExpiresAtMs: Date.now() + 15 * 60 * 1000,
       createdAt: FieldValue.serverTimestamp()
     });
     return { productKobo, feeKobo, totalKobo };
   });
+  if (useCashWallet) {
+    return {
+      checkoutUrl: null,
+      txRef,
+      productPrice: pricing.productKobo / 100,
+      platformFee: pricing.feeKobo / 100,
+      fulfillmentFee,
+      totalPaid: pricing.totalKobo / 100
+    };
+  }
   const response = await fetch("https://api.flutterwave.com/v3/payments", {
     method: "POST",
     headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
@@ -3662,6 +3751,12 @@ exports.initiateEscrowCheckout = onCall(
   { secrets: [FLW_SECRET_KEY] },
   async request => {
     const auth = requireVerifiedUser(request);
+    const requestedPaymentMethod = request.data?.paymentMethod;
+    if (requestedPaymentMethod !== undefined &&
+        !["FLUTTERWAVE", "CASH_WALLET"].includes(requestedPaymentMethod)) {
+      throw new HttpsError("invalid-argument", "Choose a valid escrow payment method.");
+    }
+    const useCashWallet = requestedPaymentMethod === "CASH_WALLET";
     const secret = escrowPaymentKey();
     const redirectUrl = escrowCheckoutRedirectUrl();
     if (Array.isArray(request.data?.items)) {
@@ -3695,6 +3790,10 @@ exports.initiateEscrowCheckout = onCall(
       throw new HttpsError("failed-precondition", "The product price changed. Review it before checkout.");
     }
     const code = request.data?.voucherCode ? voucherCode(request.data.voucherCode) : null;
+    if (useCashWallet && code) {
+      throw new HttpsError("failed-precondition",
+        "Voucher escrow checkout must be paid through Flutterwave.");
+    }
     const expectedDiscountKobo = code ? escrowAmountKobo(request.data?.expectedDiscount, true) : 0;
     const selected = request.data?.fulfillment;
     let fulfillment;
@@ -3773,6 +3872,7 @@ exports.initiateEscrowCheckout = onCall(
         currency: "NGN",
         email,
         status: "PENDING",
+        paymentMethod: useCashWallet ? "CASH_WALLET" : "FLUTTERWAVE",
         reservationStatus: "HELD",
         reservationExpiresAtMs: Date.now() + 15 * 60 * 1000,
         createdAt: FieldValue.serverTimestamp()
@@ -3780,6 +3880,11 @@ exports.initiateEscrowCheckout = onCall(
       return { productKobo, feeKobo, totalKobo, discountKobo };
     });
     const { productKobo, feeKobo, totalKobo, discountKobo } = pricing;
+    if (useCashWallet) {
+      return { checkoutUrl: null, txRef, productPrice: productKobo / 100,
+        originalProductPrice: priceKobo / 100, discount: discountKobo / 100,
+        platformFee: feeKobo / 100, fulfillmentFee, totalPaid: totalKobo / 100 };
+    }
     const response = await fetch("https://api.flutterwave.com/v3/payments", {
       method: "POST",
       headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
@@ -4315,21 +4420,7 @@ exports.getVendorPayoutBanks = onCall(
     if (!profile.exists || profile.data()?.role !== "Vendor") {
       throw new HttpsError("permission-denied", "Only vendors can access payout banks.");
     }
-    const response = await fetch("https://api.flutterwave.com/v3/banks/NG", {
-      headers: { Authorization: `Bearer ${secret}` }, signal: AbortSignal.timeout(15000)
-    });
-    if (!response.ok) throw new HttpsError("unavailable", "Flutterwave could not load Nigerian banks.");
-    const result = await response.json();
-    if (result.status !== "success" || !Array.isArray(result.data)) {
-      throw new HttpsError("unavailable", "Flutterwave returned an invalid bank list.");
-    }
-    const banks = result.data.filter(bank => typeof bank?.code === "string" &&
-      /^\d{3,6}$/.test(bank.code) && typeof bank.name === "string" &&
-      bank.name.trim() && bank.name.length <= 200)
-      .map(bank => ({ code: bank.code, name: bank.name.trim() }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-    if (!banks.length) throw new HttpsError("unavailable", "Flutterwave returned no supported banks.");
-    return { banks };
+    return { banks: await fetchNigerianBanks(secret) };
   }
 );
 

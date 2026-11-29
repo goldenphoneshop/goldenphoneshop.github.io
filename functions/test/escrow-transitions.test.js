@@ -646,6 +646,58 @@ test("sandbox checkout uses the server listing price and creates an order exactl
   assert.equal(documents.get(`escrowOrders/${checkout.txRef}`).totalPaid, 8062.5);
 });
 
+test("cash wallet checkout reserves escrow stock without opening Flutterwave", async () => {
+  let providerCalls = 0;
+  const { documents, functions } = setup(async () => {
+    providerCalls += 1;
+    throw new Error("Wallet checkout must not create a hosted Flutterwave payment.");
+  });
+  documents.set("users/buyer", { role: "Buyer" });
+  documents.set("users/vendor", { role: "Vendor" });
+  documents.set("products/product1", {
+    ownerUid: "vendor", title: "Phone", stock: 1, price: 7500
+  });
+  const checkout = await functions.initiateEscrowCheckout(request("buyer", {
+    productId: "product1",
+    expectedPrice: 7500,
+    checkoutEmail: "buyer@example.test",
+    paymentMethod: "CASH_WALLET"
+  }));
+  assert.equal(providerCalls, 0);
+  assert.equal(checkout.checkoutUrl, null);
+  assert.equal(checkout.totalPaid, 8062.5);
+  assert.equal(documents.get("products/product1").stock, 0);
+  const pending = documents.get(`escrowPendingPayments/${checkout.txRef}`);
+  assert.equal(pending.paymentMethod, "CASH_WALLET");
+  assert.equal(pending.reservationStatus, "HELD");
+});
+
+test("wallet overview exposes only the owner's safe wallet and recent ledger fields", async () => {
+  const { documents, functions } = setup();
+  documents.set("cashWallets/buyer", {
+    status: "ACTIVE", currency: "NGN", balanceKobo: 25000, pinSet: true,
+    accountNumber: "0690000032", bankName: "Access Bank", accountName: "Buyer Name",
+    fundingTxRef: "cash-wallet-funding-safe"
+  });
+  documents.set("walletPins/buyer", { hash: "private", salt: "private" });
+  documents.set("walletLedger/funding-buyer", {
+    uid: "buyer", type: "STATIC_ACCOUNT_FUNDING", amountKobo: 25000,
+    balanceAfterKobo: 25000, txRef: "funding-ref",
+    createdAt: { toDate: () => new Date("2026-01-02T03:04:05Z") }
+  });
+  documents.set("walletLedger/other", {
+    uid: "other", type: "PRIVATE", amountKobo: 99900
+  });
+  const result = await functions.getWalletOverview(request("buyer"));
+  assert.equal(result.accountNumber, "0690000032");
+  assert.equal(result.balanceKobo, 25000);
+  assert.equal(result.pinSet, true);
+  assert.equal(result.ledger.length, 1);
+  assert.equal(result.ledger[0].type, "STATIC_ACCOUNT_FUNDING");
+  assert.equal(Object.hasOwn(result, "hash"), false);
+  assert.equal(JSON.stringify(result).includes("private"), false);
+});
+
 test("same-vendor cart checkout reserves quantities and verifies one aggregate order", async () => {
   let payload;
   const { documents, functions } = setup(async (url, options) => {

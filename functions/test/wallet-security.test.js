@@ -125,3 +125,21 @@ test("static wallet implementation uses permanent VA fields and safe private col
   assert.match(source, /cash-wallet-\[a-f0-9\]\{64\}/);
   assert.doesNotMatch(source, /transaction\.create\(walletRef,[\s\S]{0,200}\bbvn\b/);
 });
+
+test("wallet UI uses server callables and never persists sensitive wallet inputs", () => {
+  const root = path.join(__dirname, "..", "..");
+  const client = fs.readFileSync(path.join(root, "golden-wallet.js"), "utf8");
+  const marketplace = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  const marketSquare = fs.readFileSync(path.join(root, "market-square.html"), "utf8");
+  for (const callable of [
+    "getWalletOverview", "getWalletBanks", "createUserWallet",
+    "setWalletPin", "withdrawFromWallet", "payWithWallet"
+  ]) {
+    assert.match(client, new RegExp(callable));
+  }
+  assert.match(client, /data-sensitive/);
+  assert.doesNotMatch(client, /localStorage|sessionStorage/);
+  assert.doesNotMatch(client, /FLW_SECRET|FLWSECK/);
+  assert.match(marketplace, /value="CASH_WALLET"/);
+  assert.match(marketSquare, /payment=wallet/);
+});

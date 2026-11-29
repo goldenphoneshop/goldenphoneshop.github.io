@@ -52,6 +52,46 @@ test("checkout confirms server totals before opening Flutterwave", async () => {
   assert.match(toasts.at(-1), /checkout total changed/i);
 });
 
+test("wallet checkout preserves escrow reservation and calls the shared wallet PIN prompt", async () => {
+  const nodes = {
+    escrowFulfillmentMethod: { value: "pickup" },
+    escrowStation: { value: "oshodi" },
+    escrowPaymentMethod: { value: "CASH_WALLET" },
+    escrowCheckoutSubmit: { disabled: false },
+    escrowVoucherCode: { value: "", disabled: false },
+    escrowCheckoutModal: { classList: { add() {}, remove() {} } }
+  };
+  const requests = [];
+  const walletPayments = [];
+  const toasts = [];
+  const context = {
+    currentUser: { email: "buyer@example.test" },
+    products: [{ id: "p1", price: 7500 }],
+    calculateEscrowFee,
+    formatNaira: String,
+    escrowFulfillment: require("../escrow-fulfillment"),
+    document: { getElementById: id => nodes[id] },
+    firebaseFunctions: { httpsCallable: () => async data => {
+      requests.push(data);
+      return { data: { checkoutUrl: null, txRef: "escrow-12345678-1234-1234-1234-123456789abc",
+        productPrice: 7500, platformFee: 562.5, fulfillmentFee: 0, totalPaid: 8062.5 } };
+    } },
+    window: { confirm: () => true, location: { assign() { throw new Error("Unexpected redirect"); } } },
+    showToast: (message, tone) => toasts.push({ message, tone }),
+    GoldenWallet: { payReservedEscrow: async data => { walletPayments.push(data); return { paid: true }; } },
+    closeDetailModal() {},
+    openAccountPage() {},
+    console: { error() {} },
+    URL
+  };
+  vm.runInNewContext(extract("let escrowVoucherQuote", "function updateDiscussionComposer"), context);
+  const event = { preventDefault() {}, currentTarget: { dataset: { productId: "p1" } } };
+  await context.submitEscrowCheckout(event);
+  assert.equal(requests[0].paymentMethod, "CASH_WALLET");
+  assert.equal(walletPayments[0].txRef, "escrow-12345678-1234-1234-1234-123456789abc");
+  assert.match(toasts.at(-1).message, /payment verified/i);
+});
+
 test("an escrow return is verified without invoking the wallet purchase handler", async () => {
   const called = [];
   let replaced = "";

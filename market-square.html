@@ -13,6 +13,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js"></script>
+  <script src="./golden-wallet.js"></script>
   <style>
     :root{color-scheme:dark;--bg:#080d16;--card:#111a2a;--card2:#182235;--line:#29364d;--gold:#f59e0b;--muted:#98a5ba}
     *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#17243a 0,var(--bg) 48%);color:#f7f9fc;font-family:Inter,system-ui,sans-serif}
@@ -40,6 +41,7 @@
       <a class="brand" href="./index.html"><img src="./Image/app-logo.jpg" alt=""><span>GOLDEN EAGLE <span style="color:var(--gold)">MARKET SQUARE</span></span></a>
       <div class="nav-actions">
         <a class="button market" href="./index.html">Phone Market</a>
+        <button class="button" id="walletButton" type="button"><i class="fa-solid fa-wallet"></i> Wallet</button>
         <button class="button" id="accountButton" type="button">Sign in</button>
       </div>
     </div>
@@ -100,12 +102,18 @@
     const categoryFilters=$("categoryFilters"),productSearch=$("productSearch"),
       clearSearch=$("clearSearch"),status=$("status"),sellButton=$("sellButton"),
       sellerModal=$("sellerModal"),sellerForm=$("sellerForm"),sellerStatus=$("sellerStatus"),
-      sellerMediaStatus=$("sellerMediaStatus"),category=$("category"),accountButton=$("accountButton"),
+      sellerMediaStatus=$("sellerMediaStatus"),category=$("category"),accountButton=$("accountButton"),walletButton=$("walletButton"),
       productGrid=$("productGrid"),cameraPhoto=$("cameraPhoto"),cameraVideo=$("cameraVideo"),
       media=$("media"),takePhoto=$("takePhoto"),recordVideo=$("recordVideo"),openCamera=$("openCamera"),
       cameraChooser=$("cameraChooser"),closeSeller=$("closeSeller");
     const escapeHtml=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[char]));
     let currentUser=null,currentProfile=null,products=[],activeCategory="All",selectedFiles=[];
+    GoldenWallet.init({
+      getUser:()=>currentUser,
+      getFunctions:()=>functions,
+      onSignIn:()=>location.assign("./index.html"),
+      onSuccess:message=>alert(message)
+    });
     if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js",{scope:"/"}).catch(console.error);
     category.innerHTML=MARKET_CATEGORIES.map(value=>`<option value="${value}">${value}</option>`).join("");
     function boostedUntil(product){
@@ -129,7 +137,7 @@
         <div class="card-body"><span class="category">${escapeHtml(product.category)}</span>${boostedUntil(product)>Date.now()?'<span class="featured">Featured</span>':""}
         <h3>${escapeHtml(product.title)}</h3><p class="muted">${escapeHtml(product.shortDesc||"")}</p><div class="price">₦${Number(product.price).toLocaleString()}</div>
         <p class="muted">Sold by ${escapeHtml(product.vendorName||"Golden Eagle Vendor")} · Stock ${Number(product.stock)||0}</p>
-        <div class="card-actions"><a class="button primary" href="./index.html?productId=${encodeURIComponent(product.id)}">View / Buy with Escrow</a><a class="button" href="./index.html?productId=${encodeURIComponent(product.id)}">Chat with Vendor</a></div>
+        <div class="card-actions"><a class="button primary" href="./index.html?productId=${encodeURIComponent(product.id)}">Pay with Flutterwave</a><a class="button" href="./index.html?productId=${encodeURIComponent(product.id)}&payment=wallet">Pay with Wallet</a><a class="button" href="./index.html?productId=${encodeURIComponent(product.id)}">Chat with Vendor</a></div>
         </div></article>`).join("")||'<p class="muted">No products are available in this category yet.</p>';
       status.textContent=`${visible.length} Market Square listing${visible.length===1?"":"s"}`;
     }
@@ -143,6 +151,7 @@
       sellButton.textContent=currentProfile?.role==="Vendor"?"List an other product":"Vendor listing access";
     });
     accountButton.onclick=()=>currentUser?location.assign("./index.html"):location.assign("./index.html");
+    walletButton.onclick=()=>currentUser?GoldenWallet.open():location.assign("./index.html");
     db.collection("products").orderBy("createdAt","desc").limit(500).onSnapshot(snapshot=>{
       products=snapshot.docs.map(doc=>({id:doc.id,...doc.data()})).filter(product=>!PHONE_CATEGORIES.has(product.category));renderFilters();renderProducts();
     },error=>{console.error(error);status.textContent="Market Square products could not load."});

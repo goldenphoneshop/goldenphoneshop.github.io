@@ -393,6 +393,9 @@
                 <button type="button" onclick="toggleSideMenu(false); openGuidanceModal()" class="w-full flex items-center gap-3 rounded-xl px-3 py-3 text-left text-sm text-gray-200 hover:bg-darkBg hover:text-gold">
                     <i class="fa-solid fa-shield-halved w-5 text-center"></i> Safety & guidelines
                 </button>
+                <button type="button" onclick="toggleSideMenu(false); openGoldenWallet()" class="w-full flex items-center gap-3 rounded-xl px-3 py-3 text-left text-sm text-gray-200 hover:bg-darkBg hover:text-gold">
+                    <i class="fa-solid fa-wallet w-5 text-center"></i> Golden Eagle Wallet
+                </button>
                 <button type="button" onclick="openAccountPage('app')" class="mt-4 w-full flex items-center gap-3 rounded-xl border-t border-darkBorder px-3 py-4 text-left text-sm text-gray-200 hover:bg-darkBg hover:text-gold">
                     <i class="fa-solid fa-gear w-5 text-center"></i> App Settings
                 </button>
@@ -951,6 +954,7 @@
                 <button type="button" data-account-section="followers" onclick="showAccountSection('followers')" class="rounded-lg border px-4 py-2 text-xs font-bold">Followers <span data-connection-count="followers">—</span></button>
                 <button type="button" data-account-section="following" onclick="showAccountSection('following')" class="rounded-lg border px-4 py-2 text-xs font-bold">Following <span data-connection-count="following">—</span></button>
                 <button type="button" id="escrowOrdersNav" data-account-section="escrow" onclick="openAccountPage('escrow')" class="hidden rounded-lg border px-4 py-2 text-xs font-bold">Escrow orders</button>
+                <button type="button" onclick="openGoldenWallet()" class="rounded-lg border border-gold/40 px-4 py-2 text-xs font-bold text-gold">Golden Eagle Wallet</button>
                 <span class="flex items-center gap-1 rounded-lg border border-darkBorder px-4 py-2 text-xs font-bold text-gray-300" aria-label="Likes received">Likes <span data-profile-likes-count>—</span></span>
             </nav>
 
@@ -1565,6 +1569,13 @@
             <button type="button" onclick="applyEscrowVoucher()" class="rounded-lg border border-gold/40 px-3 py-2 text-xs text-gold">Apply code</button>
             <p id="escrowVoucherStatus" class="text-xs text-gray-400" role="status"></p>
             <p id="escrowCheckoutTotal" class="text-sm text-gold" aria-live="polite"></p>
+            <label class="block text-sm text-gray-300">Payment method
+                <select id="escrowPaymentMethod" class="mt-1 w-full rounded-lg bg-darkBg border border-darkBorder p-2 text-white">
+                    <option value="FLUTTERWAVE">Flutterwave secure checkout</option>
+                    <option value="CASH_WALLET">Pay with Golden Eagle Wallet</option>
+                </select>
+            </label>
+            <p id="escrowPaymentMethodHint" class="text-[11px] text-gray-400">Wallet checkout requires an activated wallet and Transaction PIN. Promotional vouchers remain Flutterwave-only.</p>
             <p class="text-xs text-gray-400">Fulfillment details are shared with the vendor and Flutterwave. Before dispatch, refunds include the full amount; after dispatch, only the product price is refunded. Marking a pickup ready counts as dispatch. Live refunds require support.</p>
             <div class="flex gap-3">
                 <button id="escrowCheckoutSubmit" type="submit" class="rounded-lg gold-gradient-bg px-4 py-2 font-bold text-black">Continue to payment</button>
@@ -1794,6 +1805,7 @@
     <script src="functions/escrow-fee.js"></script>
     <script src="functions/escrow-fulfillment.js"></script>
     <script src="golden-calls.js"></script>
+    <script src="golden-wallet.js"></script>
     <!-- APPLICATION LOGIC SCRIPT -->
     <script>
         const firebaseConfig = {
@@ -1811,6 +1823,12 @@
         const firebaseFirestore = firebase.firestore();
         const firebaseStorage = firebase.storage();
         const firebaseFunctions = firebase.functions(firebaseApp);
+        GoldenWallet.init({
+            getUser: () => currentUser,
+            getFunctions: () => firebaseFunctions,
+            onSignIn: () => openAuthModal('signin'),
+            onSuccess: message => showToast(message, 'success')
+        });
 
         /* ==========================================================================
            STATE MANAGEMENT & LOCAL STORAGE PERSISTENCE
@@ -2331,6 +2349,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     if (productId && products.some(product => product.id === productId) &&
                         document.getElementById('detailModal').classList.contains('hidden')) {
                         openDetailModal(productId);
+                        if (new URLSearchParams(location.search).get('payment') === 'wallet') {
+                            startEscrowCheckout(productId, 'CASH_WALLET');
+                        }
                     }
                 }, error => {
                     console.error('Unable to load shared product listings.', error);
@@ -2816,6 +2837,15 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     </button>
                 `;
             }
+        }
+
+        function openGoldenWallet() {
+            if (!currentUser) {
+                showToast('Sign in to open your Golden Eagle Wallet.', 'info');
+                openAuthModal('signin');
+                return;
+            }
+            GoldenWallet.open();
         }
 
         function toggleSideMenu(open) {
@@ -9425,7 +9455,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         let escrowVoucherQuote = null;
         let escrowVoucherRevision = 0;
 
-        function startEscrowCheckout(productId) {
+        function startEscrowCheckout(productId, preferredPaymentMethod = 'FLUTTERWAVE') {
             if (!currentUser) {
                 openAuthModal('signin');
                 return;
@@ -9443,6 +9473,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const form = document.getElementById('escrowCheckoutForm');
             form.reset();
             form.dataset.productId = productId;
+            const paymentSelect = document.getElementById('escrowPaymentMethod');
+            if (paymentSelect) {
+                paymentSelect.value =
+                    preferredPaymentMethod === 'CASH_WALLET' ? 'CASH_WALLET' : 'FLUTTERWAVE';
+            }
             delete form.dataset.items;
             const voucherInput = document.getElementById('escrowVoucherCode');
             if (voucherInput) voucherInput.disabled = false;
@@ -9627,6 +9662,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     phone: document.getElementById('escrowDeliveryPhone').value.trim(),
                     landmark: document.getElementById('escrowDeliveryLandmark').value.trim() };
             const fulfillmentFee = method === 'delivery' ? escrowFulfillment.homeDeliveryFee : 0;
+            const paymentMethod = document.getElementById('escrowPaymentMethod')?.value || 'FLUTTERWAVE';
+            if (!['FLUTTERWAVE', 'CASH_WALLET'].includes(paymentMethod)) {
+                showToast('Choose a payment method.', 'error');
+                return;
+            }
             const originalPrice = cartCheckoutItems
                 ? cartCheckoutItems.reduce((total, item) => total + Number(item.expectedPrice) * item.quantity, 0)
                 : Number(product.price);
@@ -9636,6 +9676,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 ? escrowVoucherQuote : null;
             if (code && !voucher && !cartCheckoutItems) {
                 showToast('Apply the promotional code and review the total before paying.', 'error');
+                return;
+            }
+            if (paymentMethod === 'CASH_WALLET' && code) {
+                showToast('Use Flutterwave checkout when applying a promotional code.', 'error');
                 return;
             }
             const price = voucher ? voucher.productPrice : originalPrice;
@@ -9670,16 +9714,26 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                             expectedPrice: item.expectedPrice
                         })),
                         checkoutEmail: checkoutEmail.trim(),
-                        fulfillment
+                        fulfillment,
+                        paymentMethod
                     }
                     : {
                         productId, expectedPrice: originalPrice, checkoutEmail: checkoutEmail.trim(), fulfillment,
+                        paymentMethod,
                         ...(voucher ? { voucherCode: code, expectedDiscount: voucher.discount } : {})
                     };
                 const result = await firebaseFunctions.httpsCallable('initiateEscrowCheckout')(checkoutPayload);
                 if (result.data?.productPrice !== price || result.data?.platformFee !== fee ||
                     result.data?.fulfillmentFee !== fulfillmentFee || result.data?.totalPaid !== total) {
                     throw new Error('The checkout total changed. Refresh and review the price.');
+                }
+                if (paymentMethod === 'CASH_WALLET') {
+                    await GoldenWallet.payReservedEscrow(result.data);
+                    closeEscrowCheckout();
+                    closeDetailModal();
+                    showToast('Golden Eagle Wallet payment verified. Your escrow order is protected.', 'success');
+                    openAccountPage('escrow');
+                    return;
                 }
                 const checkoutUrl = new URL(result.data?.checkoutUrl);
                 if (checkoutUrl.protocol !== 'https:' || checkoutUrl.hostname !== 'checkout.flutterwave.com') {
