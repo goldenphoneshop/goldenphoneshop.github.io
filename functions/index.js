@@ -192,12 +192,39 @@ function footballQuotaResetMs(nowMs = Date.now()) {
   return reset.getTime();
 }
 
+function utcFootballDate(value = new Date()) {
+  return new Date(value).toISOString().slice(0, 10);
+}
+
+function nearbyFootballDates(center = new Date()) {
+  const start = Date.parse(`${utcFootballDate(center)}T00:00:00Z`);
+  return [...new Set([-1, 0, 1].map(offset =>
+    new Date(start + offset * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  ))];
+}
+
+function footballDateWindow(value = new Date()) {
+  const lagosToday = lagosFootballDate(value);
+  const utcToday = utcFootballDate(value);
+  const dates = nearbyFootballDates(value);
+  const lagosOffsetMs = 24 * 60 * 60 * 1000;
+  const lagosStart = Date.parse(`${lagosToday}T00:00:00Z`) - 60 * 60 * 1000;
+  dates.push(lagosToday);
+  for (const candidate of [lagosStart - lagosOffsetMs, lagosStart + lagosOffsetMs]) {
+    dates.push(new Date(candidate).toISOString().slice(0, 10));
+  }
+  return {
+    dates: [...new Set(dates)].sort(),
+    lagosToday,
+    utcToday
+  };
+}
+
 async function fetchFootballFixtures(apiKey) {
-  const today = lagosFootballDate();
-  const urls = [
-    `https://v3.football.api-sports.io/fixtures?date=${today}`,
-    "https://v3.football.api-sports.io/fixtures?live=all"
-  ];
+  const window = footballDateWindow();
+  const urls = window.dates.map(date =>
+    `https://v3.football.api-sports.io/fixtures?date=${date}`
+  ).concat("https://v3.football.api-sports.io/fixtures?live=all");
   const requests = urls.map(url => fetch(url, {
     headers: { "x-apisports-key": apiKey },
     signal: AbortSignal.timeout(12000)
@@ -217,7 +244,7 @@ async function fetchFootballFixtures(apiKey) {
       const quotaError = Object.values(providerErrors || {})
         .some(value => /request limit for the day/i.test(String(value)));
       logger.error("API-Football returned errors.", {
-        scope: today,
+        scope: window.dates.join(","),
         errors: providerErrors
       });
       if (quotaError) {
@@ -229,7 +256,7 @@ async function fetchFootballFixtures(apiKey) {
   });
   const fixtures = payloads.flatMap(payload => Array.isArray(payload.response) ? payload.response : []);
   return [...new Map(fixtures.map(item => [item?.fixture?.id, cleanFootballFixture(item)])
-    .filter(([, item]) => item && lagosFootballDate(new Date(item.date)) === today)).values()]
+    .filter(([, item]) => item && window.dates.includes(String(item.date).slice(0, 10)))).values()]
     .sort((left, right) =>
       footballLeaguePriority(left.league?.name) - footballLeaguePriority(right.league?.name) ||
       String(left.date).localeCompare(String(right.date)));
@@ -282,12 +309,13 @@ function cleanTheSportsDbFixture(event, date = lagosFootballDate()) {
   };
 }
 
-async function fetchTheSportsDbFixtures(date = lagosFootballDate()) {
+async function fetchTheSportsDbFixtures(date = lagosFootballDate(), includeLeagueFeeds = true) {
   const leagueIds = [4328, 4335, 4480, 4332, 4331, 4334];
   const urls = [
     `https://www.thesportsdb.com/api/v1/json/123/eventsday.php?d=${date}&s=Soccer`,
-    ...leagueIds.map(id =>
+    ...(includeLeagueFeeds ? leagueIds.map(id =>
       `https://www.thesportsdb.com/api/v1/json/123/eventsnextleague.php?id=${id}`)
+      : [])
   ];
   const results = await Promise.allSettled(urls.map(async url => {
     const response = await fetch(url, { signal: AbortSignal.timeout(12000) });
@@ -367,7 +395,8 @@ function cleanEspnFixture(event, league) {
 }
 
 async function fetchEspnFixtures(today = lagosFootballDate(),
-    tomorrow = lagosFootballDate(new Date(Date.now() + 24 * 60 * 60 * 1000))) {
+    tomorrow = lagosFootballDate(new Date(Date.now() + 24 * 60 * 60 * 1000)),
+    allDates = []) {
   const leagues = [
     { code: "eng.1", name: "English Premier League", country: "England" },
     { code: "eng.2", name: "English Championship", country: "England" },
@@ -384,10 +413,13 @@ async function fetchEspnFixtures(today = lagosFootballDate(),
     { code: "afc.champions", name: "AFC Champions League", country: "Asia" },
     { code: "fifa.world", name: "FIFA World Football", country: "International" }
   ];
-  const dates = `${today.replaceAll("-", "")}-${tomorrow.replaceAll("-", "")}`;
+  const requestedDates = [...new Set([today, tomorrow, ...allDates])].sort();
+  const dates = requestedDates.length > 1
+    ? `${requestedDates[0].replaceAll("-", "")}-${requestedDates.at(-1).replaceAll("-", "")}`
+    : requestedDates[0].replaceAll("-", "");
   const results = await Promise.allSettled(leagues.map(async league => {
     const url = "https://site.api.espn.com/apis/site/v2/sports/soccer/" +
-      `${league.code}/scoreboard?dates=${dates}&limit=100`;
+      `${league.code}/scoreboard?dates=${dates}&limit=1000`;
     const response = await fetch(url, { signal: AbortSignal.timeout(12000) });
     if (!response.ok) throw new Error(`ESPN ${league.code} returned HTTP ${response.status}.`);
     const payload = await response.json();
@@ -465,11 +497,15 @@ function mergeFootballFixtures(fixtures, dates) {
 }
 
 async function fetchPublicFootballFixtures(today = lagosFootballDate()) {
+  const reference = /^\d{4}-\d{2}-\d{2}$/.test(today)
+    ? new Date(`${today}T12:00:00Z`) : new Date();
+  const window = footballDateWindow(reference);
+  const dates = window.dates;
   const results = await Promise.all([
-    fetchTheSportsDbFixtures(today),
-    fetchEspnFixtures(today, today)
+    ...dates.map((date, index) => fetchTheSportsDbFixtures(date, index === 0)),
+    fetchEspnFixtures(dates[0], dates.at(-1), dates)
   ]);
-  return mergeFootballFixtures(results.flat(), new Set([today]));
+  return mergeFootballFixtures(results.flat(), new Set(dates));
 }
 
 function cleanEspnEvent(event) {

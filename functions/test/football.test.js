@@ -44,13 +44,13 @@ test("football fixtures use sanitized fallback and provider fields", () => {
   assert.equal(match.goals.home, 1);
 });
 
-test("football fixture sync requests one daily feed and logs provider errors", async () => {
+test("football fixture sync requests the full UTC and Lagos day window", async () => {
   const start = source.indexOf("function fallbackFootballMatches");
   const end = source.indexOf("function containsPhoneNumber", start);
   const urls = [];
   const errors = [];
   const context = {
-    Date, Intl, Number, String, Object, Map, Array, AbortSignal,
+    Date, Intl, Number, String, Object, Map, Array, Set, AbortSignal,
     logger: { error: (message, fields) => errors.push({ message, fields }) },
     fetch: async url => {
       urls.push(url);
@@ -66,12 +66,11 @@ test("football fixture sync requests one daily feed and logs provider errors", a
   vm.runInNewContext(source.slice(start, end), context);
   const fixtures = await context.fetchFootballFixtures("server-only-key");
   assert.equal(fixtures.length, 0);
-  assert.equal(urls.length, 2);
+  assert.ok(urls.length >= 4);
   assert.match(urls[0], /date=\d{4}-\d{2}-\d{2}$/);
-  assert.equal(urls[1], "https://v3.football.api-sports.io/fixtures?live=all");
-  assert.equal(errors.length, 2);
-  assert.equal(errors[0].fields.errors.plan, "limited");
-  assert.equal(errors[1].fields.errors.plan, "limited");
+  assert.equal(urls.at(-1), "https://v3.football.api-sports.io/fixtures?live=all");
+  assert.equal(errors.length, urls.length);
+  assert.ok(errors.every(error => error.fields.errors.plan === "limited"));
 });
 
 test("football quota fallback merges full public league feeds", async () => {
@@ -144,8 +143,9 @@ test("football quota fallback merges full public league feeds", async () => {
   for (const code of ["eng.2", "eng.3", "eng.4", "eng.fa", "eng.league_cup", "eng.w.1"]) {
     assert.ok(urls.some(url => url.includes(`/${code}/scoreboard`)), code);
   }
-  assert.match(urls.find(url => url.includes("eventsday.php")),
-    /eventsday\.php\?d=2026-11-27&s=Soccer$/);
+  assert.ok(urls.filter(url => url.includes("eventsday.php")).length >= 3);
+  assert.ok(urls.some(url => /eventsday\.php\?d=2026-11-27&s=Soccer$/.test(url)));
+  assert.ok(urls.some(url => /scoreboard\?dates=\d{8}-\d{8}&limit=1000$/.test(url)));
   assert.equal(fixtures[0].league.name, "English Premier League");
 });
 
@@ -296,6 +296,9 @@ test("football client contains no provider key and uses privacy-enhanced embeds"
   assert.match(html, /All England/);
   assert.match(html, /Serie A/);
   assert.match(html, /Bundesliga/);
+  assert.match(html, /Test Live Stage \(Demo Match\)/);
+  assert.match(html, /demoMatchActive/);
+  assert.match(html, /data-fixture-card/);
   assert.match(html, /discipline-card/);
   assert.match(rules, /match \/match_reports\/\{reportId\}/);
   assert.match(marketplaceHtml, /id="productCameraPhoto"[^>]+capture="environment"/);
