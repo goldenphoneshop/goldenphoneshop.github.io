@@ -448,7 +448,7 @@ test("1v1 Fan Point challenge atomically locks one opponent and a distinct side"
     auth: { uid: "creator", token: {} },
     data: { fixtureId: 101, choice: "home", stake: 10 }
   });
-  assert.equal(documents.get("footballPredictionStats/creator").points, 15);
+  assert.equal(documents.get("footballPredictionStats/creator").points, 115);
   await assert.rejects(functions.joinFootballChallenge({
     auth: { uid: "one", token: {} },
     data: { challengeId: created.challengeId, choice: "home" }
@@ -486,8 +486,43 @@ test("new football fan receives 100 starter points and can create a challenge", 
   });
   const profile = documents.get("footballPredictionStats/newfan");
   assert.equal(profile.points, 90);
+  assert.equal(profile.starterGrantClaimed, true);
   assert.equal(profile.starterPointsGranted, true);
   assert.equal(profile.correct, 0);
+});
+
+test("legacy football profile receives its starter grant once", async () => {
+  const { documents, functions } = challengeHarness(new Map([
+    ["footballPredictionStats/legacy", {
+      points: 0, correct: 3, streak: 2, resolved: { fixture_1: true }
+    }]
+  ]));
+  const first = await functions.getFootballFanPoints({
+    auth: { uid: "legacy", token: {} }
+  });
+  assert.equal(first.availableFanPoints, 100);
+  assert.equal(first.points, 100);
+  const second = await functions.getFootballFanPoints({
+    auth: { uid: "legacy", token: {} }
+  });
+  assert.equal(second.availableFanPoints, 100);
+  const profile = documents.get("footballPredictionStats/legacy");
+  assert.equal(profile.starterGrantClaimed, true);
+  assert.equal(profile.correct, 3);
+  assert.equal(profile.resolved.fixture_1, true);
+});
+
+test("spent starter grant is not awarded again", async () => {
+  const { documents, functions } = challengeHarness(new Map([
+    ["footballPredictionStats/spent", {
+      points: 0, starterGrantClaimed: true, correct: 8
+    }]
+  ]));
+  const result = await functions.getFootballFanPoints({
+    auth: { uid: "spent", token: {} }
+  });
+  assert.equal(result.availableFanPoints, 0);
+  assert.equal(documents.get("footballPredictionStats/spent").points, 0);
 });
 
 test("full-time challenge settlement awards the pool once and is idempotent", async () => {
@@ -565,6 +600,7 @@ test("Football 1v1 challenge UI and rules are server-only and cash-free", () => 
   assert.match(html, /Scorer details unavailable for this league/);
   assert.match(html, /Card feed unavailable for this competition/);
   assert.match(html, /getFootballFanPoints/);
+  assert.match(html, /availableFanPoints/);
   assert.match(rules, /match \/footballChallenges\/\{challengeId\}/);
   assert.match(rules, /match \/footballPredictorLeaderboard\/\{uid\}/);
   const challengeRule = rules.slice(

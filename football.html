@@ -1186,7 +1186,10 @@
         challengeMatchHeading.textContent=`${selectedMatch.teams.home.name} vs ${selectedMatch.teams.away.name}`;
         challengeStatus.textContent="Refreshing challenges…";
         const result=await functions.httpsCallable("listFootballChallenges")({fixtureId:selectedMatch.id});
-        challengeFanPoints.textContent=Number.isSafeInteger(result.data?.fanPoints)?result.data.fanPoints:challengeFanPoints.textContent;
+        const availableFanPoints=Number.isSafeInteger(result.data?.availableFanPoints)
+          ?result.data.availableFanPoints
+          :Number.isSafeInteger(result.data?.fanPoints)?result.data.fanPoints:null;
+        if(availableFanPoints!==null)challengeFanPoints.textContent=availableFanPoints;
         renderChallengeCards(result.data?.challenges||[]);
         renderChallengeLeaderboard(result.data?.leaderboard||[]);
         challengeForm.querySelector('button[type="submit"]').disabled=!challengeMatchAvailable();
@@ -1218,7 +1221,9 @@
       if(!currentUser){predictionPoints.textContent="0";challengeFanPoints.textContent="0";predictionStreak.textContent="Streak 0";return}
       try{
         const result=await functions.httpsCallable("getFootballFanPoints")();
-        const points=Number.isSafeInteger(result.data?.points)?result.data.points:100;
+        const points=Number.isSafeInteger(result.data?.availableFanPoints)
+          ?result.data.availableFanPoints
+          :Number.isSafeInteger(result.data?.points)?result.data.points:100;
         predictionPoints.textContent=points;challengeFanPoints.textContent=points;
         predictionStreak.textContent=`Streak ${Number.isSafeInteger(result.data?.streak)?result.data.streak:0}`;
       }catch(error){

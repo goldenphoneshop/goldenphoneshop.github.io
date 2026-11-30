@@ -1061,10 +1061,24 @@ async function footballFanPointsProfile(uid) {
   await db.runTransaction(async transaction => {
     const snapshot = await transaction.get(statsRef);
     const data = snapshot.data() || {};
-    if (Number.isSafeInteger(data.points)) return;
+    const starterAlreadyClaimed = data.starterGrantClaimed === true ||
+      data.starterPointsGranted === true;
+    const points = Number.isSafeInteger(data.points) ? data.points : 0;
+    if (starterAlreadyClaimed) {
+      if (data.starterGrantClaimed === true && Number.isSafeInteger(data.points)) return;
+      transaction.set(statsRef, {
+        points,
+        starterGrantClaimed: true,
+        correct: Number.isSafeInteger(data.correct) ? data.correct : 0,
+        streak: Number.isSafeInteger(data.streak) ? data.streak : 0,
+        updatedAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+      return;
+    }
     transaction.set(statsRef, {
-      points: 100,
-      starterPointsGranted: data.starterPointsGranted === true || !snapshot.exists,
+      points: points + 100,
+      starterGrantClaimed: true,
+      starterPointsGranted: true,
       correct: Number.isSafeInteger(data.correct) ? data.correct : 0,
       streak: Number.isSafeInteger(data.streak) ? data.streak : 0,
       ...(!snapshot.exists ? { createdAt: FieldValue.serverTimestamp() } : {}),
@@ -1082,6 +1096,7 @@ exports.getFootballFanPoints = onCall(async request => {
     const data = snapshot.data() || {};
     return {
       points: Number.isSafeInteger(data.points) ? data.points : 100,
+      availableFanPoints: Number.isSafeInteger(data.points) ? data.points : 100,
       streak: Number.isSafeInteger(data.streak) ? data.streak : 0
     };
   } catch (error) {
@@ -1116,17 +1131,23 @@ exports.createFootballChallenge = onCall(async request => {
     await db.runTransaction(async transaction => {
       const statsRef = db.collection("footballPredictionStats").doc(auth.uid);
       const stats = await transaction.get(statsRef);
-      const missing = !stats.exists || !Number.isSafeInteger(stats.data()?.points);
-      const points = Number.isSafeInteger(stats.data()?.points)
-        ? stats.data().points : missing ? 100 : 0;
+      const current = stats.data() || {};
+      const missing = !stats.exists || !Number.isSafeInteger(current.points);
+      const starterAlreadyClaimed = current.starterGrantClaimed === true ||
+        current.starterPointsGranted === true;
+      const points = (Number.isSafeInteger(current.points) ? current.points : 0) +
+        (starterAlreadyClaimed ? 0 : 100);
       if (points < stake) {
         throw new HttpsError("failed-precondition",
           "You do not have enough Fan Points for this challenge.");
       }
       transaction.set(statsRef, {
         points: points - stake,
-        ...(missing ? { starterPointsGranted: true, correct: 0, streak: 0,
-          createdAt: FieldValue.serverTimestamp() } : {}),
+        starterGrantClaimed: true,
+        starterPointsGranted: true,
+        ...((missing || !Number.isSafeInteger(current.correct)) ? { correct: 0 } : {}),
+        ...((missing || !Number.isSafeInteger(current.streak)) ? { streak: 0 } : {}),
+        ...(missing ? { createdAt: FieldValue.serverTimestamp() } : {}),
         updatedAt: FieldValue.serverTimestamp()
       }, { merge: true });
       transaction.create(challengeRef, {
@@ -1188,17 +1209,23 @@ exports.joinFootballChallenge = onCall(async request => {
           "That prediction side is already locked. Choose a different result.");
       }
       const stake = footballChallengeStake(data.stake);
-      const missing = !stats.exists || !Number.isSafeInteger(stats.data()?.points);
-      const points = Number.isSafeInteger(stats.data()?.points)
-        ? stats.data().points : missing ? 100 : 0;
+      const current = stats.data() || {};
+      const missing = !stats.exists || !Number.isSafeInteger(current.points);
+      const starterAlreadyClaimed = current.starterGrantClaimed === true ||
+        current.starterPointsGranted === true;
+      const points = (Number.isSafeInteger(current.points) ? current.points : 0) +
+        (starterAlreadyClaimed ? 0 : 100);
       if (points < stake) {
         throw new HttpsError("failed-precondition",
           "You do not have enough Fan Points for this challenge.");
       }
       transaction.set(statsRef, {
         points: points - stake,
-        ...(missing ? { starterPointsGranted: true, correct: 0, streak: 0,
-          createdAt: FieldValue.serverTimestamp() } : {}),
+        starterGrantClaimed: true,
+        starterPointsGranted: true,
+        ...((missing || !Number.isSafeInteger(current.correct)) ? { correct: 0 } : {}),
+        ...((missing || !Number.isSafeInteger(current.streak)) ? { streak: 0 } : {}),
+        ...(missing ? { createdAt: FieldValue.serverTimestamp() } : {}),
         updatedAt: FieldValue.serverTimestamp()
       }, { merge: true });
       transaction.update(challengeRef, {
@@ -1255,7 +1282,8 @@ exports.listFootballChallenges = onCall(async request => {
     return {
       challenges,
       leaderboard,
-      fanPoints: Number.isSafeInteger(stats.data()?.points) ? stats.data().points : 100
+      fanPoints: Number.isSafeInteger(stats.data()?.points) ? stats.data().points : 100,
+      availableFanPoints: Number.isSafeInteger(stats.data()?.points) ? stats.data().points : 100
     };
   } catch (error) {
     footballCallableError(error, "Listing football challenges");
