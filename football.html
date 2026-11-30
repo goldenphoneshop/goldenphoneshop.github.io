@@ -251,6 +251,7 @@
     const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[char]));
     const $ = id => document.getElementById(id);
     let currentUser = null, currentProfileName = "", allMatches = [], selectedMatch = null, statusFilter = "all", leagueFilter = "";
+    let selectedMatchFetchedAtMs = 0;
     let chatUnsubscribe = null, pollUnsubscribe = null, reactionUnsubscribe = null, detailTimer = null;
     let challengeTimer = null;
     let activeStageTab = "pitch", officialVideoAvailable = false, ballAnimationTimer = null;
@@ -345,6 +346,26 @@
       try {
         const result = await functions.httpsCallable("getFootballMatches")();
         allMatches = result.data?.matches || [];
+        const serverFetchedAtMs = Number(result.data?.fetchedAtMs) || Date.now();
+        if (selectedMatch) {
+          const refreshed = allMatches.find(match => String(match.id) === String(selectedMatch.id));
+          if (refreshed && serverFetchedAtMs >= selectedMatchFetchedAtMs) {
+            selectedMatch = mergeServerFixture(selectedMatch, refreshed);
+            selectedMatchFetchedAtMs = serverFetchedAtMs;
+            renderStageScore();
+            renderStageMode();
+            restartLiveMatchClock();
+            renderGoalScorers(selectedMatch.events || []);
+            renderDisciplineStrip(selectedMatch.events || []);
+            const stageState = fixtureStageState.get(String(selectedMatch.id));
+            if (stageState) stageState.events = selectedMatch.events || stageState.events;
+            animateLiveBall(
+              fixtureStageState.get(String(selectedMatch.id))?.events || selectedMatch.events || [],
+              fixtureStageState.get(String(selectedMatch.id))?.possession,
+              fixtureStageState.get(String(selectedMatch.id))?.statistics || []
+            );
+          }
+        }
         matchStatus.textContent = result.data?.fallback
           ? (result.data?.providerError
             ? `Live provider limit reached. Preview fixtures are shown; retrying automatically later.`
@@ -435,6 +456,7 @@
     async function openMatch(matchId, scroll = false) {
       selectedMatch = allMatches.find(match => String(match.id) === String(matchId));
       if (!selectedMatch) return;
+      selectedMatchFetchedAtMs = 0;
       stageInspectionActive = true;
       demoMatchActive = false;
       officialVideoAvailable = false;
@@ -471,6 +493,35 @@
       }
       return String(status.long || short || "NS");
     }
+      function serverStatusRank(status) {
+        const short = String(status?.short || "");
+        if (["FT","AET","PEN","FT_PEN"].includes(short)) return 100;
+        if (["ET","BT","P"].includes(short)) return 40;
+        if (["2H"].includes(short)) return 30;
+        if (short === "HT") return 20;
+        if (["1H","LIVE"].includes(short)) return 10;
+        return 0;
+      }
+      function mergeServerFixture(existing, incoming) {
+        if (!incoming) return existing;
+        const terminal = incomingStatus => ["FT","AET","PEN","FT_PEN"].includes(
+          String(incomingStatus?.short || "")
+        );
+        const existingFinished = terminal(existing?.status);
+        const incomingFinished = terminal(incoming?.status);
+        if (existingFinished && !incomingFinished) return {
+          ...incoming,
+          status: existing.status,
+          goals: existing.goals
+        };
+        if (serverStatusRank(incoming.status) < serverStatusRank(existing?.status) &&
+            serverStatusRank(existing?.status) >= 100) {
+          return { ...incoming, status: existing.status, goals: existing.goals };
+        }
+        return { ...existing, ...incoming,
+          status: incoming.status || existing.status,
+          goals: incoming.goals || existing.goals };
+      }
     function periodKickoffSeconds(periods, status) {
       const short = String(status?.short || "");
       const value = short === "2H"
@@ -796,7 +847,11 @@
         const result = await functions.httpsCallable("getMatchLiveDetails")({ fixtureId:selectedMatch.id });
         const detail = result.data || {};
         if (detail.fixture) {
-          Object.assign(selectedMatch, detail.fixture);
+          const detailFetchedAtMs = Number(detail.fetchedAtMs) || 0;
+          if (detailFetchedAtMs >= selectedMatchFetchedAtMs) {
+            selectedMatch = mergeServerFixture(selectedMatch, detail.fixture);
+            selectedMatchFetchedAtMs = detailFetchedAtMs;
+          }
             renderStageScore(); renderMatches(); renderPinnedBar();
             restartLiveMatchClock();
         }

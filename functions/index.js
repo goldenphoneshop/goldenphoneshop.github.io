@@ -712,9 +712,14 @@ exports.getFootballMatches = onCall(async () => {
     cachedData.quotaBackoffDate === today &&
     Number(cachedData.quotaBackoffUntilMs || 0) > now;
   const staleKickoff = hasStaleKickoffMatch(cachedMatches, now);
+  const cachedHasActiveMatches = cachedMatches.some(match =>
+    ["1H", "2H", "HT", "ET", "BT", "P", "LIVE"].includes(match.status?.short)
+  );
+  const cachedActiveRefreshDue = cachedHasActiveMatches &&
+    Number(cachedData.fetchedAtMs || 0) <= now - 30 * 1000;
   if (cachedMatches.length > 0 && Number.isSafeInteger(cached.data().expiresAtMs) &&
       cached.data().expiresAtMs > now && !legacyQuotaCache && !staleQuotaMarker &&
-      !staleKickoff) {
+      !staleKickoff && !cachedActiveRefreshDue) {
     return {
       matches: cached.data().matches,
       cached: true,
