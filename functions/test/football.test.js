@@ -472,6 +472,24 @@ test("1v1 Fan Point challenge atomically locks one opponent and a distinct side"
   assert.equal(challenge.pool, 20);
 });
 
+test("new football fan receives 100 starter points and can create a challenge", async () => {
+  const { documents, functions } = challengeHarness(new Map([
+    ["football_cache/matches", { matches: [{
+      id: 202, date: "2026-12-01T18:00:00Z", status: { short: "NS" },
+      teams: { home: { name: "Home" }, away: { name: "Away" } }
+    }] }],
+    ["users/newfan", { name: "New Fan" }]
+  ]));
+  await functions.createFootballChallenge({
+    auth: { uid: "newfan", token: {} },
+    data: { fixtureId: 202, choice: "home", stake: 10 }
+  });
+  const profile = documents.get("footballPredictionStats/newfan");
+  assert.equal(profile.points, 90);
+  assert.equal(profile.starterPointsGranted, true);
+  assert.equal(profile.correct, 0);
+});
+
 test("full-time challenge settlement awards the pool once and is idempotent", async () => {
   const { context, documents } = challengeHarness(new Map([
     ["footballChallenges/challenge-1", {
@@ -540,6 +558,13 @@ test("Football 1v1 challenge UI and rules are server-only and cash-free", () => 
   assert.match(source, /settleFootballChallenges/);
   assert.match(source, /UNMATCHED_REFUND/);
   assert.match(source, /VOID_REFUND/);
+  assert.match(source, /needsEventRetry/);
+  assert.match(source, /fixtures\/events\?fixture=/);
+  assert.match(source, /eventsAvailable: details\.events\.length > 0/);
+  assert.match(source, /getFootballFanPoints/);
+  assert.match(html, /Scorer details unavailable for this league/);
+  assert.match(html, /Card feed unavailable for this competition/);
+  assert.match(html, /getFootballFanPoints/);
   assert.match(rules, /match \/footballChallenges\/\{challengeId\}/);
   assert.match(rules, /match \/footballPredictorLeaderboard\/\{uid\}/);
   const challengeRule = rules.slice(

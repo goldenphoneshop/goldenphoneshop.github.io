@@ -713,11 +713,15 @@
       const goals = (events || []).filter(event =>
         /goal/i.test(String(event?.type || "")) ||
         /goal/i.test(String(event?.detail || "")));
+      const scoreTotal = (Number(selectedMatch?.goals?.home) || 0) +
+        (Number(selectedMatch?.goals?.away) || 0);
       goalScorersStrip.innerHTML = goals.map(event => {
         const side = eventTeamSide(event);
         const color = side === "home" ? "#38bdf8" : side === "away" ? "#f97316" : "#f5c84c";
         return `<span class="goal-scorer" style="--goal-team:${color}"><strong style="color:var(--goal-team)">${escapeHtml(event.player || event.team || "Goal")}</strong><span class="goal-minute">${escapeHtml(goalMinute(event))}</span><span class="goal-type">${goalType(event)}</span></span>`;
-      }).join("") || '<span class="goals-empty">No goals recorded yet.</span>';
+      }).join("") || (scoreTotal > 0
+        ? '<span class="goals-empty">Scorer details unavailable for this league.</span>'
+        : '<span class="goals-empty">No goals recorded yet.</span>');
     }
     function localKickoff(date) {
       const value = new Date(date);
@@ -798,6 +802,8 @@
         if (state) {
           state.events = events;
           state.statistics = detail.statistics || [];
+          state.eventsAvailable = detail.eventsAvailable === true;
+          state.scorePresent = detail.scorePresent === true;
         }
         const emptyCopy = selectedMatch.status?.short === "NS"
           ? "Kickoff upcoming — live goals, cards, and stats will appear here once play starts."
@@ -875,6 +881,8 @@
     function renderDisciplineStrip(events) {
       const cards = (events || []).filter(event =>
         /yellow card|red card|warning|caution/i.test(`${event.type} ${event.detail}`));
+      const scoreTotal = (Number(selectedMatch?.goals?.home) || 0) +
+        (Number(selectedMatch?.goals?.away) || 0);
       disciplineStrip.innerHTML = cards.length
         ? cards.slice(-12).reverse().map(event => {
           const side = eventTeamSide(event);
@@ -883,7 +891,9 @@
           const minute = Number.isFinite(Number(event.time)) ? `${event.time}${event.extra ? `+${event.extra}` : ""}'` : "";
           return `<span class="discipline-item"><i class="discipline-card ${red ? "red" : /yellow|caution/i.test(`${event.type} ${event.detail}`) ? "yellow" : ""} ${!red && !/yellow|caution/i.test(`${event.type} ${event.detail}`) ? "discipline-warning" : ""}" ${red ? "" : "aria-hidden=\"true\""}>${!red && !/yellow|caution/i.test(`${event.type} ${event.detail}`) ? "⚠" : ""}</i><strong>${escapeHtml(event.player || "Official warning")}</strong><span style="color:${color}">${side ? side === "home" ? "Home" : "Away" : escapeHtml(event.team || "Match")}</span>${minute ? `<span class="muted">${minute}</span>` : ""}</span>`;
         }).join("")
-        : '<span class="discipline-empty">No yellow cards, red cards, or official warnings.</span>';
+        : scoreTotal > 0 || ["1H","2H","HT","ET","BT","P","LIVE"].includes(selectedMatch?.status?.short)
+          ? '<span class="discipline-empty">Card feed unavailable for this competition.</span>'
+          : '<span class="discipline-empty">No yellow cards, red cards, or official warnings.</span>';
     }
     function animateLiveBall(events, possessionValue, statistics = []) {
       clearInterval(ballAnimationTimer);
@@ -1167,10 +1177,16 @@
     }
     async function loadFanChallenges(){
       if(!currentUser){challengeStatus.textContent="Sign in to view, create, or accept Fan Point challenges.";return}
-      if(!selectedMatch){challengeStatus.textContent="Choose an upcoming or live match first.";return}
+      if(!selectedMatch || !Number.isSafeInteger(Number(selectedMatch.id))){
+        challengeStatus.textContent="Choose an upcoming or live match first.";
+        challengeMatchHeading.textContent="Selected match challenges";
+        return;
+      }
       try{
+        challengeMatchHeading.textContent=`${selectedMatch.teams.home.name} vs ${selectedMatch.teams.away.name}`;
         challengeStatus.textContent="Refreshing challenges…";
         const result=await functions.httpsCallable("listFootballChallenges")({fixtureId:selectedMatch.id});
+        challengeFanPoints.textContent=Number.isSafeInteger(result.data?.fanPoints)?result.data.fanPoints:challengeFanPoints.textContent;
         renderChallengeCards(result.data?.challenges||[]);
         renderChallengeLeaderboard(result.data?.leaderboard||[]);
         challengeForm.querySelector('button[type="submit"]').disabled=!challengeMatchAvailable();
@@ -1200,9 +1216,15 @@
     refreshChallenges.onclick=loadFanChallenges;
     async function loadPredictionPoints(){
       if(!currentUser){predictionPoints.textContent="0";challengeFanPoints.textContent="0";predictionStreak.textContent="Streak 0";return}
-      const snap=await db.collection("footballPredictionStats").doc(currentUser.uid).get();
-      const data=snap.data()||{},points=Number.isSafeInteger(data.points)?data.points:0;
-      predictionPoints.textContent=points;challengeFanPoints.textContent=points;predictionStreak.textContent=`Streak ${data.streak||0}`;
+      try{
+        const result=await functions.httpsCallable("getFootballFanPoints")();
+        const points=Number.isSafeInteger(result.data?.points)?result.data.points:100;
+        predictionPoints.textContent=points;challengeFanPoints.textContent=points;
+        predictionStreak.textContent=`Streak ${Number.isSafeInteger(result.data?.streak)?result.data.streak:0}`;
+      }catch(error){
+        console.error("Unable to initialize football Fan Points.",error);
+        challengeStatus.textContent=error.message||"Fan Points could not load.";
+      }
     }
 
     const youtubeId=value=>{try{const u=new URL(value);if(u.hostname==="youtu.be")return u.pathname.slice(1).split("/")[0];if(["youtube.com","www.youtube.com","m.youtube.com"].includes(u.hostname))return u.searchParams.get("v")||(u.pathname.startsWith("/embed/")?u.pathname.split("/")[2]:"")}catch{}return""};
