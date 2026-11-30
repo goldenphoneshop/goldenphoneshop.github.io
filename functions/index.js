@@ -800,6 +800,44 @@ exports.getFootballMatches = onCall(async () => {
     fallback = true;
     provider = "fallback";
   }
+  if (apiKey && !quotaBackoffActive && provider === "api-football") {
+    const activeMatches = matches.filter(match =>
+      ["1H", "2H", "HT", "ET", "BT", "P", "LIVE"].includes(match.status?.short) &&
+      Number.isSafeInteger(Number(match.id))
+    );
+    const eventResponses = await Promise.allSettled(activeMatches.map(async match => {
+      const response = await fetch(
+        `https://v3.football.api-sports.io/fixtures/events?fixture=${encodeURIComponent(match.id)}`,
+        { headers: { "x-apisports-key": apiKey }, signal: AbortSignal.timeout(12000) }
+      );
+      if (!response.ok) throw new Error(`Football events returned HTTP ${response.status}.`);
+      const payload = await response.json();
+      return {
+        fixtureId: Number(match.id),
+        events: (Array.isArray(payload.response) ? payload.response : [])
+          .slice(0, 100).map(event => ({
+            time: event.time?.elapsed ?? null,
+            extra: event.time?.extra ?? null,
+            type: String(event.type || ""),
+            detail: String(event.detail || ""),
+            team: String(event.team?.name || ""),
+            player: String(event.player?.name || ""),
+            assist: String(event.assist?.name || "")
+          }))
+      };
+    }));
+    const eventsByFixture = new Map(eventResponses
+      .filter(result => result.status === "fulfilled")
+      .map(result => [result.value.fixtureId, result.value.events]));
+    matches = matches.map(match => {
+      const events = eventsByFixture.get(Number(match.id));
+      return events ? { ...match, events, eventsAvailable: true } : match;
+    });
+    eventResponses.filter(result => result.status === "rejected")
+      .forEach(result => logger.warn("Football active events refresh failed.", {
+        message: result.reason?.message
+      }));
+  }
   const fetchedAtMs = now;
   const hasLiveMatches = matches.some(match =>
     ["1H", "2H", "HT", "ET", "BT", "P", "LIVE"].includes(match.status?.short)

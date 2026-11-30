@@ -597,10 +597,15 @@ test("Football 1v1 challenge UI and rules are server-only and cash-free", () => 
   assert.match(source, /fixtures\/events\?fixture=/);
   assert.match(source, /eventsAvailable: details\.events\.length > 0/);
   assert.match(source, /getFootballFanPoints/);
+  assert.match(source, /fixtures\/events\?fixture=\$\{encodeURIComponent\(match\.id\)\}/);
+  assert.match(source, /eventsByFixture/);
   assert.match(html, /Scorer details unavailable for this league/);
   assert.match(html, /Card feed unavailable for this competition/);
   assert.match(html, /getFootballFanPoints/);
   assert.match(html, /availableFanPoints/);
+  assert.match(html, /Math\.min\(serverExtra, 15\)/);
+  assert.match(html, /Math\.min\(status\.extra, 15\)/);
+  assert.doesNotMatch(html, /Math\.ceil\(\(elapsedSeconds - threshold/);
   assert.match(rules, /match \/footballChallenges\/\{challengeId\}/);
   assert.match(rules, /match \/footballPredictorLeaderboard\/\{uid\}/);
   const challengeRule = rules.slice(

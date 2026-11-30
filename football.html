@@ -444,7 +444,10 @@
       renderStageMode();
       syncFixtureStageState(selectedMatch);
       renderPitchSides();
-      renderGoalScorers(fixtureStageState.get(String(selectedMatch.id))?.events || []);
+      const embeddedEvents = Array.isArray(selectedMatch.events) ? selectedMatch.events : [];
+      renderGoalScorers(fixtureStageState.get(String(selectedMatch.id))?.events?.length
+        ? fixtureStageState.get(String(selectedMatch.id)).events : embeddedEvents);
+      renderDisciplineStrip(embeddedEvents);
       restartLiveMatchClock();
       stagePanels.hidden = false;
       subscribeChat(); subscribeReactions(); loadLiveDetails(); loadFanChallenges();
@@ -457,8 +460,14 @@
       const short = String(status.short || "");
       if (["FT","AET","PEN","FT_PEN","HT"].includes(short)) return short;
       if (Number.isInteger(status.elapsed)) {
-        const extra = Number.isInteger(status.extra) && status.extra > 0 ? `+${status.extra}` : "";
-        return `${["ET","BT","P"].includes(short) ? "ET " : ""}${status.elapsed}${extra}'`;
+        const elapsed = Math.max(0, status.elapsed);
+        const base = short === "1H" ? Math.min(elapsed, 45)
+          : short === "2H" ? Math.min(elapsed, 90)
+            : short === "ET" ? Math.min(elapsed, 120) : elapsed;
+        const extra = ["1H","2H","ET"].includes(short) &&
+          Number.isInteger(status.extra) && status.extra > 0
+          ? `+${Math.min(status.extra, 15)}` : "";
+        return `${["ET","BT","P"].includes(short) ? "ET " : ""}${base}${extra}'`;
       }
       return String(status.long || short || "NS");
     }
@@ -479,19 +488,12 @@
     }
     function calculatedFixtureSeconds(fixture) {
       const status = fixture?.status || {};
-      const providerMinuteSeconds = Math.max(0, Number(status.elapsed) || 0) * 60;
-      const kickoff = periodKickoffSeconds(fixture?.periods, status);
-      if (kickoff && ["1H","2H","ET","LIVE"].includes(status.short)) {
-        const sincePeriod = Math.max(0, Math.floor(Date.now() / 1000) - kickoff);
-        const offset = status.short === "2H" ? 45 * 60 : status.short === "ET" ? 90 * 60 : 0;
-        return Math.max(providerMinuteSeconds, sincePeriod + offset);
-      }
-      const matchKickoff = Math.floor(Date.parse(fixture?.date || "") / 1000);
-      if (matchKickoff > 0 && ["1H","LIVE"].includes(status.short)) {
-        const sinceKickoff = Math.max(0, Math.floor(Date.now() / 1000) - matchKickoff);
-        return Math.max(providerMinuteSeconds, sinceKickoff);
-      }
-      return providerMinuteSeconds;
+      const providerMinutes = Math.max(0, Number(status.elapsed) || 0);
+      const maxMinutes = status.short === "1H" ? 45
+        : status.short === "2H" ? 90
+          : status.short === "ET" ? 120 : providerMinutes + 1;
+      const boundedMinutes = Math.min(providerMinutes, maxMinutes);
+      return boundedMinutes * 60;
     }
     function syncFixtureStageState(fixture) {
       if (!fixture?.id) return null;
@@ -529,31 +531,29 @@
     function fixtureElapsedSeconds(fixture) {
       const state = syncFixtureStageState(fixture);
       if (!state) return 0;
-      const ticking = ["1H","2H","ET","LIVE"].includes(fixture?.status?.short);
-      return (Number(state.anchorSeconds) || 0) +
-        (ticking ? Math.max(0, Math.floor((Date.now() - state.anchorAtMs) / 1000)) : 0);
+      const short = fixture?.status?.short;
+      const ticking = ["1H","2H","ET"].includes(short);
+      if (!ticking) return Number(state.anchorSeconds) || 0;
+      const phaseMaximum = (short === "1H" ? 45 : short === "2H" ? 90 : 120) * 60;
+      const elapsed = (Number(state.anchorSeconds) || 0) +
+        Math.max(0, Math.floor((Date.now() - state.anchorAtMs) / 1000));
+      return Math.min(elapsed, phaseMaximum);
     }
     function formatElapsedMinute(fixture, elapsedSeconds = fixtureElapsedSeconds(fixture)) {
       const status = fixture?.status || {};
       if (["FT","AET","PEN","FT_PEN","HT"].includes(status.short)) return status.short;
-      const minute = Math.floor(elapsedSeconds / 60);
-      const extra = Number(status.extra);
-      if (Number.isFinite(extra) && extra > 0) {
-        if (minute >= 105 && ["ET","BT","P"].includes(status.short)) return `105+${extra}' ET`;
-        const threshold = ["1H"].includes(status.short) ? 45
-          : ["ET","BT","P"].includes(status.short) ? 105 : 90;
-        if (minute >= threshold) {
-          return `${threshold}+${extra}'`;
-        }
-        return `${formatClockSeconds(elapsedSeconds)} +${extra}'`;
+      if (!["1H","2H","ET"].includes(status.short)) {
+        return String(status.short || status.long || "NS");
       }
-      const threshold = status.short === "1H" ? 45
-        : ["ET","BT","P"].includes(status.short) ? 120 : 90;
-      if (elapsedSeconds > threshold * 60) {
-        const addedMinute = Math.max(1, Math.ceil((elapsedSeconds - threshold * 60) / 60));
-        return `${threshold}+${addedMinute}'`;
+      const phaseMaximum = status.short === "1H" ? 45
+        : status.short === "2H" ? 90 : 120;
+      const boundedSeconds = Math.min(Math.max(0, elapsedSeconds), phaseMaximum * 60);
+      const serverExtra = Number(status.extra);
+      if (Number.isInteger(serverExtra) && serverExtra > 0 &&
+          Math.floor(boundedSeconds / 60) >= phaseMaximum) {
+        return `${phaseMaximum}+${Math.min(serverExtra, 15)}'`;
       }
-      return formatClockSeconds(elapsedSeconds);
+      return formatClockSeconds(boundedSeconds);
     }
     function formatClockSeconds(value) {
       const seconds = Math.max(0, Math.floor(value));
@@ -565,7 +565,7 @@
       if (!selectedMatch) return;
       syncFixtureStageState(selectedMatch);
       renderLiveMatchClock();
-      if (["1H","2H","ET","LIVE"].includes(selectedMatch.status?.short)) {
+      if (["1H","2H","ET"].includes(selectedMatch.status?.short)) {
         liveClockTimer = setInterval(renderLiveMatchClock, 1000);
       }
     }
