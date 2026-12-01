@@ -41,7 +41,7 @@
     #fanMessageMenu,#fanMessageMoreMenu{position:fixed;z-index:120}.fan-menu-open{overflow:hidden}
     .tracker-ball.away-attack .attack-wave{transform:none;animation-name:attackWaveAway}.attack-wave[hidden]{display:none!important}@keyframes attackWaveAway{0%,100%{transform:translateX(0)}50%{transform:translateX(-6px);opacity:.5}}
     @media(max-width:760px){.content-grid,.challenge-layout{grid-template-columns:1fr}.challenge-form{grid-template-columns:1fr}.tv-stage{min-height:320px}.stage-number{font-size:1.45rem}.top{padding:.65rem .7rem;gap:.35rem}.top nav{min-width:0;gap:.3rem;overflow:hidden}.top nav .pill{padding:.42rem .5rem;font-size:.74rem;white-space:nowrap}.top nav .active{display:none}.top #accountButton{max-width:96px;overflow:hidden;text-overflow:ellipsis}.brand{min-width:0;gap:.4rem}.brand img{width:32px;height:32px;flex:0 0 auto}.brand>span{display:block;min-width:0;max-width:156px;font-size:.72rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.promo{flex-direction:column;align-items:flex-start}main{padding:.75rem}.stage-shell{margin-top:.3rem}.filters{padding-bottom:.2rem}.stage-team{gap:.2rem}.stage-team img{width:28px;height:28px;margin:0}.stage-team strong{max-width:92px;font-size:.66rem}.stage-body{padding:.2rem;gap:.25rem}.stage-head{padding:.4rem;gap:.3rem}.stage-head button{padding:.38rem .45rem;font-size:.66rem}.stage-live{padding:.28rem .45rem;font-size:.62rem}.stage-score p{font-size:.62rem}.ball-orb{width:1.9rem;height:1.9rem;font-size:.95rem}.ball-meta{max-width:140px;font-size:.56rem}.discipline-strip{min-height:1.55rem;padding:.2rem .3rem}.discipline-item{font-size:.6rem}.prematch-card{padding:.6rem}.prematch-actions .pill{font-size:.72rem}.matches{grid-template-columns:minmax(0,1fr)}.teams{gap:.4rem}.team img{width:36px;height:36px}.team strong{font-size:.85rem}.score{font-size:1.25rem}.match{padding:.8rem}}@media(max-width:419px){.brand .gold{display:none}.brand>span{max-width:100px}.stage-head button{padding:.32rem .38rem}.stage-head #alertsButton .alert-label{display:none}.stage-head #alertsButton{font-size:.9rem}.vip-plans{grid-template-columns:1fr}.challenge-side-row{grid-template-columns:1fr}}
-    @media(max-width:760px){.stage-body{inset:0;padding:0;gap:0}.stage-head{padding:.4rem}.stage-score.stage-inline-score{max-width:calc(100% - 100px);height:2.1rem;gap:.25rem;padding:.22rem .35rem}.stage-inline-score .stage-live{display:none}.stage-inline-score .inline-team span{max-width:62px;font-size:.58rem}.stage-inline-score .inline-team img{width:17px;height:17px}.stage-inline-score .stage-number{font-size:.78rem}.inline-score-clock{font-size:.5rem}.stage-actions{gap:.18rem}.stage-actions button{min-width:27px;padding:.3rem .36rem!important;font-size:.72rem}.stage-actions .control-label{display:none}.stage-actions .control-icon{display:inline}.reel-controls{right:.45rem;bottom:.45rem}.reel-control{width:2.15rem;height:2.15rem}.pitch.stage-pitch{width:100%;border-radius:0}.pitch-markings{inset:2.25rem .35rem .35rem}.penalty-box{width:17%;height:42%}.goal-box{width:7%;height:20%}.pitch-side-label{max-width:100px;padding:.18rem .3rem}.pitch-side-label img{width:17px;height:17px}.pitch-side-label span{font-size:.52rem}.ball-meta{max-width:130px;font-size:.52rem}.goal-scorers-strip{min-height:1.7rem;padding:.22rem .35rem}.goal-scorer{font-size:.56rem}.goal-type{font-size:.47rem}.discipline-strip{border-radius:0 0 .9rem .9rem;padding:.25rem .4rem}.stage-mini .stage-actions #miniStage{display:none}}
+    @media(max-width:760px){.stage-body{inset:0;padding:0;gap:0}.stage-head{padding:.4rem}.stage-score.stage-inline-score{max-width:calc(100% - 128px);height:2.1rem;gap:.25rem;padding:.22rem .35rem}.stage-inline-score .stage-live{display:none}.stage-inline-score .inline-team span{max-width:62px;font-size:.58rem}.stage-inline-score .inline-team img{width:17px;height:17px}.stage-inline-score .stage-number{font-size:.78rem}.inline-score-clock{font-size:.5rem}.stage-actions{gap:.18rem}.stage-actions button{min-width:27px;padding:.3rem .36rem!important;font-size:.72rem}.stage-actions .control-label,.stage-actions .reels-label{display:none}.stage-actions .control-icon{display:inline}.reel-controls{right:.45rem;bottom:.45rem}.reel-control{width:2.15rem;height:2.15rem}.pitch.stage-pitch{width:100%;border-radius:0}.pitch-markings{inset:2.25rem .35rem .35rem}.penalty-box{width:17%;height:42%}.goal-box{width:7%;height:20%}.pitch-side-label{max-width:100px;padding:.18rem .3rem}.pitch-side-label img{width:17px;height:17px}.pitch-side-label span{font-size:.52rem}.ball-meta{max-width:130px;font-size:.52rem}.goal-scorers-strip{min-height:1.7rem;padding:.22rem .35rem}.goal-scorer{font-size:.56rem}.goal-type{font-size:.47rem}.discipline-strip{border-radius:0 0 .9rem .9rem;padding:.25rem .4rem}.stage-mini .stage-actions #miniStage{display:none}}
   </style>
 </head>
 <body>
@@ -59,6 +59,7 @@
         <div class="stage-head">
           <div id="stageMatch" class="stage-score stage-inline-score"><span class="stage-live">LIVE STAGE</span><span class="muted">Choose a match</span></div>
           <div class="row stage-actions">
+            <button id="stageWatchReelsButton" class="secondary small" type="button" hidden title="Watch highlight reels"><span aria-hidden="true">▶</span><span class="reels-label"> Reels</span></button>
             <button id="alertsButton" class="secondary small" type="button"><span aria-hidden="true">🔔</span><span class="alert-label"> Alerts</span></button>
             <button class="secondary small" type="button" id="collapseStage" title="Collapse LIVE STAGE"><span class="control-icon" aria-hidden="true">↕</span><span class="control-label">Collapse</span></button>
             <button class="secondary small" type="button" id="miniStage" title="Mini LIVE STAGE bar"><span class="control-icon" aria-hidden="true">▣</span><span class="control-label">Mini bar</span></button>
@@ -697,7 +698,10 @@
       renderDemoStageAvailability();
     }
     function renderDemoStageAvailability() {
-      demoLiveStageButton.hidden = Boolean(selectedMatch);
+      const reelMode = !selectedMatch;
+      demoLiveStageButton.textContent = reelMode
+        ? "Test Live Stage (Demo Match)" : "▶ Watch Reels";
+      stageWatchReelsButton.hidden = reelMode;
       if (selectedMatch) {
         stopSkillsReel();
         return;
@@ -833,6 +837,8 @@
       if (skillsReel.classList.contains("reel-fullscreen-fallback")) {
         skillsReel.classList.remove("reel-fullscreen-fallback");
         document.body.classList.remove("reel-fullscreen-open");
+        reelFullscreenButton.textContent = "⛶";
+        reelFullscreenButton.setAttribute("aria-label", "Full-screen video");
         return;
       }
       if (skillsReel.requestFullscreen) {
@@ -844,6 +850,8 @@
       setReelMini(false);
       skillsReel.classList.add("reel-fullscreen-fallback");
       document.body.classList.add("reel-fullscreen-open");
+      reelFullscreenButton.textContent = "×";
+      reelFullscreenButton.setAttribute("aria-label", "Close full-screen video");
     }
     async function toggleReelMini() {
       if (!reelIsMini) {
@@ -937,8 +945,17 @@
             onReady: event => {
               if (generation !== reelGeneration || selectedMatch) return;
               clearTimeout(reelLoadTimer);
-              if (reelMuted) event.target.mute();
-              else event.target.unMute();
+              const gestureAllowed = navigator.userActivation?.isActive === true;
+              if (gestureAllowed) reelMuted = false;
+              if (reelMuted) {
+                event.target.mute();
+              } else {
+                event.target.setVolume(100);
+                event.target.unMute();
+              }
+              reelSoundButton.textContent = reelMuted ? "🔇" : "🔊";
+              reelSoundButton.setAttribute("aria-label", reelMuted ? "Unmute reel" : "Mute reel");
+              reelSoundButton.title = reelMuted ? "Unmute video" : "Mute video";
               const saved = !reelHasResumed && savedSkillsReelState();
               const resumeTime = saved && saved.clipIndex === reelIndex
                 ? Math.min(endSeconds - .1, Math.max(startSeconds, saved.currentTime))
@@ -988,17 +1005,35 @@
     function nextSkillsReelClip() {
       const count = filteredReelClips().length;
       reelIndex = count ? (reelIndex + 1) % count : 0;
-      if (reelYouTubePlayer) {
-        if (reelMuted) reelYouTubePlayer.mute();
-        else reelYouTubePlayer.unMute();
-      }
+      reelHasResumed = true;
+      playSkillsReelClip();
     }
     function toggleReelSound() {
       reelMuted = !reelMuted;
       reelSoundButton.textContent = reelMuted ? "🔇" : "🔊";
       reelSoundButton.setAttribute("aria-label", reelMuted ? "Unmute reel" : "Mute reel");
       reelSoundButton.title = reelMuted ? "Unmute video" : "Mute video";
-      playSkillsReelClip();
+      if (!reelYouTubePlayer) return;
+      if (reelMuted) reelYouTubePlayer.mute();
+      else {
+        reelYouTubePlayer.setVolume(100);
+        reelYouTubePlayer.unMute();
+        reelYouTubePlayer.playVideo();
+      }
+    }
+    function watchHighlightReels() {
+      selectedMatch = null;
+      stageInspectionActive = false;
+      demoMatchActive = false;
+      stagePanels.hidden = true;
+      livePitch.classList.add("hidden");
+      goalScorersStrip.classList.add("hidden");
+      disciplineStrip.classList.add("hidden");
+      stopSkillsReel();
+      setReelMini(false);
+      renderDemoStageAvailability();
+      startSkillsReel();
+      stageShell.scrollIntoView({ behavior: "smooth", block: "start" });
     }
     function openDemoLiveStage() {
       stopSkillsReel();
@@ -1047,7 +1082,9 @@
       stageShell.scrollIntoView({ behavior: "smooth", block: "start" });
       stopSkillsReel();
     }
-    demoLiveStageButton.onclick = openDemoLiveStage;
+    demoLiveStageButton.onclick = () => selectedMatch
+      ? watchHighlightReels() : openDemoLiveStage();
+    stageWatchReelsButton.onclick = watchHighlightReels;
     reelFullscreenButton.onclick = toggleReelFullscreen;
     reelMiniButton.onclick = toggleReelMini;
     reelSoundButton.onclick = toggleReelSound;
@@ -1060,9 +1097,21 @@
         resumeSkillsReelPlayback();
       }
     });
+    document.addEventListener("pointerdown", event => {
+      if (event.target.closest("#reelSoundButton")) return;
+      if (selectedMatch || skillsReel.hidden || !reelYouTubePlayer || !reelMuted) return;
+      reelMuted = false;
+      reelSoundButton.textContent = "🔊";
+      reelSoundButton.setAttribute("aria-label", "Mute reel");
+      reelSoundButton.title = "Mute video";
+      reelYouTubePlayer.setVolume(100);
+      reelYouTubePlayer.unMute();
+      reelYouTubePlayer.playVideo();
+    }, { passive: true });
     window.addEventListener("pagehide", saveSkillsReelState);
     document.addEventListener("fullscreenchange", () => {
       reelNativeFullscreen = document.fullscreenElement === skillsReel;
+      reelFullscreenButton.textContent = reelNativeFullscreen ? "×" : "⛶";
       reelFullscreenButton.setAttribute("aria-label",
         reelNativeFullscreen ? "Exit full-screen video" : "Full-screen video");
       reelFullscreenButton.title = reelNativeFullscreen
