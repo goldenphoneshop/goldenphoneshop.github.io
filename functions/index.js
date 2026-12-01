@@ -693,7 +693,162 @@ function requireQuizAdmin(request) {
   return auth;
 }
 
-exports.getFootballMatches = onCall(async () => {
+exports.getFootballMatches = onCall(async request => {
+  const requestedFixtureId = request.data?.fixtureId;
+  if (requestedFixtureId !== undefined && requestedFixtureId !== null) {
+    const detailNowMs = Date.now();
+    const fixtureId = Number(requestedFixtureId);
+    if (!Number.isSafeInteger(fixtureId) || fixtureId < 1) {
+      throw new HttpsError("invalid-argument", "Choose a valid fixture.");
+    }
+    const detailCacheRef = db.collection("football_cache").doc(`fixture_${fixtureId}`);
+    const detailCache = await detailCacheRef.get();
+    const detailCachedData = detailCache.data() || {};
+    const cachedStatus = String(detailCachedData.fixture?.status?.short || "");
+    const cachedIsLive = ["1H", "2H", "HT", "ET", "BT", "P", "LIVE"]
+      .includes(cachedStatus);
+    const detailCachedAtMs = Number(detailCachedData.fetchedAtMs || 0);
+    const detailTtlMs = cachedIsLive ? 60 * 1000 : 15 * 60 * 1000;
+    if (detailCache.exists && detailCachedAtMs > 0 &&
+        detailCachedAtMs + detailTtlMs > detailNowMs) {
+      return { ...detailCachedData, cached: true, stale: false };
+    }
+    const listCache = await db.collection("football_cache").doc("matches").get();
+    const listData = listCache.data() || {};
+    const listFixture = Array.isArray(listData.matches)
+      ? listData.matches.find(match => Number(match.id) === fixtureId)
+      : null;
+    const quotaBackoffActive = Number(listData.quotaBackoffUntilMs || 0) > detailNowMs;
+    const apiKey = typeof process.env.FOOTBALL_API_KEY === "string"
+      ? process.env.FOOTBALL_API_KEY.trim()
+      : "";
+    let detail = {
+      fixtureId,
+      fixture: listFixture || detailCachedData.fixture || null,
+      events: [],
+      statistics: [],
+      lineups: [],
+      fallback: !listFixture,
+      providerError: ""
+    };
+    if (apiKey && !quotaBackoffActive) {
+      const paths = [
+        `/fixtures?id=${fixtureId}`,
+        `/fixtures/events?fixture=${fixtureId}`,
+        `/fixtures/statistics?fixture=${fixtureId}`,
+        `/fixtures/lineups?fixture=${fixtureId}`
+      ];
+      const responses = await Promise.allSettled(paths.map(async path => {
+        const response = await fetch(`https://v3.football.api-sports.io${path}`, {
+          headers: { "x-apisports-key": apiKey },
+          signal: AbortSignal.timeout(12000)
+        });
+        if (!response.ok) {
+          throw new Error(`Football details returned HTTP ${response.status}.`);
+        }
+        return response.json();
+      }));
+      const [fixtureResult, eventsResult, statisticsResult, lineupsResult] = responses;
+      const providerFixture = fixtureResult.status === "fulfilled"
+        ? cleanFootballFixture(fixtureResult.value.response?.[0])
+        : null;
+      if (providerFixture) {
+        detail.fixture = providerFixture;
+        const rawFixture = fixtureResult.value.response?.[0];
+        detail.fixture.referee = String(rawFixture?.fixture?.referee || "");
+        detail.fallback = false;
+      }
+      if (eventsResult.status === "fulfilled") {
+        detail.events = (Array.isArray(eventsResult.value.response)
+          ? eventsResult.value.response : []).slice(0, 100).map(event => ({
+          time: event.time?.elapsed ?? null,
+          extra: event.time?.extra ?? null,
+          type: String(event.type || ""),
+          detail: String(event.detail || ""),
+          team: String(event.team?.name || ""),
+          player: String(event.player?.name || ""),
+          assist: String(event.assist?.name || "")
+        }));
+      }
+      if (statisticsResult.status === "fulfilled") {
+        detail.statistics = (Array.isArray(statisticsResult.value.response)
+          ? statisticsResult.value.response : []).map(team => ({
+          team: String(team.team?.name || ""),
+          teamId: Number(team.team?.id) || 0,
+          values: (team.statistics || []).map(stat => ({
+            type: String(stat.type || ""),
+            value: typeof stat.value === "number" || typeof stat.value === "string"
+              ? stat.value : null
+          }))
+        }));
+      }
+      if (lineupsResult.status === "fulfilled") {
+        detail.lineups = (Array.isArray(lineupsResult.value.response)
+          ? lineupsResult.value.response : []).map(team => ({
+          team: String(team.team?.name || ""),
+          teamId: Number(team.team?.id) || 0,
+          formation: String(team.formation || ""),
+          startXI: (team.startXI || []).map(row => ({
+            name: String(row.player?.name || ""),
+            number: Number(row.player?.number) || null,
+            position: String(row.player?.pos || "")
+          })),
+          substitutes: (team.substitutes || []).map(row => ({
+            name: String(row.player?.name || ""),
+            number: Number(row.player?.number) || null,
+            position: String(row.player?.pos || "")
+          }))
+        }));
+      }
+      const failedDetailRequests = responses.filter(result => result.status === "rejected");
+      if (failedDetailRequests.length) {
+        detail.providerError = failedDetailRequests.map(result => result.reason?.message)
+          .filter(Boolean).join(" ");
+        logger.warn("Football selected fixture detail was partially unavailable.", {
+          fixtureId,
+          message: detail.providerError
+        });
+      }
+    } else {
+      detail.providerError = quotaBackoffActive
+        ? String(listData.providerError || "Football provider quota backoff is active.")
+        : "Football provider is not configured.";
+    }
+    if (!detail.fixture && detailCache.exists) {
+      return { ...detailCachedData, cached: true, stale: true };
+    }
+    if (!detail.events.length && detail.fixture && detail.fixture.espnEventId) {
+      try {
+        const summary = await fetchEspnMatchSummary(detail.fixture);
+        if (summary) {
+          detail.events = summary.events;
+          detail.statistics = detail.statistics.length
+            ? detail.statistics : summary.statistics;
+          detail.lineups = detail.lineups.length ? detail.lineups : summary.lineups;
+        }
+      } catch (error) {
+        logger.warn("Football selected fixture summary fallback failed.", {
+          fixtureId, message: error.message
+        });
+      }
+    }
+    const isLive = ["1H", "2H", "HT", "ET", "BT", "P", "LIVE"]
+      .includes(detail.fixture?.status?.short);
+    const fetchedAtMs = Date.now();
+    const payload = {
+      ...detail,
+      eventsAvailable: detail.events.length > 0,
+      statisticsAvailable: detail.statistics.length > 0,
+      lineupsAvailable: detail.lineups.length > 0,
+      scorePresent: (Number(detail.fixture?.goals?.home) || 0) +
+        (Number(detail.fixture?.goals?.away) || 0) > 0,
+      fetchedAtMs,
+      expiresAtMs: fetchedAtMs + (isLive ? 60 * 1000 : 15 * 60 * 1000),
+      updatedAt: FieldValue.serverTimestamp()
+    };
+    await detailCacheRef.set(payload);
+    return { ...payload, cached: false, stale: false };
+  }
   const now = Date.now();
   const today = lagosFootballDate();
   const cacheRef = db.collection("football_cache").doc("matches");

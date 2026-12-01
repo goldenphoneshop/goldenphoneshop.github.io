@@ -30,6 +30,7 @@
     body.reel-fullscreen-open{overflow:hidden}
     .skills-reel{position:absolute;inset:0;z-index:7;width:100%;height:100%;padding:0;overflow:hidden;background:#000}.skills-reel[hidden]{display:none!important}.skills-reel-player{position:absolute;inset:0;width:100%;height:100%;padding:0;overflow:hidden;background:#000}    .skills-reel-player iframe{position:absolute;left:50%;top:50%;display:block;width:100%!important;height:100%!important;border:0;transform:translate(-50%,-50%) scale(1.15);transform-origin:center;object-fit:cover;pointer-events:none}
     .skills-reel-shield{position:absolute;inset:0;z-index:3;background:transparent;pointer-events:auto;cursor:default}.reel-controls{position:absolute;right:.65rem;bottom:.65rem;z-index:5;display:flex;gap:.35rem;pointer-events:none}.reel-control{display:grid;place-items:center;pointer-events:auto;width:2.35rem;height:2.35rem;border:1px solid rgba(245,200,76,.65);border-radius:999px;background:rgba(5,10,18,.84);color:#fff;font-size:1rem;box-shadow:0 6px 20px #000a;backdrop-filter:blur(8px)}.reel-control:hover{border-color:var(--gold);background:rgba(245,200,76,.2)}.skills-reel.reel-fullscreen-fallback{position:fixed!important;inset:0!important;z-index:2000;width:100vw!important;height:100vh!important;border:0;border-radius:0}.skills-reel.reel-mini{position:fixed!important;inset:auto 1rem 1rem auto!important;z-index:1900;width:min(360px,calc(100vw - 2rem))!important;height:min(203px,calc(100vh - 2rem))!important;border:1px solid rgba(245,200,76,.8);border-radius:.85rem;box-shadow:0 18px 60px #000d}    .skills-reel.reel-mini{top:auto!important;right:max(1rem,env(safe-area-inset-right))!important;bottom:max(1rem,env(safe-area-inset-bottom))!important;left:auto!important}.skills-reel.reel-mini .reel-control{width:2rem;height:2rem;font-size:.85rem}    .reel-fullscreen-fallback .reel-control[data-reel-fullscreen]{color:var(--gold)}
+    .match-detail-header{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:.8rem;margin-bottom:.8rem;padding:.75rem;border:1px solid var(--line);border-radius:.85rem;background:linear-gradient(135deg,rgba(245,200,76,.08),rgba(8,13,22,.55))}.match-detail-team{min-width:0;text-align:center}.match-detail-team img{width:42px;height:42px;object-fit:contain}.match-detail-team strong{display:block;overflow-wrap:anywhere}.match-detail-score{min-width:90px;text-align:center}.match-detail-score .score{display:block;font-size:1.65rem}.match-detail-status{display:block;color:var(--gold);font-size:.72rem;font-weight:900}.match-detail-meta{display:flex;justify-content:center;gap:.45rem 1rem;flex-wrap:wrap;margin-bottom:.7rem;color:var(--muted);font-size:.76rem}.timeline{display:grid;gap:.45rem}.timeline-event{display:grid;grid-template-columns:3.2rem minmax(0,1fr);gap:.6rem;align-items:start;padding:.55rem .65rem;border:1px solid var(--line);border-radius:.75rem;background:var(--card2)}.timeline-minute{color:var(--gold);font-variant-numeric:tabular-nums;font-weight:900}.timeline-copy strong{display:block}.event-badge{display:inline-flex;margin-right:.35rem;padding:.08rem .35rem;border-radius:999px;background:rgba(245,200,76,.14);color:var(--gold);font-size:.62rem;font-weight:1000}.event-badge.red{background:#7f1d1d;color:#fecaca}.event-badge.yellow{background:#783f04;color:#fde68a}.coverage-note{padding:.8rem;border:1px solid var(--line);border-radius:.75rem;background:var(--card2);color:var(--muted);text-align:center}.detail-section{margin-top:1rem}.stats-grid{display:grid;gap:.65rem}.stat-compare{padding:.55rem;border:1px solid var(--line);border-radius:.75rem;background:var(--card2)}.stat-values{display:grid;grid-template-columns:3rem minmax(0,1fr) 3rem;align-items:center;gap:.55rem;margin-bottom:.3rem;font-variant-numeric:tabular-nums;text-align:center}.stat-bar-row{display:grid;grid-template-columns:1fr 1fr;gap:3px;height:.45rem}.stat-bar{height:100%;border-radius:999px;background:var(--line);overflow:hidden}.stat-bar.home{display:flex;justify-content:flex-end}.stat-bar span{display:block;height:100%;background:var(--gold)}.stat-bar.away span{background:#38bdf8}.stat-label{grid-column:2;color:var(--muted);font-size:.72rem}.lineup-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}.lineup-team{min-width:0;padding:.7rem;border:1px solid var(--line);border-radius:.8rem;background:var(--card2)}.lineup-team h4{margin:0 0 .25rem}.lineup-team ol,.lineup-team ul{margin:.35rem 0 0;padding-left:1.35rem}.lineup-team li{padding:.12rem 0;font-size:.75rem}.lineup-number{display:inline-block;min-width:1.6rem;color:var(--gold);font-variant-numeric:tabular-nums}.video-empty{display:grid;place-items:center;width:100%;height:100%;padding:1rem;background:#080d16;color:var(--muted);text-align:center}
     .inline-score-block{display:flex;flex-direction:column;align-items:center;line-height:1}.inline-score-clock{margin-top:.15rem;color:#fff;font-size:.58rem;font-weight:900;font-variant-numeric:tabular-nums}.inline-score-added{margin-left:.25rem;border-radius:999px;background:#f5c84c;color:#111827;padding:.1rem .28rem;font-size:.52rem;font-weight:1000}.pitch-side-label{position:absolute;top:50%;z-index:2;display:flex;align-items:center;gap:.28rem;max-width:145px;transform:translateY(-50%);border:1px solid rgba(255,255,255,.2);border-radius:999px;background:rgba(3,8,13,.72);backdrop-filter:blur(7px);padding:.25rem .45rem;color:#fff;white-space:nowrap;transition:left .35s ease,right .35s ease,transform .35s ease;cursor:pointer}.pitch-side-label img{width:21px;height:21px;object-fit:contain}.pitch-side-label span{overflow:hidden;text-overflow:ellipsis;font-size:.63rem;font-weight:900}.pitch-side-label.left-side{left:.45rem}.pitch-side-label.right-side{right:.45rem}.goal-scorers-strip{flex:0 0 auto;display:flex;gap:.45rem;align-items:center;width:100%;min-height:2rem;overflow-x:auto;padding:.28rem .55rem;border:1px solid rgba(245,200,76,.22);border-bottom:0;background:#0a111bd9;text-align:left}.goal-scorer{display:inline-flex;align-items:center;gap:.3rem;flex:0 0 auto;color:#fff;font-size:.67rem}.goal-type{border-radius:999px;background:rgba(245,200,76,.16);border:1px solid rgba(245,200,76,.42);padding:.1rem .32rem;color:var(--gold);font-size:.54rem;font-weight:1000}.goal-minute{color:#d8dee9;font-variant-numeric:tabular-nums}.goals-empty{width:100%;color:var(--muted);font-size:.62rem;text-align:center}
     .pinned{position:sticky;top:72px;z-index:25;display:flex;gap:.5rem;margin:.7rem 0 1rem;overflow-x:auto;padding:.35rem;border:1px solid var(--line);border-radius:.9rem;background:rgba(8,13,22,.92);backdrop-filter:blur(10px)}.pin-card{min-width:180px;border:1px solid var(--line);border-radius:.75rem;background:var(--card);padding:.55rem .7rem;text-align:left}.pin-card.active{border-color:var(--gold)}.filters{display:flex;gap:.45rem;overflow-x:auto;margin-bottom:.7rem}.filter{white-space:nowrap}.filter.active{background:var(--gold);border-color:var(--gold);color:#111827}.search{display:flex;gap:.5rem;margin-bottom:1rem}.search input,.field{width:100%;border:1px solid var(--line);border-radius:.7rem;background:#0a1120;color:white;padding:.65rem}
     .matches{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:.85rem}.match{position:relative;min-width:0;transition:.2s}.match:hover{border-color:rgba(245,200,76,.65);transform:translateY(-2px)}.match-top{display:flex;justify-content:space-between;gap:.5rem}.icon{border:1px solid var(--line);border-radius:50%;width:32px;height:32px;background:var(--card2);color:#fff}.icon.active{border-color:var(--gold);color:var(--gold)}.teams{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:.6rem;margin:1rem 0}.team{min-width:0;text-align:center}.team strong{display:block;line-height:1.15;overflow-wrap:anywhere}.team img{width:42px;height:42px;object-fit:contain}.score{font-size:1.45rem;font-weight:900;color:var(--gold);white-space:nowrap}.watch{width:100%;margin-top:.6rem}
@@ -42,7 +43,7 @@
     #fanMessageMenu,#fanMessageMoreMenu{position:fixed;z-index:120}.fan-menu-open{overflow:hidden}
     .tracker-ball.away-attack .attack-wave{transform:none;animation-name:attackWaveAway}.attack-wave[hidden]{display:none!important}@keyframes attackWaveAway{0%,100%{transform:translateX(0)}50%{transform:translateX(-6px);opacity:.5}}
     @media(max-width:760px){.stage-shell{top:64px}.content-grid,.challenge-layout{grid-template-columns:1fr}.challenge-form{grid-template-columns:1fr}.tv-stage{min-height:320px}.stage-number{font-size:1.45rem}.top{padding:.65rem .7rem;gap:.35rem}.top nav{min-width:0;gap:.3rem;overflow:hidden}.top nav .pill{padding:.42rem .5rem;font-size:.74rem;white-space:nowrap}.top nav .active{display:none}.top #accountButton{max-width:96px;overflow:hidden;text-overflow:ellipsis}.brand{min-width:0;gap:.4rem}.brand img{width:32px;height:32px;flex:0 0 auto}.brand>span{display:block;min-width:0;max-width:156px;font-size:.72rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.promo{flex-direction:column;align-items:flex-start}main{padding:.75rem}.stage-shell{margin-top:.3rem}.filters{padding-bottom:.2rem}.stage-team{gap:.2rem}.stage-team img{width:28px;height:28px;margin:0}.stage-team strong{max-width:92px;font-size:.66rem}.stage-body{padding:.2rem;gap:.25rem}.stage-head{padding:.4rem;gap:.3rem}.stage-head button{padding:.38rem .45rem;font-size:.66rem}.stage-live{padding:.28rem .45rem;font-size:.62rem}.stage-score p{font-size:.62rem}.ball-orb{width:1.9rem;height:1.9rem;font-size:.95rem}.ball-meta{max-width:140px;font-size:.56rem}.discipline-strip{min-height:1.55rem;padding:.2rem .3rem}.discipline-item{font-size:.6rem}.prematch-card{padding:.6rem}.prematch-actions .pill{font-size:.72rem}.matches{grid-template-columns:minmax(0,1fr)}.teams{gap:.4rem}.team img{width:36px;height:36px}.team strong{font-size:.85rem}.score{font-size:1.25rem}.match{padding:.8rem}}@media(max-width:419px){.brand .gold{display:none}.brand>span{max-width:100px}.stage-head button{padding:.32rem .38rem}.stage-head #alertsButton .alert-label{display:none}.stage-head #alertsButton{font-size:.9rem}.vip-plans{grid-template-columns:1fr}.challenge-side-row{grid-template-columns:1fr}}
-    @media(max-width:760px){.stage-body{inset:0;padding:0;gap:0}.stage-head{padding:.4rem}.stage-score.stage-inline-score{max-width:calc(100% - 128px);height:2.1rem;gap:.25rem;padding:.22rem .35rem}.stage-inline-score .stage-live{display:none}.stage-inline-score .inline-team span{max-width:62px;font-size:.58rem}.stage-inline-score .inline-team img{width:17px;height:17px}.stage-inline-score .stage-number{font-size:.78rem}.inline-score-clock{font-size:.5rem}.stage-actions{gap:.18rem}.stage-actions button{min-width:27px;padding:.3rem .36rem!important;font-size:.72rem}.stage-actions .control-label,.stage-actions .reels-label{display:none}.stage-actions .control-icon{display:inline}.reel-controls{right:.45rem;bottom:.45rem}.reel-control{width:2.15rem;height:2.15rem}.pitch.stage-pitch{width:100%;border-radius:0}.pitch-markings{inset:2.25rem .35rem .35rem}.penalty-box{width:17%;height:42%}.goal-box{width:7%;height:20%}.pitch-side-label{max-width:100px;padding:.18rem .3rem}.pitch-side-label img{width:17px;height:17px}.pitch-side-label span{font-size:.52rem}.ball-meta{max-width:130px;font-size:.52rem}.goal-scorers-strip{min-height:1.7rem;padding:.22rem .35rem}.goal-scorer{font-size:.56rem}.goal-type{font-size:.47rem}.discipline-strip{border-radius:0 0 .9rem .9rem;padding:.25rem .4rem}.stage-mini .stage-actions #miniStage{display:none}}
+    @media(max-width:760px){.stage-body{inset:0;padding:0;gap:0}.stage-head{padding:.4rem}.stage-score.stage-inline-score{max-width:calc(100% - 128px);height:2.1rem;gap:.25rem;padding:.22rem .35rem}.stage-inline-score .stage-live{display:none}.stage-inline-score .inline-team span{max-width:62px;font-size:.58rem}.stage-inline-score .inline-team img{width:17px;height:17px}.stage-inline-score .stage-number{font-size:.78rem}.inline-score-clock{font-size:.5rem}.stage-actions{gap:.18rem}.stage-actions button{min-width:27px;padding:.3rem .36rem!important;font-size:.72rem}.stage-actions .control-label,.stage-actions .reels-label{display:none}.stage-actions .control-icon{display:inline}.reel-controls{right:.45rem;bottom:.45rem}.reel-control{width:2.15rem;height:2.15rem}.pitch.stage-pitch{width:100%;border-radius:0}.pitch-markings{inset:2.25rem .35rem .35rem}.penalty-box{width:17%;height:42%}.goal-box{width:7%;height:20%}.pitch-side-label{max-width:100px;padding:.18rem .3rem}.pitch-side-label img{width:17px;height:17px}.pitch-side-label span{font-size:.52rem}.ball-meta{max-width:130px;font-size:.52rem}.goal-scorers-strip{min-height:1.7rem;padding:.22rem .35rem}.goal-scorer{font-size:.56rem}.goal-type{font-size:.47rem}.discipline-strip{border-radius:0 0 .9rem .9rem;padding:.25rem .4rem}.stage-mini .stage-actions #miniStage{display:none}.lineup-grid{grid-template-columns:1fr}.match-detail-header{gap:.35rem;padding:.6rem}.match-detail-score{min-width:75px}.match-detail-team img{width:34px;height:34px}.match-detail-team strong{font-size:.75rem}.match-detail-score .score{font-size:1.2rem}.match-detail-status{font-size:.62rem}.timeline-event{grid-template-columns:2.8rem minmax(0,1fr);padding:.5rem}}
   </style>
 </head>
 <body>
@@ -114,7 +115,8 @@
 
     <section id="stagePanels" class="card" hidden>
       <div id="pitchPanel">
-        <h3>Live events</h3><div id="eventFeed" class="feed muted">Choose a live fixture to load events.</div>
+        <div id="matchDetailHeader" hidden></div>
+        <h3>Match timeline</h3><div id="eventFeed" class="feed muted">Choose a fixture to load its match details.</div>
       </div>
       <div id="statsPanel" class="hidden"><h3>Statistics & lineups</h3><div id="statsContent" class="content-grid"></div></div>
       <div id="chatPanel" class="hidden">
@@ -534,6 +536,9 @@
       renderDisciplineStrip(embeddedEvents);
       restartLiveMatchClock();
       stagePanels.hidden = false;
+      renderMatchDetailHeader(selectedMatch);
+      renderMatchTimeline([], true);
+      statsContent.innerHTML = '<p class="coverage-note">Loading match statistics and lineups…</p>';
       subscribeChat(); subscribeReactions(); loadLiveDetails(); loadFanChallenges();
       clearInterval(detailTimer); detailTimer = setInterval(loadLiveDetails, 120000);
       clearInterval(challengeTimer); challengeTimer = setInterval(loadFanChallenges, 60000);
@@ -1308,10 +1313,130 @@
       if (activeStageTab === "challenges") loadFanChallenges();
     });
 
+    function renderMatchDetailHeader(fixture) {
+      if (!fixture) return;
+      const home = fixture.teams?.home || {};
+      const away = fixture.teams?.away || {};
+      const status = fixture.status?.short || "NS";
+      const statusText = status === "NS"
+        ? `Kickoff ${localKickoff(fixture.date)}`
+        : matchClock(fixture.status || {});
+      const metadata = [
+        fixture.venue?.name ? `Venue: ${fixture.venue.name}` : "",
+        fixture.referee ? `Referee: ${fixture.referee}` : "",
+        fixture.league?.name || fixture.league?.country || ""
+      ].filter(Boolean);
+      matchDetailHeader.hidden = false;
+      matchDetailHeader.innerHTML = `
+        <div class="match-detail-header">
+          <div class="match-detail-team">${home.logo ? `<img src="${escapeHtml(home.logo)}" alt="">` : ""}<strong>${escapeHtml(home.name || "Home")}</strong></div>
+          <div class="match-detail-score"><strong class="score">${fixture.goals?.home ?? "-"} : ${fixture.goals?.away ?? "-"}</strong><span class="match-detail-status">${escapeHtml(statusText)}</span></div>
+          <div class="match-detail-team">${away.logo ? `<img src="${escapeHtml(away.logo)}" alt="">` : ""}<strong>${escapeHtml(away.name || "Away")}</strong></div>
+        </div>
+        <div class="match-detail-meta">${metadata.map(item => `<span>${escapeHtml(item)}</span>`).join("")}</div>`;
+    }
+    function detailEventBadge(event) {
+      const type = String(event?.type || "").toLowerCase();
+      const detail = String(event?.detail || "").toLowerCase();
+      if (type.includes("goal")) {
+        if (detail.includes("own goal")) return ["Own Goal", ""];
+        if (detail.includes("penalty")) return ["Penalty", ""];
+        return ["Goal", ""];
+      }
+      if (type.includes("card")) {
+        if (detail.includes("red")) return ["Red Card", "red"];
+        return ["Yellow Card", "yellow"];
+      }
+      if (type.includes("subst")) return ["Substitution", ""];
+      return [String(event?.detail || event?.type || "Event"), ""];
+    }
+    function renderMatchTimeline(events, loading = false) {
+      const relevant = (events || []).filter(event =>
+        /goal|card|subst/i.test(`${event.type || ""} ${event.detail || ""}`)
+      ).slice().sort((left, right) =>
+        (Number(left.time) || 0) + (Number(left.extra) || 0) -
+        (Number(right.time) || 0) - (Number(right.extra) || 0)
+      );
+      if (relevant.length) {
+        eventFeed.innerHTML = `<div class="timeline">${relevant.map(event => {
+          const [label, badgeClass] = detailEventBadge(event);
+          const minute = `${event.time ?? ""}${event.extra ? `+${event.extra}` : ""}'`;
+          const assist = event.assist ? ` · Assist: ${event.assist}` : "";
+          return `<div class="timeline-event"><span class="timeline-minute">${escapeHtml(minute)}</span><div class="timeline-copy"><span class="event-badge ${badgeClass}">${escapeHtml(label)}</span><strong>${escapeHtml(event.player || event.team || "Match event")}</strong><span class="muted small">${escapeHtml(event.team || "")}${escapeHtml(assist)}</span></div></div>`;
+        }).join("")}</div>`;
+        return;
+      }
+      const status = selectedMatch?.status?.short || "NS";
+      const message = loading
+        ? "Loading authoritative match events…"
+        : status === "NS"
+          ? "Kickoff upcoming — live goals, cards, and stats will appear here once play starts."
+          : ((Number(selectedMatch?.goals?.home) || 0) +
+              (Number(selectedMatch?.goals?.away) || 0)) === 0
+            ? "Match underway — waiting for first key event."
+            : "Scorer details unavailable for this league. Card and substitution coverage is also unavailable.";
+      eventFeed.innerHTML = `<p class="coverage-note">${escapeHtml(message)}</p>`;
+    }
+    function statValue(team, type) {
+      return team?.values?.find(stat =>
+        String(stat.type || "").toLowerCase() === type.toLowerCase()
+      )?.value ?? null;
+    }
+    function numericStat(value) {
+      const number = parseFloat(String(value ?? "").replace("%", ""));
+      return Number.isFinite(number) ? number : 0;
+    }
+    function lineupPlayerName(player) {
+      return typeof player === "string" ? player : String(player?.name || "");
+    }
+    function renderLineupList(players, ordered = false) {
+      const entries = (players || []).filter(player => lineupPlayerName(player)).map(player => {
+        const name = lineupPlayerName(player);
+        const number = typeof player === "object" && player?.number
+          ? `<span class="lineup-number">${escapeHtml(player.number)}</span>` : "";
+        return `<li>${number}${escapeHtml(name)}</li>`;
+      }).join("");
+      return `<${ordered ? "ol" : "ul"}>${entries}</${ordered ? "ol" : "ul"}>`;
+    }
+    function renderStatsAndLineups(statistics, lineups) {
+      const status = selectedMatch?.status?.short || "NS";
+      const home = selectedMatch?.teams?.home;
+      const away = selectedMatch?.teams?.away;
+      const homeStats = (statistics || []).find(team =>
+        team.teamId && team.teamId === home?.id) ||
+        (statistics || []).find(team => team.team === home?.name) ||
+        (statistics || [])[0];
+      const awayStats = (statistics || []).find(team =>
+        team.teamId && team.teamId === away?.id) ||
+        (statistics || []).find(team => team.team === away?.name) ||
+        (statistics || [])[1];
+      const requiredStats = [
+        "Ball Possession", "Total Shots", "Shots on Goal", "Corner Kicks",
+        "Fouls", "Yellow Cards", "Offsides", "Total Passes"
+      ];
+      const comparisons = requiredStats.map(type => {
+        const homeValue = statValue(homeStats, type);
+        const awayValue = statValue(awayStats, type);
+        if (homeValue === null && awayValue === null) return "";
+        const homeNumber = numericStat(homeValue);
+        const awayNumber = numericStat(awayValue);
+        const total = Math.max(homeNumber + awayNumber, 1);
+        return `<div class="stat-compare"><div class="stat-values"><strong>${escapeHtml(homeValue ?? "-")}</strong><span class="stat-label">${escapeHtml(type)}</span><strong>${escapeHtml(awayValue ?? "-")}</strong></div><div class="stat-bar-row"><div class="stat-bar home"><span style="width:${homeNumber / total * 100}%"></span></div><div class="stat-bar away"><span style="width:${awayNumber / total * 100}%"></span></div></div></div>`;
+      }).filter(Boolean).join("");
+      const statsHtml = comparisons
+        ? `<section class="detail-section"><h3>Team comparison</h3><div class="stats-grid">${comparisons}</div></section>`
+        : `<p class="coverage-note">${status === "NS" ? "Pre-match: statistics will appear after kickoff." : "Statistics are unavailable for this competition."}</p>`;
+      const lineupHtml = (lineups || []).length
+        ? `<section class="detail-section"><h3>Lineups</h3><div class="lineup-grid">${lineups.map(team =>
+          `<section class="lineup-team"><h4>${escapeHtml(team.team)} · ${escapeHtml(team.formation || "Formation pending")}</h4><strong class="small">Starting XI</strong>${renderLineupList(team.startXI, true)}<strong class="small" style="display:block;margin-top:.55rem">Substitutes</strong>${renderLineupList(team.substitutes)}</section>`
+        ).join("")}</div></section>`
+        : `<p class="coverage-note">${status === "NS" ? "Official lineups have not been released yet." : "Lineups are unavailable for this competition."}</p>`;
+      statsContent.innerHTML = statsHtml + lineupHtml;
+    }
     async function loadLiveDetails() {
       if (!selectedMatch) return;
       try {
-        const result = await functions.httpsCallable("getMatchLiveDetails")({ fixtureId:selectedMatch.id });
+        const result = await functions.httpsCallable("getFootballMatches")({ fixtureId:selectedMatch.id });
         const detail = result.data || {};
         if (detail.fixture) {
           const detailFetchedAtMs = Number(detail.fetchedAtMs) || 0;
@@ -1323,6 +1448,7 @@
             renderStageScore(); renderMatches(); renderPinnedBar();
             restartLiveMatchClock();
         }
+        renderMatchDetailHeader(selectedMatch);
         const events = detail.events || [];
         const state = syncFixtureStageState(selectedMatch);
         if (state) {
@@ -1331,19 +1457,13 @@
           state.eventsAvailable = detail.eventsAvailable === true;
           state.scorePresent = detail.scorePresent === true;
         }
-        const emptyCopy = selectedMatch.status?.short === "NS"
-          ? "Kickoff upcoming — live goals, cards, and stats will appear here once play starts."
-          : "Match underway — waiting for first key event.";
-        eventFeed.innerHTML = events.slice().reverse().map(event =>
-          `<div class="event"><strong>${escapeHtml(event.time ?? "")}${event.extra ? `+${escapeHtml(event.extra)}` : ""}' ${escapeHtml(event.type)}</strong><br><span class="muted">${escapeHtml(event.player)}${event.assist ? ` · Assist: ${escapeHtml(event.assist)}` : ""} · ${escapeHtml(event.team)}</span></div>`
-        ).join("") || `<p class="muted">${emptyCopy}</p>`;
+        renderMatchTimeline(events);
         const possession = detail.statistics?.flatMap(team => team.values || []).find(stat => stat.type === "Ball Possession");
         animateLiveBall(events, possession?.value, detail.statistics || []);
-        state.possession = possession?.value;
+        if (state) state.possession = possession?.value;
         renderGoalScorers(events);
         renderDisciplineStrip(events);
-        statsContent.innerHTML = (detail.statistics || []).map(team => `<section><h3>${escapeHtml(team.team)}</h3>${team.values.map(stat => `<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:.35rem 0"><span class="muted">${escapeHtml(stat.type)}</span><strong>${escapeHtml(stat.value ?? "-")}</strong></div>`).join("")}</section>`).join("") +
-          (detail.lineups || []).map(team => `<section><h3>${escapeHtml(team.team)} · ${escapeHtml(team.formation)}</h3><p class="muted">${escapeHtml(team.startXI.join(", "))}</p></section>`).join("");
+        renderStatsAndLineups(detail.statistics || [], detail.lineups || []);
         renderOfficialVideo();
         renderStageMode();
         if (detail.events?.some(event => String(event.type).toLowerCase() === "goal")) tvStage.classList.add("goal-flash");
@@ -1484,12 +1604,36 @@
     }
     async function renderOfficialVideo() {
       if (!selectedMatch) return;
+      const selectedId = String(selectedMatch.id);
       officialStageVideo.innerHTML = "";
       officialVideoAvailable = false;
-      const snapshot = await db.collection("football_highlights").where("fixtureId","==",String(selectedMatch.id)).limit(1).get();
-      if (!snapshot.empty) {
-        const data = snapshot.docs[0].data();
-        officialStageVideo.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(data.videoId)}" title="${escapeHtml(data.title)}" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+      try {
+        let snapshot = await db.collection("football_highlights")
+          .where("fixtureId","==",selectedId).limit(1).get();
+        let highlight = snapshot.empty ? null : snapshot.docs[0].data();
+        if (!highlight) {
+          const candidates = await db.collection("football_highlights")
+            .orderBy("addedAt","desc").limit(50).get();
+          const home = String(selectedMatch.teams?.home?.name || "").toLowerCase();
+          const away = String(selectedMatch.teams?.away?.name || "").toLowerCase();
+          const league = String(selectedMatch.league?.name || "").toLowerCase();
+          highlight = candidates.docs.map(doc => doc.data()).find(data => {
+            if (String(data.fixtureId || "") === selectedId) return true;
+            const title = String(data.title || "").toLowerCase();
+            const teamMatch = (home.length > 3 && title.includes(home)) ||
+              (away.length > 3 && title.includes(away));
+            return teamMatch || (league.length > 4 && title.includes(league));
+          }) || null;
+        }
+        if (String(selectedMatch.id) !== selectedId) return;
+        if (highlight && /^[A-Za-z0-9_-]{11}$/.test(String(highlight.videoId || ""))) {
+          officialStageVideo.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(highlight.videoId)}" title="${escapeHtml(highlight.title)}" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+        } else {
+          officialStageVideo.innerHTML = '<p class="video-empty">No official match or competition highlights are linked yet.</p>';
+        }
+        officialVideoAvailable = true;
+      } catch (error) {
+        officialStageVideo.innerHTML = '<p class="video-empty">Official highlights could not be loaded. Please try again shortly.</p>';
         officialVideoAvailable = true;
       }
       renderStageMode();
