@@ -3046,8 +3046,12 @@ exports.verifyWalletPayment = onCall(
 );
 
 exports.flutterwaveWalletWebhook = onRequest(
-  { secrets: [FLW_SECRET_KEY, FLW_SECRET_HASH] },
+  { secrets: [FLW_SECRET_KEY, FLW_SECRET_HASH], invoker: "public" },
   async (request, response) => {
+    if (request.method && request.method !== "POST") {
+      response.status(405).send("Method not allowed.");
+      return;
+    }
     if (!webhookSignatureIsValid(request)) {
       response.status(401).send("Invalid webhook signature.");
       return;
@@ -3063,8 +3067,7 @@ exports.flutterwaveWalletWebhook = onRequest(
         logger.error("Flutterwave wallet funding webhook failed.", {
           txRef, transactionId, message: error.message
         });
-        response.status(error instanceof HttpsError ? 400 : 500)
-          .send("Wallet funding requires reconciliation.");
+        response.status(200).send("Wallet funding acknowledged for reconciliation.");
       }
       return;
     }
@@ -3145,6 +3148,86 @@ async function verifyFlutterwaveWebhookTransaction(transactionId, txRef) {
   }
   return payment;
 }
+
+async function reconcileFlutterwaveWalletInflows(uid) {
+  const walletRef = db.collection("cashWallets").doc(uid);
+  const walletSnapshot = await walletRef.get();
+  const wallet = walletSnapshot.data();
+  if (!walletSnapshot.exists || wallet?.status !== "ACTIVE" ||
+      typeof wallet.fundingTxRef !== "string") {
+    throw new HttpsError("failed-precondition", "Activate your NGN wallet before refreshing inflows.");
+  }
+  const account = await getAuth().getUser(uid);
+  const email = String(account.email || "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new HttpsError("failed-precondition", "A valid account email is required to reconcile inflows.");
+  }
+  const refs = [wallet.fundingTxRef, wallet.flwRef, wallet.orderRef]
+    .filter(value => typeof value === "string" && value);
+  const accountNumber = String(wallet.accountNumber || "");
+  const today = new Date();
+  const fromDate = new Date(today.getTime() - 31 * 24 * 60 * 60 * 1000)
+    .toISOString().slice(0, 10);
+  const toDate = today.toISOString().slice(0, 10);
+  const url = new URL("https://api.flutterwave.com/v3/transactions");
+  url.search = new URLSearchParams({
+    from: fromDate,
+    to: toDate,
+    customer_email: email,
+    status: "successful",
+    currency: "NGN",
+    page: "1"
+  }).toString();
+  const response = await fetch(url, {
+    headers: { Authorization: `Bearer ${FLW_SECRET_KEY.value()}` },
+    signal: AbortSignal.timeout(20000)
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || payload.status !== "success") {
+    throw new HttpsError("unavailable",
+      "Flutterwave inflow reconciliation is temporarily unavailable. Retry shortly.");
+  }
+  const transactions = Array.isArray(payload.data) ? payload.data : [];
+  const matchingTokens = [accountNumber, ...refs].filter(Boolean);
+  const candidates = transactions.filter(transaction => {
+    if (transaction.status !== "successful" || transaction.currency !== "NGN" ||
+        !/^\d{1,32}$/.test(String(transaction.id || ""))) return false;
+    if (refs.includes(String(transaction.tx_ref || ""))) return true;
+    if (!matchingTokens.length) return false;
+    const serialized = JSON.stringify(transaction).toLowerCase();
+    return matchingTokens.some(token => serialized.includes(String(token).toLowerCase()));
+  });
+  let credited = 0;
+  for (const candidate of candidates) {
+    const transactionId = String(candidate.id);
+    const payment = await verifyFlutterwaveWebhookTransaction(
+      transactionId, String(candidate.tx_ref || wallet.fundingTxRef)
+    );
+    const matchesWallet = refs.includes(String(payment.tx_ref || "")) ||
+      matchingTokens.some(token =>
+        JSON.stringify(payment).toLowerCase().includes(String(token).toLowerCase()));
+    if (!matchesWallet) continue;
+    const result = await fulfillWalletFundingWebhook(
+      payment, transactionId, wallet.fundingTxRef
+    );
+    if (result.handled && !result.duplicate) credited += 1;
+  }
+  const refreshed = await walletRef.get();
+  return {
+    checked: transactions.length,
+    matched: candidates.length,
+    credited,
+    wallet: safeWalletView(refreshed.data())
+  };
+}
+
+exports.reconcileWalletFunding = onCall(
+  { secrets: [FLW_SECRET_KEY], timeoutSeconds: 45 },
+  async request => {
+    const auth = requireVerifiedUser(request);
+    return reconcileFlutterwaveWalletInflows(auth.uid);
+  }
+);
 
 function parseFootballVipTxRef(txRef) {
   const match = /^vip_(7d|30d)_(.+)_([0-9]+)_([a-z0-9]+)$/.exec(txRef);
@@ -4014,7 +4097,7 @@ async function fulfillWalletFundingWebhook(payment, transactionId, txRef) {
 }
 
 exports.flutterwaveWebhook = onRequest(
-  { secrets: [FLW_SECRET_KEY, FLW_SECRET_HASH] },
+  { secrets: [FLW_SECRET_KEY, FLW_SECRET_HASH], invoker: "public" },
   async (request, response) => {
     if (request.method !== "POST") {
       response.status(405).send("Method not allowed.");
@@ -4077,6 +4160,10 @@ exports.flutterwaveWebhook = onRequest(
       logger.error("Flutterwave webhook verification failed.", {
         transactionId, txRef, message: error.message
       });
+      if (txRef.startsWith("cash-wallet-funding-")) {
+        response.status(200).send("Wallet funding acknowledged for reconciliation.");
+        return;
+      }
       response.status(error instanceof HttpsError ? 400 : 500)
         .send("Event requires reconciliation.");
     }

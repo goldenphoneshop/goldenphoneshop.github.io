@@ -147,12 +147,18 @@
         }
     }
 
-    async function refresh() {
+    async function refresh(reconcileFunding = false) {
         if (!showModal()) return;
         const status = modal.querySelector("#geWalletStatus");
-        setStatus(status, "Loading your wallet…");
+        setStatus(status, reconcileFunding ? "Checking for verified bank transfers…" : "Loading your wallet…");
         try {
-            const wallet = await call("getWalletOverview", {});
+            let wallet = await call("getWalletOverview", {});
+            let credited = 0;
+            if (reconcileFunding && wallet?.exists === true && wallet.status === "ACTIVE") {
+                const result = await call("reconcileWalletFunding", {});
+                credited = Number(result.credited) || 0;
+                wallet = result.wallet || await call("getWalletOverview", {});
+            }
             renderWallet(wallet);
             if (wallet?.exists !== true) {
                 const profile = await options?.getProfile?.();
@@ -161,7 +167,9 @@
                 if (phoneInput && !phoneInput.value) phoneInput.value = savedPhone;
             }
             setStatus(status, wallet.exists
-                ? "Wallet connected securely. Refresh after a recent bank transfer."
+                ? credited > 0
+                    ? `${credited} verified transfer${credited === 1 ? "" : "s"} credited to your wallet.`
+                    : "Wallet connected securely. No new verified transfers found."
                 : "Activate your wallet to receive your dedicated NGN account.", "ok");
             if (wallet.exists && wallet.status === "ACTIVE") void loadBanks();
         } catch (error) {
@@ -406,7 +414,7 @@
             if (event.target === modal) closeModal();
         });
         modal.querySelector("[data-wallet-close]").onclick = () => closeModal();
-        modal.querySelector("#geWalletRefresh").onclick = refresh;
+        modal.querySelector("#geWalletRefresh").onclick = () => refresh(true);
         modal.querySelector("#geWalletCopyAccount").onclick = copyAccountNumber;
         modal.querySelector("#geWalletActivationForm").onsubmit = activate;
         modal.querySelector("#geWalletPinForm").onsubmit = savePin;
