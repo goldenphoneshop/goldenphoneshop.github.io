@@ -1,7 +1,5 @@
 const { initializeApp } = require("firebase-admin/app");
-const { getAuth } = require("firebase-admin/auth");
 const { AggregateField, FieldPath, FieldValue, Timestamp, getFirestore } = require("firebase-admin/firestore");
-const { getStorage } = require("firebase-admin/storage");
 const crypto = require("node:crypto");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const {
@@ -24,6 +22,8 @@ const {
 
 initializeApp();
 
+const getAuth = () => require("firebase-admin/auth").getAuth();
+const getStorage = () => require("firebase-admin/storage").getStorage();
 const db = getFirestore();
 const notifications = createNotifications({ db, FieldPath, Timestamp });
 const notificationTrigger = document => ({ document, retry: true });
