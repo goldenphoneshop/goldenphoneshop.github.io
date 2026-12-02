@@ -111,6 +111,7 @@
     GoldenWallet.init({
       getUser:()=>currentUser,
       getFunctions:()=>functions,
+      getProfile:()=>currentProfile,
       onSignIn:()=>location.assign("./index.html"),
       onSuccess:message=>alert(message)
     });

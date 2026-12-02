@@ -40,6 +40,15 @@
         return false;
     }
 
+    function normalizeNigerianPhone(value) {
+        const digits = String(value || "").replace(/\D/g, "");
+        const local = digits.length === 11 && /^0(?:70|80|81|90|91)\d{8}$/.test(digits)
+            ? digits : "";
+        const international = digits.length === 13 && /^234(?:70|80|81|90|91)\d{8}$/.test(digits)
+            ? `+${digits}` : "";
+        return local || international;
+    }
+
     function showModal() {
         if (!requireSignedIn()) return false;
         if (!modal) throw new Error("Wallet UI is not initialized.");
@@ -145,6 +154,12 @@
         try {
             const wallet = await call("getWalletOverview", {});
             renderWallet(wallet);
+            if (wallet?.exists !== true) {
+                const profile = await options?.getProfile?.();
+                const savedPhone = profile?.phoneNumber || profile?.phonenumber || profile?.phone || "";
+                const phoneInput = modal.querySelector("#geWalletPhone");
+                if (phoneInput && !phoneInput.value) phoneInput.value = savedPhone;
+            }
             setStatus(status, wallet.exists
                 ? "Wallet connected securely. Refresh after a recent bank transfer."
                 : "Activate your wallet to receive your dedicated NGN account.", "ok");
@@ -160,7 +175,18 @@
         const submit = form.querySelector("button[type=submit]");
         const identifierType = form.querySelector("#geWalletIdentifierType").value;
         const identifier = form.querySelector("#geWalletIdentifier").value.trim();
-        const payload = { legalName: form.querySelector("#geWalletLegalName").value.trim() };
+        const legalName = form.querySelector("#geWalletLegalName").value.trim().replace(/\s+/g, " ");
+        const phoneNumber = normalizeNigerianPhone(form.querySelector("#geWalletPhone").value);
+        const email = String(user()?.email || "").trim().toLowerCase();
+        if (!legalName || !phoneNumber ||
+            !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+            !/^\d{11}$/.test(identifier) ||
+            !["bvn", "nin"].includes(identifierType)) {
+            setStatus(modal.querySelector("#geWalletActivationStatus"),
+                "Enter your legal name, valid account email, a valid Nigerian phone number, and an 11-digit BVN or NIN.", "error");
+            return;
+        }
+        const payload = { legalName, phoneNumber };
         payload[identifierType] = identifier;
         form.querySelector("#geWalletIdentifier").value = "";
         submit.disabled = true;
@@ -307,9 +333,10 @@
                 <p id="geWalletStatus" class="ge-wallet-status" role="status" aria-live="polite"></p>
                 <section id="geWalletActivation" class="ge-wallet-section" hidden>
                     <h3>Activate your wallet</h3>
-                    <p>Flutterwave requires your legal account name and an 11-digit BVN or NIN to create a permanent NGN virtual account. These identity details are never saved in this browser.</p>
+                    <p>Flutterwave requires your legal account name, valid Nigerian phone number, and an 11-digit BVN or NIN to create a permanent NGN virtual account. Identity details are never saved in this browser.</p>
                     <form id="geWalletActivationForm">
                         <label>Legal account name<input id="geWalletLegalName" required maxlength="160" autocomplete="name"></label>
+                        <label>Phone number<input id="geWalletPhone" required type="tel" inputmode="tel" autocomplete="tel" maxlength="17" placeholder="e.g. 08012345678 or +2348012345678" pattern="(?:0(?:70|80|81|90|91)[0-9]{8}|\\+?234(?:70|80|81|90|91)[0-9]{8})"></label>
                         <div class="ge-wallet-grid">
                             <label>Identity type<select id="geWalletIdentifierType"><option value="bvn">BVN</option><option value="nin">NIN</option></select></label>
                             <label>BVN / NIN<input id="geWalletIdentifier" required data-sensitive type="password" inputmode="numeric" pattern="[0-9]{11}" minlength="11" maxlength="11" autocomplete="off"></label>

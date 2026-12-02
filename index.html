@@ -1826,6 +1826,11 @@
         GoldenWallet.init({
             getUser: () => currentUser,
             getFunctions: () => firebaseFunctions,
+            getProfile: async () => {
+                if (!currentUser) return null;
+                const snapshot = await firebaseFirestore.collection("users").doc(currentUser.uid).get();
+                return snapshot.data() || null;
+            },
             onSignIn: () => openAuthModal('signin'),
             onSuccess: message => showToast(message, 'success')
         });

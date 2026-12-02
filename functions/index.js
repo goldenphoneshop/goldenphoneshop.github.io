@@ -96,6 +96,13 @@ const FOOTBALL_ACTIVE_MATCH_STATUSES = new Set([
   "NS", "TBD", "PST", "1H", "2H", "HT", "ET", "BT", "P", "LIVE"
 ]);
 
+function normalizeNigerianPhone(value) {
+  const digits = String(value || "").replace(/\D/g, "");
+  if (/^0(?:70|80|81|90|91)\d{8}$/.test(digits)) return digits;
+  if (/^234(?:70|80|81|90|91)\d{8}$/.test(digits)) return `+${digits}`;
+  return "";
+}
+
 function isOwnerAdmin(auth) {
   return auth?.uid === OWNER_ADMIN_UID;
 }
@@ -3428,14 +3435,24 @@ exports.createUserWallet = onCall(
     const accountName = requestedAccountName ||
       String(profile.accountName || profile.name || authUser.displayName || "").trim();
     const email = String(auth.token.email || authUser.email || profile.email || "").trim().toLowerCase();
-    const phone = String(auth.token.phone_number || authUser.phoneNumber || profile.phone ||
-      profile.phonenumber || "").trim();
+    const requestedPhone = request.data?.phoneNumber ?? request.data?.phonenumber ??
+      request.data?.phone ?? "";
+    const phone = normalizeNigerianPhone(requestedPhone) ||
+      normalizeNigerianPhone(auth.token.phone_number || authUser.phoneNumber ||
+        profile.phoneNumber || profile.phonenumber || profile.phone || "");
     if (!accountName || accountName.length > 160 ||
         !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-        !/^\+?[0-9 ()-]{8,24}$/.test(phone)) {
+        !phone) {
       throw new HttpsError("failed-precondition",
-        "A profile name, valid email, and phone number are required for a static account.");
+        "A legal name, valid email, and valid Nigerian phone number are required for a static account.");
     }
+    await profileSnapshot.ref.set({
+      phoneNumber: phone,
+      phonenumber: phone,
+      phone,
+      accountName,
+      updatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
     const names = accountName.split(/\s+/);
     const txRef = walletFundingTxRef(auth.uid);
     const walletRef = db.collection("cashWallets").doc(auth.uid);
