@@ -3786,7 +3786,7 @@ function orderSnapshotIsAbsent(snapshot) {
 }
 
 async function failCashWalletWithdrawal(withdrawalRef, withdrawalId, amountKobo,
-    providerHttpStatus = 0) {
+    providerHttpStatus = 0, diagnostic = null) {
   const withdrawal = await withdrawalRef.get();
   if (!withdrawal.exists) return false;
   const data = withdrawal.data();
@@ -3808,6 +3808,12 @@ async function failCashWalletWithdrawal(withdrawalRef, withdrawalId, amountKobo,
     transaction.update(withdrawalRef, {
       status: "FAILED",
       providerHttpStatus,
+      ...(diagnostic ? {
+        providerErrorStatus: diagnostic.providerStatus,
+        providerErrorCode: diagnostic.providerErrorCode,
+        providerErrorMessage: diagnostic.providerErrorMessage,
+        providerErrorAt: FieldValue.serverTimestamp()
+      } : {}),
       failedAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp()
     });
@@ -3895,6 +3901,7 @@ exports.withdrawFromWallet = onCall(
     let transfer;
     let responseStatus = 0;
     let definitiveFailure = false;
+    let providerDiagnostic = null;
     try {
       const response = await fetch("https://api.flutterwave.com/v3/transfers", {
         method: "POST",
@@ -3913,7 +3920,10 @@ exports.withdrawFromWallet = onCall(
         signal: AbortSignal.timeout(20000)
       });
       responseStatus = response.status;
-      const body = await response.json();
+      const { body } = await readProviderTransferResponse(response);
+      providerDiagnostic = providerTransferDiagnostic(
+        responseStatus, body, `Flutterwave rejected the withdrawal (HTTP ${responseStatus}).`
+      );
       transfer = body.data;
       definitiveFailure = response.status >= 400 && response.status < 500;
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -3926,21 +3936,53 @@ exports.withdrawFromWallet = onCall(
     } catch (error) {
       if (definitiveFailure) {
         await failCashWalletWithdrawal(
-          withdrawalRef, withdrawalId, amountKobo, responseStatus
+          withdrawalRef, withdrawalId, amountKobo, responseStatus, providerDiagnostic
         );
-        throw new HttpsError("failed-precondition", "Flutterwave definitively rejected the withdrawal.");
+        const diagnostic = providerDiagnostic || providerTransferDiagnostic(
+          responseStatus, null, "Flutterwave rejected the withdrawal."
+        );
+        logger.error("Flutterwave cash wallet withdrawal rejected.", {
+          withdrawalId,
+          providerHttpStatus: diagnostic.providerHttpStatus,
+          providerErrorStatus: diagnostic.providerStatus,
+          providerErrorCode: diagnostic.providerErrorCode,
+          providerErrorMessage: diagnostic.providerErrorMessage
+        });
+        throw new HttpsError("failed-precondition",
+          `Flutterwave rejected the withdrawal: ${diagnostic.providerErrorMessage}` +
+          ` (HTTP ${diagnostic.providerHttpStatus}` +
+          `${diagnostic.providerErrorCode !== "unknown"
+            ? `, ${diagnostic.providerErrorCode}` : ""}).`);
       }
+      logger.error("Flutterwave cash wallet withdrawal is uncertain.", {
+        withdrawalId,
+        providerHttpStatus: responseStatus,
+        providerErrorStatus: providerDiagnostic?.providerStatus || "unknown",
+        providerErrorCode: providerDiagnostic?.providerErrorCode || "unknown",
+        providerErrorMessage: providerDiagnostic?.providerErrorMessage ||
+          sanitizeProviderDiagnostic(error.message)
+      });
       await withdrawalRef.set({ status: "PENDING_RECONCILIATION",
-        providerHttpStatus: responseStatus, updatedAt: FieldValue.serverTimestamp() },
+        providerHttpStatus: responseStatus,
+        ...(providerDiagnostic ? {
+          providerErrorStatus: providerDiagnostic.providerStatus,
+          providerErrorCode: providerDiagnostic.providerErrorCode,
+          providerErrorMessage: providerDiagnostic.providerErrorMessage,
+          providerErrorAt: FieldValue.serverTimestamp()
+        } : {}),
+        updatedAt: FieldValue.serverTimestamp() },
       { merge: true });
       throw new HttpsError("unavailable",
         "Withdrawal status is uncertain. Contact support; do not retry this operation.");
     }
     if (transfer.status === "FAILED") {
       await failCashWalletWithdrawal(
-        withdrawalRef, withdrawalId, amountKobo, responseStatus
+        withdrawalRef, withdrawalId, amountKobo, responseStatus, providerDiagnostic
       );
-      throw new HttpsError("failed-precondition", "The withdrawal was rejected.");
+      throw new HttpsError("failed-precondition",
+        `Flutterwave rejected the withdrawal: ${
+          providerDiagnostic?.providerErrorMessage || "The transfer status is failed."
+        }`);
     }
     await withdrawalRef.update({
       status: transfer.status === "SUCCESSFUL" ? "PAID" : "PENDING",
@@ -5248,10 +5290,15 @@ function providerTransferDiagnostic(status, body, fallback) {
   const providerStatus = typeof body?.status === "string"
     ? sanitizeProviderDiagnostic(body.status, "unknown")
     : "unknown";
+  const rawCode = body?.code || body?.error?.code || body?.data?.code || body?.data?.error_code;
+  const providerErrorCode = rawCode === undefined || rawCode === null
+    ? "unknown"
+    : sanitizeProviderDiagnostic(String(rawCode), "unknown");
   const candidate = body?.message || body?.error?.message || body?.data?.message || fallback;
   return {
     providerHttpStatus: Number.isSafeInteger(status) ? status : 0,
     providerStatus,
+    providerErrorCode,
     providerErrorMessage: sanitizeProviderDiagnostic(candidate, fallback)
   };
 }
@@ -5263,6 +5310,7 @@ async function saveProviderTransferDiagnostic(ref, diagnostic) {
     transaction.update(ref, {
       providerHttpStatus: diagnostic.providerHttpStatus,
       providerErrorStatus: diagnostic.providerStatus,
+      providerErrorCode: diagnostic.providerErrorCode,
       providerErrorMessage: diagnostic.providerErrorMessage,
       providerErrorAt: FieldValue.serverTimestamp()
     });

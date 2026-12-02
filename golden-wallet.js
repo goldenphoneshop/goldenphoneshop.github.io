@@ -234,16 +234,31 @@
         event.preventDefault();
         const form = event.currentTarget;
         const pinInput = form.querySelector("#geWalletWithdrawalPin");
+        const amount = Number(form.querySelector("#geWalletWithdrawalAmount").value);
+        const bankCode = String(form.querySelector("#geWalletBank").value || "").trim();
+        const accountNumber = String(form.querySelector("#geWalletWithdrawalAccount").value || "")
+            .replace(/\D/g, "");
+        const beneficiaryName = String(form.querySelector("#geWalletBeneficiary").value || "")
+            .trim();
+        const pin = String(pinInput.value || "").trim();
+        if (!Number.isFinite(amount) || amount <= 0 ||
+            !/^\d{3,6}$/.test(bankCode) ||
+            !/^\d{10}$/.test(accountNumber) ||
+            !beneficiaryName || beneficiaryName.length > 200 ||
+            !/^\d{4,6}$/.test(pin)) {
+            setStatus(modal.querySelector("#geWalletWithdrawalStatus"),
+                "Enter a valid amount, bank, 10-digit account number, beneficiary name, and 4–6 digit PIN.", "error");
+            return;
+        }
         const payload = {
-            pin: pinInput.value,
+            pin,
             operationId: operationId(),
-            amount: Number(form.querySelector("#geWalletWithdrawalAmount").value),
-            bankCode: form.querySelector("#geWalletBank").value,
-            accountNumber: form.querySelector("#geWalletWithdrawalAccount").value.trim(),
-            beneficiaryName: form.querySelector("#geWalletBeneficiary").value.trim()
+            amount,
+            bankCode,
+            accountNumber,
+            beneficiaryName
         };
         pinInput.value = "";
-        form.querySelector("#geWalletWithdrawalAccount").value = "";
         setStatus(modal.querySelector("#geWalletWithdrawalStatus"), "Verifying PIN and transfer…");
         try {
             const result = await call("withdrawFromWallet", payload);
