@@ -1037,6 +1037,133 @@ exports.deleteFootballHighlight = onCall(async request => {
   return { deleted: true };
 });
 
+exports.findFootballHighlight = onCall(
+  { timeoutSeconds: 30 },
+  async request => {
+    const fixtureIdNumber = Number(request.data?.fixtureId);
+    if (!Number.isSafeInteger(fixtureIdNumber) || fixtureIdNumber < 1) {
+      throw new HttpsError("invalid-argument", "Choose a valid fixture.");
+    }
+    const listCache = await db.collection("football_cache").doc("matches").get();
+    const fixture = Array.isArray(listCache.data()?.matches)
+      ? listCache.data().matches.find(match =>
+        Number(match.id) === fixtureIdNumber)
+      : null;
+    if (!fixture) {
+      throw new HttpsError("invalid-argument", "Choose a fixture from the current match list.");
+    }
+    const fixtureId = String(fixtureIdNumber);
+    const homeTeam = String(fixture.teams?.home?.name || "").trim().slice(0, 100);
+    const awayTeam = String(fixture.teams?.away?.name || "").trim().slice(0, 100);
+    const leagueName = String(fixture.league?.name || "").trim().slice(0, 140);
+    const status = String(fixture.status?.short || "").trim().toUpperCase();
+    if (!leagueName || !homeTeam || !awayTeam) {
+      throw new HttpsError("failed-precondition", "Fixture highlight details are unavailable.");
+    }
+    const normalizedKey = `${fixtureId || "league"}|${homeTeam}|${awayTeam}|${leagueName}`
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[^\p{L}\p{N}|]+/gu, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 360);
+    const cacheId = crypto.createHash("sha256").update(normalizedKey).digest("hex");
+    const cacheRef = db.collection("football_highlight_cache").doc(cacheId);
+    const cached = await cacheRef.get();
+    const cachedData = cached.data();
+    const nowMs = Date.now();
+    if (cached.exists && Number(cachedData.expiresAtMs || 0) > nowMs) {
+      return {
+        video: cachedData.video || null,
+        source: cachedData.source || "youtube-cache",
+        query: cachedData.query || "",
+        cached: true,
+        available: Boolean(cachedData.video?.videoId),
+        message: cachedData.message || ""
+      };
+    }
+    const apiKey = typeof process.env.YOUTUBE_API_KEY === "string"
+      ? process.env.YOUTUBE_API_KEY.trim()
+      : "";
+    if (!apiKey) {
+      return {
+        video: null, source: "unconfigured", query: "", cached: false,
+        available: false, message: "Official video lookup is not configured yet."
+      };
+    }
+    const matchStarted = !["NS", "TBD", "PST"].includes(status);
+    const searches = matchStarted
+      ? [`${homeTeam} vs ${awayTeam} official highlights`, `${leagueName} highlights`]
+      : [`${leagueName} highlights`];
+    let video = null;
+    let matchedQuery = "";
+    let providerMessage = "";
+    for (const query of searches) {
+      const url = new URL("https://www.googleapis.com/youtube/v3/search");
+      url.search = new URLSearchParams({
+        part: "snippet",
+        type: "video",
+        videoEmbeddable: "true",
+        maxResults: "3",
+        q: query,
+        key: apiKey
+      }).toString();
+      const response = await fetch(url, { signal: AbortSignal.timeout(12000) });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({}));
+        const reason = String(payload?.error?.errors?.[0]?.reason || "");
+        if (response.status === 403 && /quota/i.test(reason)) {
+          providerMessage = "Official video quota is currently unavailable. Please try again later.";
+        } else {
+          providerMessage = "Official video is temporarily unavailable. Please try again later.";
+        }
+        logger.warn("YouTube football highlight search failed.", {
+          status: response.status, reason
+        });
+        break;
+      }
+      const payload = await response.json();
+      const item = (Array.isArray(payload.items) ? payload.items : []).find(result =>
+        /^[A-Za-z0-9_-]{11}$/.test(String(result.id?.videoId || ""))
+      );
+      if (item) {
+        video = {
+          videoId: String(item.id.videoId),
+          title: String(item.snippet?.title || query),
+          channelTitle: String(item.snippet?.channelTitle || ""),
+          thumbnail: String(item.snippet?.thumbnails?.high?.url ||
+            item.snippet?.thumbnails?.medium?.url ||
+            item.snippet?.thumbnails?.default?.url || "")
+        };
+        matchedQuery = query;
+        break;
+      }
+    }
+    if (!video && !providerMessage) {
+      providerMessage = "No official or embeddable highlight video is available yet.";
+    }
+    const payload = {
+      normalizedKey,
+      fixtureId,
+      homeTeam,
+      awayTeam,
+      leagueName,
+      status,
+      video,
+      source: video ? "youtube" : "youtube-unavailable",
+      query: matchedQuery,
+      message: providerMessage,
+      fetchedAtMs: nowMs,
+      expiresAtMs: nowMs + 6 * 60 * 60 * 1000,
+      updatedAt: FieldValue.serverTimestamp()
+    };
+    await cacheRef.set(payload);
+    return {
+      video, source: payload.source, query: matchedQuery, cached: false,
+      available: Boolean(video), message: providerMessage
+    };
+  }
+);
+
 exports.getMatchLiveDetails = onCall(async request => {
   const fixtureId = Number(request.data?.fixtureId);
   if (!Number.isSafeInteger(fixtureId) || fixtureId < 1) {
