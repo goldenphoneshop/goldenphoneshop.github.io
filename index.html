@@ -1337,7 +1337,7 @@
                         <button id="postMediaAddMore" type="button" onclick="document.getElementById('postMediaFiles').click()" aria-label="Add more product photos or video" title="Add more" class="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-gold/60 bg-gold/10 text-xl font-bold text-gold">+</button>
                     </div>
                     <input id="postMediaFiles" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime" multiple aria-describedby="postMediaHelp" class="hidden">
-                    <p id="postMediaHelp" class="mt-2 text-[11px] text-gray-400">Choose as many photos as you need (5 MB each) and one video (up to 10 seconds / 50 MB). URLs are not accepted. Uploaded media is stored with your listing.</p>
+                    <p id="postMediaHelp" class="mt-2 text-[11px] text-gray-400">Choose as many photos as you need (5 MB each) and one video (up to 2 minutes / 50 MB). URLs are not accepted. Uploaded media is stored with your listing.</p>
                     <div id="postMediaPreview" class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3" aria-live="polite"></div>
                     <p id="postMediaStatus" class="mt-2 hidden text-xs text-gray-300" role="status" aria-live="polite"></p>
                 </div>
@@ -2000,7 +2000,7 @@
         const MAX_PRODUCT_IMAGE_BYTES = 5 * 1024 * 1024;
         const MAX_PRODUCT_VIDEO_BYTES = 50 * 1024 * 1024;
         const MAX_BUYER_COMMUNITY_VIDEO_BYTES = 500 * 1024 * 1024;
-        const MAX_PRODUCT_VIDEO_SECONDS = 10;
+        const MAX_PRODUCT_VIDEO_SECONDS = 120;
         const MAX_GOLDEN_CHAT_VOICE_BYTES = 25 * 1024 * 1024;
         const MAX_GOLDEN_CHAT_VIDEO_BYTES = 50 * 1024 * 1024;
         const MAX_COMMUNITY_COMMENT_VOICE_BYTES = 25 * 1024 * 1024;
@@ -7932,12 +7932,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 return;
             }
             const isBuyer = currentUser.role === 'Buyer';
-            document.getElementById('communityPostVideoHelp').textContent = isBuyer
-                ? 'Share as many photos as you like. Buyers can share one video of any duration, up to 500 MB.'
-                : 'Share as many photos as you like. Vendors can share one video up to 10 seconds and 50 MB.';
-            document.getElementById('communityPostMediaHelp').textContent = isBuyer
-                ? 'Choose as many JPG, PNG, WebP, or GIF photos as you like (5 MB each), and one MP4, WebM, or MOV video of any duration (up to 500 MB).'
-                : 'Choose as many JPG, PNG, WebP, or GIF photos as you like (5 MB each), and one MP4, WebM, or MOV video up to 10 seconds / 50 MB.';
+            document.getElementById('communityPostVideoHelp').textContent =
+                'Share as many photos as you like and one standard-length video, up to 500 MB.';
+            document.getElementById('communityPostMediaHelp').textContent =
+                'Choose as many JPG, PNG, WebP, or GIF photos as you like (5 MB each), and one MP4, WebM, or MOV video up to 500 MB. Normal-duration community videos are allowed.';
             const modal = document.getElementById('communityPostModal');
             modal.classList.remove('hidden');
             modal.classList.add('flex');
@@ -8032,32 +8030,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     return;
                 }
             }
-            const isBuyer = currentUser.role === 'Buyer';
             for (const file of videos) {
-                const maxVideoBytes = isBuyer
-                    ? MAX_BUYER_COMMUNITY_VIDEO_BYTES
-                    : MAX_PRODUCT_VIDEO_BYTES;
                 if (!['video/mp4', 'video/webm', 'video/quicktime'].includes(file.type) ||
-                    file.size <= 0 || file.size > maxVideoBytes) {
-                    status.textContent = isBuyer
-                        ? 'Buyer videos must be MP4, WebM, or MOV and no larger than 500 MB.'
-                        : 'Vendor videos must be MP4, WebM, or MOV and no larger than 50 MB.';
+                    file.size <= 0 || file.size > MAX_BUYER_COMMUNITY_VIDEO_BYTES) {
+                    status.textContent = 'Community videos must be MP4, WebM, or MOV and no larger than 500 MB.';
                     event.target.value = '';
                     return;
-                }
-                if (!isBuyer) {
-                    try {
-                        if (await getVideoDuration(file) > MAX_PRODUCT_VIDEO_SECONDS) {
-                            status.textContent = 'Vendor community videos must be 10 seconds or shorter. Trim the video and choose it again.';
-                            event.target.value = '';
-                            return;
-                        }
-                    } catch (error) {
-                        console.error('Unable to inspect the selected community video.', error);
-                        status.textContent = error.message || 'The selected video could not be checked.';
-                        event.target.value = '';
-                        return;
-                    }
                 }
             }
             selectedCommunityMediaFiles = nextFiles;
@@ -8097,10 +8075,6 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             try {
                 for (let index = 0; index < files.length; index += 1) {
                     const file = files[index];
-                    if (file.type.startsWith('video/') && currentUser.role !== 'Buyer' &&
-                        await getVideoDuration(file) > MAX_PRODUCT_VIDEO_SECONDS) {
-                        throw new Error('Vendor community videos must be 10 seconds or shorter.');
-                    }
                     const extension = (file.name.split('.').pop() || 'media')
                         .toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8) || 'media';
                     const fileId = typeof crypto.randomUUID === 'function'
@@ -8342,7 +8316,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 try {
                     const duration = await getVideoDuration(file);
                     if (duration > MAX_PRODUCT_VIDEO_SECONDS) {
-                        status.textContent = 'Product videos must be 10 seconds or shorter. Trim the video and choose it again.';
+                        status.textContent = 'Product videos must be 2 minutes or shorter. Trim the video and choose it again.';
                         status.classList.remove('hidden');
                         event.target.value = '';
                         return;
@@ -8439,7 +8413,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     if (file.type.startsWith('video/')) {
                         const duration = await getVideoDuration(file);
                         if (duration > MAX_PRODUCT_VIDEO_SECONDS) {
-                            throw new Error('Product videos must be 10 seconds or shorter.');
+                            throw new Error('Product videos must be 2 minutes or shorter.');
                         }
                     }
                     const safeExtension = (file.name.split('.').pop() || 'media')
