@@ -3834,7 +3834,12 @@ async function failCashWalletWithdrawal(withdrawalRef, withdrawalId, amountKobo,
 }
 
 exports.withdrawFromWallet = onCall(
-  { secrets: [FLW_SECRET_KEY], timeoutSeconds: 45 },
+  {
+    secrets: [FLW_SECRET_KEY],
+    timeoutSeconds: 45,
+    vpcConnector: "fw-connector",
+    vpcConnectorEgressSettings: "ALL_TRAFFIC"
+  },
   async request => {
     const auth = requireVerifiedUser(request);
     requireWalletPinInput(request.data?.pin);
