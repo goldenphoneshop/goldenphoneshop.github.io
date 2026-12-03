@@ -23,22 +23,23 @@
     .brand{display:flex;align-items:center;gap:.6rem;font-weight:900}.brand img{width:38px;height:38px;border-radius:50%;border:1px solid var(--gold)}
     .nav-actions{display:flex;gap:.45rem}.button,.pill{border:1px solid var(--line);border-radius:.75rem;background:var(--card2);color:#fff;padding:.55rem .8rem;font-weight:700}
     .primary{border-color:var(--gold);background:var(--gold);color:#111827}.pill{border-radius:999px}.active{border-color:var(--gold);background:rgba(245,158,11,.14);color:var(--gold)}
-    main{max-width:1180px;margin:auto;padding:1rem}.hero{padding:2.2rem 1rem;text-align:center}.hero h1{margin:.2rem 0;font-size:clamp(1.7rem,6vw,3.2rem)}.muted{color:var(--muted)}
-    .notice{border:1px solid rgba(245,158,11,.45);border-radius:1rem;background:rgba(245,158,11,.09);padding:1rem;color:#fde68a}
-    .filters{display:flex;gap:.5rem;overflow-x:auto;padding:1rem 0}.filters button{white-space:nowrap}.search{display:flex;gap:.5rem}.search input,.form-control{width:100%;border:1px solid var(--line);border-radius:.75rem;background:#0a1120;color:#fff;padding:.7rem}
+    main{max-width:1180px;margin:auto;padding:1rem}.hero{padding:1.4rem .25rem .75rem;text-align:center}.hero h1{margin:.2rem 0;font-size:clamp(1.55rem,5vw,2.8rem)}.hero .subtitle{max-width:760px;margin:.5rem auto}.eyebrow{margin:0;font-size:.72rem;font-weight:800;letter-spacing:.05em}.muted{color:var(--muted)}
+    .notice{max-width:850px;margin:1rem auto 0;border:1px solid rgba(245,158,11,.45);border-radius:1rem;background:rgba(245,158,11,.09);padding:.8rem 1rem;color:#fde68a;text-align:left}.vendor-notice{border-color:#ef444466;background:#ef444412;color:#fecaca}.hero-action{display:flex;justify-content:center;margin-top:.8rem}.hero-action:has(.hidden){margin-top:0}
+    .filters{display:flex;gap:.5rem;overflow-x:auto;max-width:100%;padding:.8rem 0;scrollbar-width:thin}.filters button{white-space:nowrap;flex:0 0 auto}.search{display:flex;gap:.5rem;min-width:0}.search input,.form-control{min-width:0;width:100%;border:1px solid var(--line);border-radius:.75rem;background:#0a1120;color:#fff;padding:.7rem}.search .button{flex:0 0 auto}
     .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:1rem;margin-top:1rem}.card{min-width:0;border:1px solid var(--line);border-radius:1rem;background:var(--card);overflow:hidden}
     .card img{width:100%;height:210px;object-fit:cover}.card-body{padding:1rem}.category{font-size:.72rem;color:var(--gold);font-weight:800;text-transform:uppercase}.card h3{margin:.35rem 0;font-size:1rem}.price{font-size:1.2rem;font-weight:900;color:var(--gold)}
     .card-actions{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.8rem}.card-actions .button{flex:1;font-size:.8rem}.featured{display:inline-flex;margin-left:.4rem;border:1px solid var(--gold);border-radius:999px;padding:.15rem .4rem;color:var(--gold);font-size:.65rem}.verified-vendor{display:inline-flex;align-items:center;gap:.25rem;margin:.2rem 0;border:1px solid #60a5fa66;border-radius:999px;background:#3b82f61a;padding:.18rem .45rem;color:#bfdbfe;font-size:.68rem;font-weight:800}
     .modal{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:1rem;background:rgba(0,0,0,.78)}[hidden]{display:none!important}
     .modal-card{width:min(650px,100%);max-height:90vh;overflow:auto;border:1px solid var(--line);border-radius:1rem;background:var(--card);padding:1rem}.row{display:flex;justify-content:space-between;align-items:center;gap:.5rem}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}.field{display:block}.field span{display:block;margin-bottom:.3rem;color:var(--muted);font-size:.75rem}.field textarea{min-height:100px;resize:vertical}
     .media-picker-bar{display:flex;align-items:center;gap:.5rem;border:1px solid var(--line);border-radius:.75rem;background:#0a1120;padding:.5rem}.media-picker-bar #chooseMedia{flex:1}.add-more-media{display:grid;place-items:center;width:2.25rem;height:2.25rem;flex:0 0 auto;border:1px solid rgba(245,158,11,.7);border-radius:50%;background:rgba(245,158,11,.12);color:var(--gold);font-size:1.35rem;font-weight:900}.media-preview-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.55rem;margin:.65rem 0}.media-preview-card{position:relative;min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:.75rem;background:#0a1120}.media-preview-card img,.media-preview-card video{display:block;width:100%;height:110px;background:#000;object-fit:cover}.media-remove{position:absolute;top:.35rem;right:.35rem;z-index:2;display:grid;place-items:center;width:1.85rem;height:1.85rem;border:1px solid #fff8;border-radius:50%;background:#000d;color:#fff;font-size:1.1rem;font-weight:900;line-height:1}.media-name{overflow:hidden;margin:0;padding:.35rem .45rem;color:var(--muted);font-size:.65rem;text-overflow:ellipsis;white-space:nowrap}.status{min-height:1.3rem;margin:.6rem 0;font-size:.8rem}.footer-note{margin:2rem 0;text-align:center;font-size:.75rem;color:var(--muted)}
-    @media(max-width:640px){.nav-actions .market{display:none}.form-grid{grid-template-columns:1fr}.nav{padding:.65rem}.hero{padding:1.5rem .25rem}.grid{grid-template-columns:1fr}.media-preview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.media-preview-card img,.media-preview-card video{height:125px}}
+    .empty-state{grid-column:1/-1;display:flex;min-height:180px;flex-direction:column;align-items:center;justify-content:center;gap:.7rem;border:1px dashed var(--line);border-radius:1rem;background:rgba(17,26,42,.7);padding:1.5rem;text-align:center}.empty-state p{margin:0}.empty-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem}.listing-count{min-height:auto;margin:.7rem 0 0}
+    @media(max-width:640px){html,body{max-width:100%;overflow-x:hidden}.nav-actions .market{display:none}.form-grid{grid-template-columns:1fr}.nav{padding:.6rem}.brand{min-width:0;font-size:.7rem}.brand img{width:34px;height:34px}.brand-text{overflow:hidden;max-width:145px;text-overflow:ellipsis;white-space:nowrap}.nav-actions{gap:.3rem}.nav-actions .button{padding:.48rem .55rem;font-size:.72rem}.nav-actions .button i{margin-right:.1rem}.hero{padding:1.15rem .1rem .6rem}.hero .subtitle{font-size:.82rem}.notice{font-size:.78rem}.hero-action .button{font-size:.78rem}.filters{margin-right:-1rem;padding-right:1rem}.filters .pill{padding:.5rem .7rem;font-size:.76rem}.search input{font-size:.85rem}.search .button{padding:.6rem .7rem;font-size:.8rem}.grid{grid-template-columns:1fr}.media-preview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.media-preview-card img,.media-preview-card video{height:125px}}
   </style>
 </head>
 <body>
   <header>
     <div class="nav">
-      <a class="brand" href="./index.html"><img src="./Image/app-logo.jpg" alt=""><span>GOLDEN EAGLE <span style="color:var(--gold)">MARKET SQUARE</span></span></a>
+      <a class="brand" href="./index.html"><img src="./Image/app-logo.jpg" alt=""><span class="brand-text">GOLDEN EAGLE <span style="color:var(--gold)">MARKET SQUARE</span></span></a>
       <div class="nav-actions">
         <a class="button market" href="./index.html">Phone Market</a>
         <button class="button" id="walletButton" type="button"><i class="fa-solid fa-wallet"></i> Wallet</button>
@@ -48,18 +49,19 @@
   </header>
   <main>
     <section class="hero">
-      <p class="muted">ALL GOLDEN EAGLE MARKET SQUARE</p>
+      <p class="eyebrow muted">ALL GOLDEN EAGLE MARKET SQUARE</p>
       <h1>Discover more than phones</h1>
-      <p class="muted">Electronics, home essentials, fashion, beauty, tools, hardware, and general goods from approved Golden Eagle vendors.</p>
-      <p class="notice"><strong>Payment protection:</strong> Never pay a vendor directly. Complete purchases only through Golden Eagle Escrow Protection.</p>
-      <button class="button primary" id="sellButton" type="button"><i class="fa-solid fa-circle-plus"></i> List an other product</button>
+      <p class="subtitle muted">Electronics, home essentials, fashion, beauty, tools, hardware, and general goods from approved Golden Eagle vendors.</p>
+      <p class="notice" id="buyerWarning"><strong>Payment protection:</strong> Never pay a vendor directly. Complete purchases only through Golden Eagle Escrow Protection.</p>
+      <p class="notice vendor-notice hidden" id="vendorWarning"><strong>Vendor Anti-Fraud Warning:</strong> Fraud, scams, fake or counterfeit items, and off-platform payment manipulation can result in permanent account restriction or ban.</p>
+      <div class="hero-action"><button class="button primary hidden" id="sellButton" type="button"><i class="fa-solid fa-circle-plus"></i> List an other product</button></div>
     </section>
     <div class="filters" id="categoryFilters"></div>
     <div class="search">
       <input id="productSearch" class="search-input" type="search" placeholder="Search Market Square products…">
       <button class="button" id="clearSearch" type="button">Clear</button>
     </div>
-    <p class="status muted" id="status">Loading Market Square…</p>
+    <p class="status listing-count muted" id="status">Loading Market Square…</p>
     <section id="productGrid" class="grid"></section>
     <p class="footer-note">Reports, seller verification, anti-spam checks, Golden Chat, Flutterwave checkout, escrow, and dispute rules are shared with the main marketplace.</p>
   </main>
@@ -99,7 +101,8 @@
       sellerModal=$("sellerModal"),sellerForm=$("sellerForm"),sellerStatus=$("sellerStatus"),
       sellerMediaStatus=$("sellerMediaStatus"),category=$("category"),accountButton=$("accountButton"),walletButton=$("walletButton"),
       productGrid=$("productGrid"),media=$("media"),sellerMediaPreview=$("sellerMediaPreview"),
-      chooseMedia=$("chooseMedia"),addMoreMedia=$("addMoreMedia"),closeSeller=$("closeSeller");
+      chooseMedia=$("chooseMedia"),addMoreMedia=$("addMoreMedia"),closeSeller=$("closeSeller"),
+      buyerWarning=$("buyerWarning"),vendorWarning=$("vendorWarning");
     const escapeHtml=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[char]));
     let currentUser=null,currentProfile=null,products=[],activeCategory="All",selectedFiles=[];
     const vendorProfiles=new Map(),vendorProfileLoads=new Set(),kycVerifiedVendors=new Set();
@@ -126,6 +129,17 @@
     }
     function verifiedBadge(uid,product=null){
       return vendorIsVerified(uid,product)?'<span class="verified-vendor" title="Verified by Golden Eagle KYC"><i class="fa-solid fa-circle-check"></i> Verified Vendor</span>':"";
+    }
+    function isVendorRole(){
+      return String(currentProfile?.role||"").toLowerCase()==="vendor";
+    }
+    function renderRoleControls(){
+      const vendor=isVendorRole();
+      buyerWarning.classList.toggle("hidden",vendor);
+      vendorWarning.classList.toggle("hidden",!vendor);
+      sellButton.classList.toggle("hidden",!vendor);
+      sellButton.disabled=!vendor;
+      if(vendor)sellButton.innerHTML='<i class="fa-solid fa-circle-plus"></i> List an other product';
     }
     function loadVendorProfiles(){
       const ids=[...new Set(products.map(product=>product.ownerUid).filter(Boolean))]
@@ -155,8 +169,14 @@
         <h3>${escapeHtml(product.title)}</h3><p class="muted">${escapeHtml(product.shortDesc||"")}</p><div class="price">₦${Number(product.price).toLocaleString()}</div>
         <p class="muted">Sold by ${escapeHtml(product.vendorName||"Golden Eagle Vendor")} ${verifiedBadge(product.ownerUid,product)} · Stock ${Number(product.stock)||0}</p>
         <div class="card-actions">${String(currentProfile?.role||"").toLowerCase()==="vendor"?"":`<a class="button primary" href="./index.html?productId=${encodeURIComponent(product.id)}">Pay with Flutterwave</a><a class="button" href="./index.html?productId=${encodeURIComponent(product.id)}&payment=wallet">Pay with Wallet</a><a class="button" href="./index.html?productId=${encodeURIComponent(product.id)}&payment=pickup">Pay at Pickup · Transfer Only</a>`}<a class="button" href="./index.html?productId=${encodeURIComponent(product.id)}">Chat with Vendor</a></div>
-        </div></article>`).join("")||'<p class="muted">No products are available in this category yet.</p>';
+        </div></article>`).join("")||`<div class="empty-state"><strong>No Market Square listings found.</strong><p class="muted">Try another category or clear your search to see all available products.</p><div class="empty-actions"><button class="button" type="button" onclick="showAllCategories()">Show all categories</button><button class="button" type="button" onclick="clearMarketFilters()">Clear filters</button></div></div>`;
       status.textContent=`${visible.length} Market Square listing${visible.length===1?"":"s"}`;
+    }
+    function showAllCategories(){
+      activeCategory="All";renderFilters();renderProducts();
+    }
+    function clearMarketFilters(){
+      activeCategory="All";productSearch.value="";renderFilters();renderProducts();productSearch.focus();
     }
     auth.onAuthStateChanged(async user=>{
       currentUser=user;
@@ -165,7 +185,7 @@
         const profile=await db.collection("users").doc(user.uid).get();
         currentProfile=profile.data()||null;
       }else currentProfile=null;
-      sellButton.textContent=currentProfile?.role==="Vendor"?"List an other product":"Vendor listing access";
+      renderRoleControls();renderProducts();
     });
     accountButton.onclick=()=>currentUser?location.assign("./index.html"):location.assign("./index.html");
     walletButton.onclick=()=>currentUser?GoldenWallet.open():location.assign("./index.html");
@@ -177,10 +197,10 @@
       snapshot.forEach(doc=>{const data=doc.data();if(data.kycVerified===true||data.isVerified===true||data.kycStatus==="approved")kycVerifiedVendors.add(doc.id)});
       renderProducts();
     },error=>console.error("Unable to load verified vendors.",error));
-    productSearch.oninput=renderProducts;clearSearch.onclick=()=>{productSearch.value="";renderProducts()};
+    renderRoleControls();
+    productSearch.oninput=renderProducts;clearSearch.onclick=clearMarketFilters;
     sellButton.onclick=()=>{
-      if(!currentUser)return location.assign("./index.html");
-      if(currentProfile?.role!=="Vendor")return alert("Only approved Vendors can publish Market Square products.");
+      if(!currentUser||!isVendorRole())return;
       sellerModal.hidden=false;
     };
     function clearMediaSelection(){selectedFiles=[];selectedFileUrls.forEach(url=>URL.revokeObjectURL(url));selectedFileUrls.clear();media.value="";sellerMediaPreview.replaceChildren();sellerMediaStatus.textContent=""}
