@@ -3953,8 +3953,9 @@ exports.withdrawFromWallet = onCall(
           providerErrorCode: diagnostic.providerErrorCode,
           providerErrorMessage: diagnostic.providerErrorMessage
         });
+        const clientMessage = walletWithdrawalRejectionMessage(diagnostic);
         throw new HttpsError("failed-precondition",
-          `Flutterwave rejected the withdrawal: ${diagnostic.providerErrorMessage}` +
+          clientMessage +
           ` (HTTP ${diagnostic.providerHttpStatus}` +
           `${diagnostic.providerErrorCode !== "unknown"
             ? `, ${diagnostic.providerErrorCode}` : ""}).`);
@@ -3985,9 +3986,8 @@ exports.withdrawFromWallet = onCall(
         withdrawalRef, withdrawalId, amountKobo, responseStatus, providerDiagnostic
       );
       throw new HttpsError("failed-precondition",
-        `Flutterwave rejected the withdrawal: ${
-          providerDiagnostic?.providerErrorMessage || "The transfer status is failed."
-        }`);
+        walletWithdrawalRejectionMessage(providerDiagnostic ||
+          providerTransferDiagnostic(responseStatus, null, "The transfer status is failed.")));
     }
     await withdrawalRef.update({
       status: transfer.status === "SUCCESSFUL" ? "PAID" : "PENDING",
@@ -5306,6 +5306,16 @@ function providerTransferDiagnostic(status, body, fallback) {
     providerErrorCode,
     providerErrorMessage: sanitizeProviderDiagnostic(candidate, fallback)
   };
+}
+
+function walletWithdrawalRejectionMessage(diagnostic) {
+  const providerMessage = String(diagnostic?.providerErrorMessage || "");
+  if (/IP whitelisting|whitelist(?:ed|ing)? IP|access this service/i.test(providerMessage)) {
+    return "Wallet withdrawals are temporarily unavailable while Flutterwave enables the " +
+      "approved static IP. No money was sent, and the reserved amount has been returned to " +
+      "your wallet. Please try again after the IP allowlist is confirmed.";
+  }
+  return `Flutterwave rejected the withdrawal: ${providerMessage || "The transfer was rejected."}`;
 }
 
 async function saveProviderTransferDiagnostic(ref, diagnostic) {
