@@ -122,7 +122,9 @@ test("static wallet implementation uses permanent VA fields and safe private col
   assert.match(source, /pinSet: true/);
   assert.match(source, /accountReference:/);
   assert.match(source, /reconcileCashWalletWithdrawal/);
-  assert.match(source, /cash-wallet-\[a-f0-9\]\{64\}/);
+  assert.match(source, /ge_w_/);
+  assert.match(source, /walletWithdrawalRefs/);
+  assert.match(source, /withdrawalId\.slice\(0, 35\)/);
   assert.doesNotMatch(source, /transaction\.create\(walletRef,[\s\S]{0,200}\bbvn\b/);
 });
 

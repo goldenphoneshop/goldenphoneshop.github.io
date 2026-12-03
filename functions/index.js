@@ -3927,8 +3927,12 @@ exports.withdrawFromWallet = onCall(
     }
     const withdrawalId = crypto.createHash("sha256")
       .update(`${auth.uid}\0${operationId}`).digest("hex");
+    const reference = `ge_w_${withdrawalId.slice(0, 35)}`;
+    if (reference.length > 64 || !/^[A-Za-z0-9_-]+$/.test(reference)) {
+      throw new HttpsError("internal", "The wallet transfer reference is invalid.");
+    }
     const withdrawalRef = db.collection("cashWalletWithdrawals").doc(withdrawalId);
-    const reference = `cash-wallet-${withdrawalId}`;
+    const referenceRef = db.collection("walletWithdrawalRefs").doc(reference);
     const walletRef = db.collection("cashWallets").doc(auth.uid);
     const pinRef = db.collection("walletPins").doc(auth.uid);
     const reserved = await db.runTransaction(async transaction => {
@@ -3960,9 +3964,13 @@ exports.withdrawFromWallet = onCall(
         updatedAt: FieldValue.serverTimestamp()
       });
       transaction.create(withdrawalRef, {
-        uid: auth.uid, operationId, amountKobo, reference,
-        bankCode, accountLastFour: accountNumber.slice(-4), beneficiaryName,
+        uid: auth.uid, operationId, amountKobo, withdrawalId, reference,
+        bankCode, accountLastFour: accountNumber.slice(-4),
+        beneficiaryName: resolvedBeneficiary.accountName,
         status: "INITIATING", createdAt: FieldValue.serverTimestamp()
+      });
+      transaction.create(referenceRef, {
+        uid: auth.uid, withdrawalId, createdAt: FieldValue.serverTimestamp()
       });
       transaction.create(db.collection("walletLedger").doc(`withdrawal-${withdrawalId}-debit`), {
         uid: auth.uid, type: "WITHDRAWAL_RESERVE", amountKobo: -amountKobo,
@@ -5277,9 +5285,15 @@ async function routeEscrowWebhookEvent(body, secret) {
   }
   if ((event === "transfer.completed" || event === "transfer.failed") &&
       typeof data?.reference === "string" &&
-      /^cash-wallet-[a-f0-9]{64}$/.test(data.reference)) {
-    const withdrawalId = data.reference.slice("cash-wallet-".length);
-    await reconcileCashWalletWithdrawal(withdrawalId, String(data.id || ""), secret);
+      /^ge_w_[A-Za-z0-9_-]{35}$/.test(data.reference)) {
+    const mapping = await db.collection("walletWithdrawalRefs").doc(data.reference).get();
+    if (!mapping.exists || !/^[a-f0-9]{64}$/.test(String(mapping.data()?.withdrawalId || ""))) {
+      logger.warn("Flutterwave wallet transfer reference is not mapped.", {
+        reference: data.reference
+      });
+      return false;
+    }
+    await reconcileCashWalletWithdrawal(mapping.data().withdrawalId, String(data.id || ""), secret);
     return true;
   }
   const rawRefund = !event && data && Object.hasOwn(data, "TransactionId") &&
