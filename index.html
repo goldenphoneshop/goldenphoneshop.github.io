@@ -1332,13 +1332,11 @@
                 <!-- Product media upload -->
                 <div>
                     <label for="postMediaFiles" class="mb-1 block text-xs font-semibold text-gray-300">Upload product photos or a short video <span class="text-gold">*</span></label>
-                    <div class="mb-2 flex flex-wrap gap-2">
-                        <button type="button" onclick="toggleCameraChoice('productCameraChooser')" class="rounded-lg border border-gold/40 bg-gold/10 px-3 py-2 text-xs font-bold text-gold"><i class="fa-solid fa-camera mr-1"></i>Camera</button>
-                        <div id="productCameraChooser" class="hidden gap-2"><button type="button" onclick="document.getElementById('productCameraPhoto').click()" class="rounded-lg border border-gold/40 px-3 py-2 text-xs font-bold text-gold">Take photo</button><button type="button" onclick="document.getElementById('productCameraVideo').click()" class="rounded-lg border border-gold/40 px-3 py-2 text-xs font-bold text-gold">Record video</button></div>
+                    <div class="flex items-center gap-2 rounded-xl border border-darkBorder bg-darkBg p-2">
+                        <button type="button" onclick="document.getElementById('postMediaFiles').click()" class="flex-1 rounded-lg bg-gold px-3 py-2 text-xs font-extrabold text-black">Choose Files</button>
+                        <button id="postMediaAddMore" type="button" onclick="document.getElementById('postMediaFiles').click()" aria-label="Add more product photos or video" title="Add more" class="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-gold/60 bg-gold/10 text-xl font-bold text-gold">+</button>
                     </div>
-                    <input id="productCameraPhoto" type="file" accept="image/*" capture="environment" class="hidden">
-                    <input id="productCameraVideo" type="file" accept="video/*" capture="environment" class="hidden">
-                    <input id="postMediaFiles" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime" multiple aria-describedby="postMediaHelp" class="block w-full rounded-xl border border-darkBorder bg-darkBg px-3 py-2 text-xs text-gray-200 file:mr-3 file:rounded-lg file:border-0 file:bg-gold file:px-3 file:py-2 file:text-xs file:font-bold file:text-black">
+                    <input id="postMediaFiles" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime" multiple aria-describedby="postMediaHelp" class="hidden">
                     <p id="postMediaHelp" class="mt-2 text-[11px] text-gray-400">Choose as many photos as you need (5 MB each) and one video (up to 10 seconds / 50 MB). URLs are not accepted. Uploaded media is stored with your listing.</p>
                     <div id="postMediaPreview" class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3" aria-live="polite"></div>
                     <p id="postMediaStatus" class="mt-2 hidden text-xs text-gray-300" role="status" aria-live="polite"></p>
@@ -2107,8 +2105,6 @@
             document.getElementById('profilePhotoInput').addEventListener('change', previewProfilePhoto);
             document.getElementById('postMediaFiles').addEventListener('change', handleProductMediaSelection);
             document.getElementById('communityPostFiles').addEventListener('change', handleCommunityMediaSelection);
-            ['productCameraPhoto', 'productCameraVideo'].forEach(id =>
-                document.getElementById(id).addEventListener('change', handleProductMediaSelection));
             ['profileNameInput', 'profileLocationInput', 'profileGenderInput', 'profileAgeRangeInput', 'profileDescriptionInput']
                 .forEach(id => document.getElementById(id).addEventListener('input', updateProfileCompletionStatus));
             document.getElementById('profileGenderInput').addEventListener('change', updateProfileCompletionStatus);
@@ -8271,10 +8267,6 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             selectedProductMediaFiles = [];
             const input = document.getElementById('postMediaFiles');
             if (input) input.value = '';
-            const photoInput = document.getElementById('productCameraPhoto');
-            const videoInput = document.getElementById('productCameraVideo');
-            if (photoInput) photoInput.value = '';
-            if (videoInput) videoInput.value = '';
             const preview = document.getElementById('postMediaPreview');
             if (preview) preview.replaceChildren();
             const status = document.getElementById('postMediaStatus');
@@ -8310,20 +8302,20 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         async function handleProductMediaSelection(event) {
             const files = Array.from(event.target.files || []);
-            clearProductMediaSelection();
             const status = document.getElementById('postMediaStatus');
             const preview = document.getElementById('postMediaPreview');
             if (files.length === 0) return;
+            const nextFiles = [...selectedProductMediaFiles, ...files];
 
-            const images = files.filter(file => file.type.startsWith('image/'));
-            const videos = files.filter(file => file.type.startsWith('video/'));
+            const images = nextFiles.filter(file => file.type.startsWith('image/'));
+            const videos = nextFiles.filter(file => file.type.startsWith('video/'));
             if (videos.length > 1) {
                 status.textContent = 'Choose any number of photos and no more than one product video.';
                 status.classList.remove('hidden');
                 event.target.value = '';
                 return;
             }
-            if (images.length + videos.length !== files.length) {
+            if (images.length + videos.length !== nextFiles.length) {
                 status.textContent = 'Choose JPG, PNG, WebP, or GIF photos and MP4, WebM, or MOV video only.';
                 status.classList.remove('hidden');
                 event.target.value = '';
@@ -8364,35 +8356,57 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 }
             }
 
-            selectedProductMediaFiles = files;
-            files.forEach(file => {
+            selectedProductMediaFiles = nextFiles;
+            event.target.value = '';
+            renderProductMediaSelection();
+        }
+
+        function renderProductMediaSelection() {
+            const preview = document.getElementById('postMediaPreview');
+            productMediaObjectUrls.forEach(url => URL.revokeObjectURL(url));
+            productMediaObjectUrls.clear();
+            preview.replaceChildren();
+            selectedProductMediaFiles.forEach((file, index) => {
                 const objectUrl = URL.createObjectURL(file);
                 productMediaObjectUrls.add(objectUrl);
                 const item = document.createElement('div');
-                item.className = 'overflow-hidden rounded-xl border border-darkBorder bg-darkBg';
+                item.className = 'relative overflow-hidden rounded-xl border border-darkBorder bg-darkBg';
                 if (file.type.startsWith('video/')) {
-                    const video = document.createElement('video');
-                    video.src = objectUrl;
-                    video.controls = true;
-                    video.muted = true;
-                    video.playsInline = true;
-                    video.className = 'h-28 w-full bg-black object-contain';
-                    item.appendChild(video);
+                    const media = document.createElement('video');
+                    media.src = objectUrl;
+                    media.controls = true;
+                    media.muted = true;
+                    media.playsInline = true;
+                    media.className = 'h-28 w-full bg-black object-contain';
+                    item.appendChild(media);
                 } else {
-                    const image = document.createElement('img');
-                    image.src = objectUrl;
-                    image.alt = file.name;
-                    image.className = 'h-28 w-full object-cover';
-                    item.appendChild(image);
+                    const media = document.createElement('img');
+                    media.src = objectUrl;
+                    media.alt = file.name;
+                    media.className = 'h-28 w-full object-cover';
+                    item.appendChild(media);
                 }
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'absolute right-1.5 top-1.5 z-10 grid h-7 w-7 place-items-center rounded-full border border-white/70 bg-black/85 text-base font-black text-white shadow-lg';
+                remove.textContent = '×';
+                remove.setAttribute('aria-label', `Remove ${file.name}`);
+                remove.onclick = () => {
+                    selectedProductMediaFiles.splice(index, 1);
+                    renderProductMediaSelection();
+                };
+                item.appendChild(remove);
                 const name = document.createElement('p');
                 name.className = 'truncate px-2 py-1.5 text-[10px] text-gray-300';
                 name.textContent = file.name;
                 item.appendChild(name);
                 preview.appendChild(item);
             });
-            status.textContent = `${images.length} photo${images.length === 1 ? '' : 's'}${videos.length ? ' and 1 video' : ''} ready to upload.`;
-            status.classList.remove('hidden');
+            const status = document.getElementById('postMediaStatus');
+            status.textContent = selectedProductMediaFiles.length
+                ? `${selectedProductMediaFiles.length} file(s) ready to upload.`
+                : '';
+            status.classList.toggle('hidden', selectedProductMediaFiles.length === 0);
         }
 
         async function handleProductSubmit(e) {

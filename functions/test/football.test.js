@@ -301,12 +301,13 @@ test("football client contains no provider key and uses privacy-enhanced embeds"
   assert.match(html, /data-fixture-card/);
   assert.match(html, /discipline-card/);
   assert.match(rules, /match \/match_reports\/\{reportId\}/);
-  assert.match(marketplaceHtml, /id="productCameraPhoto"[^>]+capture="environment"/);
-  assert.match(marketplaceHtml, /id="productCameraVideo"[^>]+capture="environment"/);
+  assert.doesNotMatch(marketplaceHtml, /id="productCamera(Photo|Video)"/);
   assert.doesNotMatch(marketplaceHtml, /id="communityCamera(Photo|Video)"/);
   assert.doesNotMatch(marketplaceHtml, /id="chatCameraPhoto"/);
   assert.doesNotMatch(marketplaceHtml, /id="chatCameraVideo"/);
-  assert.match(marketplaceHtml, /id="productCameraChooser"/);
+  assert.doesNotMatch(marketplaceHtml, /id="productCameraChooser"/);
+  assert.match(marketplaceHtml, /id="postMediaAddMore"/);
+  assert.match(marketplaceHtml, /function renderProductMediaSelection/);
   assert.doesNotMatch(marketplaceHtml, /id="communityCameraChooser"/);
   assert.match(marketplaceHtml, /id="communityPostAddMore"/);
   assert.match(marketplaceHtml, /function removeCommunityMedia/);
