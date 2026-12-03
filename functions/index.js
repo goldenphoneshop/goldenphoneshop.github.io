@@ -3359,6 +3359,16 @@ function walletAmountKobo(value) {
   return escrowAmountKobo(value);
 }
 
+function walletTransferKey() {
+  const key = FLW_SECRET_KEY.value();
+  if (typeof key !== "string" || !/^FLWSECK-[A-Za-z0-9._-]+$/.test(key) ||
+      key.startsWith("FLWSECK_TEST-")) {
+    throw new HttpsError("failed-precondition",
+      "Configure a live Flutterwave wallet secret key for withdrawals.");
+  }
+  return key;
+}
+
 function walletBalance(snapshot) {
   const balanceKobo = snapshot.exists ? snapshot.data()?.balanceKobo : 0;
   if (!Number.isSafeInteger(balanceKobo) || balanceKobo < 0) {
@@ -3544,7 +3554,7 @@ exports.resolveWalletBeneficiary = onCall(
     return resolveFlutterwaveBankAccount(
       String(request.data?.bankCode || ""),
       String(request.data?.accountNumber || ""),
-      FLW_SECRET_KEY.value()
+      walletTransferKey()
     );
   }
 );
@@ -3897,6 +3907,7 @@ exports.withdrawFromWallet = onCall(
   async request => {
     const auth = requireVerifiedUser(request);
     requireWalletPinInput(request.data?.pin);
+    const flutterwaveKey = walletTransferKey();
     const operationId = walletOperationId(request.data?.operationId);
     const amountKobo = walletAmountKobo(request.data?.amount);
     const bankCode = String(request.data?.bankCode || "");
@@ -3907,7 +3918,7 @@ exports.withdrawFromWallet = onCall(
       throw new HttpsError("invalid-argument", "Enter valid bank and beneficiary details.");
     }
     const resolvedBeneficiary = await resolveFlutterwaveBankAccount(
-      bankCode, accountNumber, FLW_SECRET_KEY.value()
+      bankCode, accountNumber, flutterwaveKey
     );
     if (resolvedBeneficiary.accountName.toLowerCase() !==
         beneficiaryName.toLowerCase().replace(/\s+/g, " ")) {
@@ -3969,10 +3980,22 @@ exports.withdrawFromWallet = onCall(
     let responseStatus = 0;
     let definitiveFailure = false;
     let providerDiagnostic = null;
+    let outboundEgressIp = "unavailable";
     try {
+      const egressResponse = await fetch("https://api.ipify.org?format=json", {
+        signal: AbortSignal.timeout(5000)
+      });
+      const egress = await egressResponse.json().catch(() => ({}));
+      if (egressResponse.ok && /^\d{1,3}(?:\.\d{1,3}){3}$/.test(String(egress.ip || ""))) {
+        outboundEgressIp = String(egress.ip);
+      }
+      logger.info("Flutterwave wallet withdrawal outbound egress.", {
+        withdrawalId,
+        ipv4: outboundEgressIp
+      });
       const response = await fetch("https://api.flutterwave.com/v3/transfers", {
         method: "POST",
-        headers: { Authorization: `Bearer ${FLW_SECRET_KEY.value()}`,
+        headers: { Authorization: `Bearer ${flutterwaveKey}`,
           "Content-Type": "application/json", "Idempotency-Key": reference },
         body: JSON.stringify({
           account_bank: bankCode,
@@ -3987,7 +4010,15 @@ exports.withdrawFromWallet = onCall(
         signal: AbortSignal.timeout(20000)
       });
       responseStatus = response.status;
-      const { body } = await readProviderTransferResponse(response);
+      const { body, rawText } = await readProviderTransferResponse(response);
+      if (response.status >= 400) {
+        logger.error("Flutterwave wallet transfer rejected response.", {
+          withdrawalId,
+          outboundEgressIp,
+          providerHttpStatus: response.status,
+          providerResponse: sanitizeFlutterwaveResponseBody(body, rawText)
+        });
+      }
       providerDiagnostic = providerTransferDiagnostic(
         responseStatus, body, `Flutterwave rejected the withdrawal (HTTP ${responseStatus}).`
       );
@@ -5348,9 +5379,30 @@ async function readProviderTransferResponse(response) {
         body = null;
       }
     }
-    return { body, rawTextLength: text.length };
+    return { body, rawText: text, rawTextLength: text.length };
   }
-  return { body: await response.json(), rawTextLength: 0 };
+  return { body: await response.json(), rawText: "", rawTextLength: 0 };
+}
+
+function sanitizeFlutterwaveResponseBody(body, rawText = "") {
+  const cloned = typeof body === "object" && body !== null
+    ? JSON.parse(JSON.stringify(body))
+    : null;
+  const redact = value => {
+    if (Array.isArray(value)) return value.map(redact);
+    if (!value || typeof value !== "object") return value;
+    const safe = {};
+    for (const [key, item] of Object.entries(value)) {
+      if (/account_number|authorization|secret|token|pin|bvn|nin/i.test(key)) {
+        safe[key] = "[REDACTED]";
+      } else {
+        safe[key] = redact(item);
+      }
+    }
+    return safe;
+  };
+  if (cloned) return redact(cloned);
+  return sanitizeProviderDiagnostic(rawText, "No parseable provider response body.");
 }
 
 function providerTransferDiagnostic(status, body, fallback) {
