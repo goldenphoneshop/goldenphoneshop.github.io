@@ -308,9 +308,11 @@ test("football client contains no provider key and uses privacy-enhanced embeds"
   assert.doesNotMatch(marketplaceHtml, /id="productCameraChooser"/);
   assert.match(marketplaceHtml, /id="postMediaAddMore"/);
   assert.match(marketplaceHtml, /function renderProductMediaSelection/);
+  assert.match(marketplaceHtml, /id="postMediaFiles" type="file" accept="image\/\*,video\/\*" multiple/);
   assert.doesNotMatch(marketplaceHtml, /id="communityCameraChooser"/);
   assert.match(marketplaceHtml, /id="communityPostAddMore"/);
   assert.match(marketplaceHtml, /function removeCommunityMedia/);
+  assert.match(marketplaceHtml, /id="communityPostFiles" type="file" accept="image\/\*,video\/\*" multiple/);
   assert.match(marketplaceHtml, /ALL GOLDEN EAGLE MARKET SQUARE/);
   assert.match(marketplaceHtml, /market-square\.html/);
   assert.match(marketSquareHtml, /publishMarketplaceProduct/);
@@ -321,6 +323,7 @@ test("football client contains no provider key and uses privacy-enhanced embeds"
   assert.doesNotMatch(marketSquareHtml, /id="cameraChooser"/);
   assert.match(marketSquareHtml, /id="addMoreMedia"/);
   assert.match(marketSquareHtml, /card\.className="media-preview-card"/);
+  assert.match(marketSquareHtml, /id="media" type="file" accept="image\/\*,video\/\*" multiple/);
   assert.match(marketplaceHtml, /reply.*emoji|reactions/);
   assert.match(html, /deleteMatchMessage/);
   assert.match(html, /replyWithEmoji/);
