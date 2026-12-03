@@ -975,21 +975,37 @@ test("pickup details are persisted using the selected server-side station", asyn
 
 test("pickup transfer checkout reserves stock and cancels unpaid orders atomically", async () => {
   let providerCalls = 0;
-  const { documents, functions } = setup(async () => {
+  let virtualAccountPayload;
+  const { documents, functions } = setup(async (url, options) => {
     providerCalls += 1;
-    throw new Error("Pickup transfers must not call Flutterwave checkout.");
+    assert.equal(url, "https://api.flutterwave.com/v3/virtual-account-numbers");
+    virtualAccountPayload = JSON.parse(options.body);
+    return { ok: true, json: async () => ({
+      status: "success",
+      data: { account_number: "1234567890", bank_name: "Flutterwave Test Bank",
+        flw_ref: "pickup-flw-ref", order_ref: "pickup-order-ref" }
+    }) };
   });
-  documents.set("users/buyer", { role: "Buyer" });
+  documents.set("users/buyer", { role: "Buyer", name: "Ada Buyer", phoneNumber: "08012345678" });
   documents.set("users/vendor", { role: "Vendor" });
+  documents.set("cashWallets/vendor", { status: "ACTIVE", balanceKobo: 0 });
   documents.set("products/product1", { ownerUid: "vendor", title: "Phone", stock: 2, price: 7500 });
   const checkout = await functions.initiateEscrowCheckout(request("buyer", {
     productId: "product1", expectedPrice: 7500, checkoutEmail: "buyer@example.test",
     paymentMethod: "PICKUP_TRANSFER",
     fulfillment: { method: "pickup", stationId: "oshodi" }
   }));
-  assert.equal(providerCalls, 0);
+  assert.equal(providerCalls, 1);
   assert.match(checkout.pickupCode, /^GE-PU-[A-F0-9]{10}$/);
   assert.match(checkout.txRef, /^pickup-[A-Za-z0-9_-]+$/);
+  assert.equal(checkout.virtualAccountNumber, "1234567890");
+  assert.equal(checkout.virtualAccountBankName, "Flutterwave Test Bank");
+  assert.equal(virtualAccountPayload.is_permanent, false);
+  assert.equal(virtualAccountPayload.tx_ref, checkout.txRef);
+  assert.equal(virtualAccountPayload.amount, checkout.totalPaid);
+  assert.equal(virtualAccountPayload.phonenumber, "08012345678");
+  assert.match(virtualAccountPayload.narration, /Ada Buyer/);
+  assert.match(virtualAccountPayload.narration, new RegExp(checkout.pickupCode));
   assert.equal(documents.get("products/product1").stock, 1);
   const order = documents.get(`escrowOrders/${checkout.txRef}`);
   assert.equal(order.paymentMethod, "pickup_transfer");
@@ -1006,10 +1022,43 @@ test("pickup transfer checkout reserves stock and cancels unpaid orders atomical
   assert.equal(documents.get(`escrowOrders/${checkout.txRef}`).paymentStatus, "cancelled_unpaid");
 });
 
-test("admin can verify a pending pickup transfer by code", async () => {
-  const { documents, functions } = setup();
-  documents.set("users/buyer", { role: "Buyer" });
+test("pickup account failure restores reserved stock and cancels the order", async () => {
+  const { documents, functions } = setup(async () => ({
+    ok: false,
+    status: 503,
+    json: async () => ({ status: "error", message: "provider unavailable" })
+  }));
+  documents.set("users/buyer", {
+    role: "Buyer", name: "Ada Buyer", phoneNumber: "08012345678"
+  });
   documents.set("users/vendor", { role: "Vendor" });
+  documents.set("cashWallets/vendor", { status: "ACTIVE", balanceKobo: 0 });
+  documents.set("products/product1", {
+    ownerUid: "vendor", title: "Phone", stock: 1, price: 7500
+  });
+  await assert.rejects(() => functions.initiateEscrowCheckout(request("buyer", {
+    productId: "product1", expectedPrice: 7500, checkoutEmail: "buyer@example.test",
+    paymentMethod: "PICKUP_TRANSFER",
+    fulfillment: { method: "pickup", stationId: "ikeja" }
+  })), /temporary transfer account could not be created/i);
+  assert.equal(documents.get("products/product1").stock, 1);
+  const order = [...documents.entries()]
+    .find(([key]) => key.startsWith("escrowOrders/pickup-"))?.[1];
+  assert.equal(order.paymentStatus, "cancelled_unpaid");
+  assert.equal(order.orderStatus, "cancelled");
+  assert.match(order.cancellationReason, /Dynamic bank account/);
+});
+
+test("admin can inspect but cannot manually verify a pending pickup transfer", async () => {
+  const { documents, functions } = setup(async () => ({
+    ok: true, json: async () => ({
+      status: "success",
+      data: { account_number: "1234567890", bank_name: "Flutterwave Test Bank" }
+    })
+  }));
+  documents.set("users/buyer", { role: "Buyer", name: "Ada Buyer", phoneNumber: "08012345678" });
+  documents.set("users/vendor", { role: "Vendor" });
+  documents.set("cashWallets/vendor", { status: "ACTIVE", balanceKobo: 0 });
   documents.set("products/product1", { ownerUid: "vendor", title: "Phone", stock: 1, price: 7500 });
   const checkout = await functions.initiateEscrowCheckout(request("buyer", {
     productId: "product1", expectedPrice: 7500, checkoutEmail: "buyer@example.test",
@@ -1019,12 +1068,76 @@ test("admin can verify a pending pickup transfer by code", async () => {
   const verified = await functions.verifyPickupTransferByCode(
     request("admin", { pickupCode: checkout.pickupCode }, true)
   );
-  assert.equal(verified.status, "paid_transfer");
+  assert.equal(verified.status, "pending_pickup_transfer");
+  assert.equal(verified.verified, false);
+  const order = documents.get(`escrowOrders/${checkout.txRef}`);
+  assert.equal(order.paymentStatus, "pending_pickup_transfer");
+  assert.equal(order.orderStatus, "awaiting_pickup");
+  assert.equal(order.status, "AWAITING_PICKUP");
+  assert.match(documents.get(`escrowOrders/${checkout.txRef}`).fulfillment.stationName, /Computer Village/);
+});
+
+test("pickup webhook verifies the exact transfer and credits the vendor wallet once", async () => {
+  let txRef;
+  const payment = {
+    id: 456, status: "successful", amount: 8062.5, currency: "NGN",
+    customer: { email: "buyer@example.test" }
+  };
+  const { documents, functions } = setup(async (url, options) => {
+    if (url.endsWith("/virtual-account-numbers")) {
+      const payload = JSON.parse(options.body);
+      txRef = payload.tx_ref;
+      return { ok: true, json: async () => ({
+        status: "success",
+        data: { account_number: "1234567890", bank_name: "Flutterwave Test Bank" }
+      }) };
+    }
+    assert.match(url, /\/transactions\/456\/verify$/);
+    return { ok: true, json: async () => ({
+      status: "success", data: { ...payment, tx_ref: txRef }
+    }) };
+  });
+  documents.set("users/buyer", {
+    role: "Buyer", name: "Ada Buyer", phoneNumber: "08012345678"
+  });
+  documents.set("users/vendor", { role: "Vendor" });
+  documents.set("cashWallets/vendor", { status: "ACTIVE", balanceKobo: 100000 });
+  documents.set("products/product1", {
+    ownerUid: "vendor", title: "Phone", stock: 1, price: 7500
+  });
+  const checkout = await functions.initiateEscrowCheckout(request("buyer", {
+    productId: "product1", expectedPrice: 7500, checkoutEmail: "buyer@example.test",
+    paymentMethod: "PICKUP_TRANSFER", fulfillment: { method: "pickup", stationId: "ikeja" }
+  }));
+  const response = () => ({
+    code: null, status(code) { this.code = code; return this; }, send() {}
+  });
+  const event = {
+    method: "POST",
+    get: () => "test-webhook-hash",
+    body: { event: "charge.completed", data: { id: 456, tx_ref: checkout.txRef } }
+  };
+  const first = response();
+  await functions.flutterwaveWebhook(event, first);
+  assert.equal(first.code, 200);
   const order = documents.get(`escrowOrders/${checkout.txRef}`);
   assert.equal(order.paymentStatus, "paid_transfer");
-  assert.equal(order.orderStatus, "ready_or_completed");
-  assert.equal(order.status, "SHIPPED");
-  assert.match(documents.get(`escrowOrders/${checkout.txRef}`).fulfillment.stationName, /Computer Village/);
+  assert.equal(order.orderStatus, "ready_for_pickup");
+  assert.equal(order.status, "READY_FOR_PICKUP");
+  assert.equal(order.platformFeeNGN, order.platformFee);
+  assert.equal(order.vendorNetNGN, 7500);
+  assert.equal(documents.get("cashWallets/vendor").balanceKobo, 850000);
+  const ledger = documents.get("walletLedger/pickup-456");
+  assert.equal(ledger.type, "PICKUP_TRANSFER_CREDIT");
+  assert.equal(ledger.amountKobo, 750000);
+  assert.equal(ledger.buyerName, "Ada Buyer");
+  assert.equal(ledger.buyerId, "buyer");
+  assert.equal(ledger.orderId, checkout.txRef);
+  assert.equal(ledger.pickupCode, checkout.pickupCode);
+  const duplicate = response();
+  await functions.flutterwaveWebhook(event, duplicate);
+  assert.equal(duplicate.code, 200);
+  assert.equal(documents.get("cashWallets/vendor").balanceKobo, 850000);
 });
 
 test("expired stock is released once and missed successful payment is recovered", async () => {

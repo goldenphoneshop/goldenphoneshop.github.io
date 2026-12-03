@@ -97,15 +97,21 @@
             const row = document.createElement("li");
             const positive = Number(entry.amountKobo) >= 0;
             const title = document.createElement("span");
-            title.textContent = String(entry.type || "ACTIVITY").replaceAll("_", " ");
+            const activity = String(entry.type || "ACTIVITY").replaceAll("_", " ");
+            title.textContent = entry.type === "PICKUP_TRANSFER_CREDIT"
+                ? `${activity} · ${entry.buyerName || "Buyer"}`
+                : activity;
             const amount = document.createElement("strong");
             amount.textContent = `${positive ? "+" : ""}${money(entry.amountKobo)}`;
             amount.className = positive ? "ge-wallet-credit" : "ge-wallet-debit";
             const time = document.createElement("small");
             const date = Date.parse(entry.createdAt || "");
-            time.textContent = Number.isFinite(date)
+            const paymentMeta = entry.type === "PICKUP_TRANSFER_CREDIT"
+                ? `Order ${entry.orderId || "Unavailable"} · ${entry.pickupCode || "No pickup code"} · `
+                : "";
+            time.textContent = paymentMeta + (Number.isFinite(date)
                 ? new Date(date).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })
-                : "Pending timestamp";
+                : "Pending timestamp");
             row.append(title, amount, time);
             return row;
         }));

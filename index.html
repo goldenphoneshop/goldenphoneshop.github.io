@@ -976,10 +976,10 @@
 
             <section id="escrowOrdersSection" class="hidden p-4 sm:p-6">
                 <h2 class="text-base font-bold text-white">Escrow orders</h2>
-                <p class="mt-1 text-xs text-gray-400">Test orders only; no live payment protection is provided.</p>
+                <p class="mt-1 text-xs text-gray-400">Order payments are server-verified. Pickup transfers use a temporary account and are bank-transfer only.</p>
                 <div id="pickupTransferAdminTools" class="mt-3 hidden flex flex-wrap gap-2">
                     <input id="pickupTransferCodeInput" maxlength="16" placeholder="GE-PU-XXXXXXXXXX" class="min-w-0 flex-1 rounded-lg border border-darkBorder bg-darkBg px-3 py-2 text-xs uppercase text-white">
-                    <button type="button" onclick="verifyPickupTransferCode()" class="rounded-lg border border-gold/40 px-3 py-2 text-xs font-bold text-gold">Verify transfer</button>
+                    <button type="button" onclick="verifyPickupTransferCode()" class="rounded-lg border border-gold/40 px-3 py-2 text-xs font-bold text-gold">Check payment status</button>
                 </div>
                 <button type="button" onclick="loadEscrowOrders()" class="mt-3 text-xs font-bold text-gold underline">Refresh orders</button>
                 <div id="escrowOrderList" class="mt-4 space-y-3" aria-live="polite"></div>
@@ -1579,6 +1579,9 @@
             <p id="escrowPaymentMethodHint" class="text-[11px] text-gray-400">Wallet checkout requires an activated wallet and Transaction PIN. Pickup transfer accepts bank transfer only—no cash.</p>
             <div id="pickupTransferNotice" class="hidden rounded-lg border border-gold/40 bg-gold/10 p-3 text-xs text-yellow-100">
                 Bank transfer only — no cash. Your items are reserved for 3 days from the purchase day. You will receive a pickup code; unpaid orders cancel automatically when the pickup window expires.
+                <label class="mt-3 block text-sm text-white">Phone number for Flutterwave transfer receipt
+                    <input id="escrowPickupPhone" type="tel" autocomplete="tel" inputmode="tel" placeholder="e.g. 08012345678 or +2348012345678" class="mt-1 w-full rounded-lg border border-darkBorder bg-darkBg p-2 text-white">
+                </label>
             </div>
             <p class="text-xs text-gray-400">Fulfillment details are shared with the vendor and Flutterwave. Before dispatch, refunds include the full amount; after dispatch, only the product price is refunded. Marking a pickup ready counts as dispatch. Live refunds require support.</p>
             <div class="flex gap-3">
@@ -2354,8 +2357,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     if (productId && products.some(product => product.id === productId) &&
                         document.getElementById('detailModal').classList.contains('hidden')) {
                         openDetailModal(productId);
-                        if (new URLSearchParams(location.search).get('payment') === 'wallet') {
+                        const preferredPayment = new URLSearchParams(location.search).get('payment');
+                        if (preferredPayment === 'wallet') {
                             startEscrowCheckout(productId, 'CASH_WALLET');
+                        } else if (preferredPayment === 'pickup') {
+                            startEscrowCheckout(productId, 'PICKUP_TRANSFER');
                         }
                     }
                 }, error => {
@@ -2846,7 +2852,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function updateCartVisibility() {
-            const vendorView = currentUser?.role === 'Vendor';
+            const vendorView = String(currentUser?.role || '').toLowerCase() === 'vendor';
             document.getElementById('headerCartButton')?.classList.toggle('hidden', vendorView);
             document.getElementById('sideMenuCartButton')?.classList.toggle('hidden', vendorView);
             if (vendorView) document.getElementById('cartModal')?.classList.add('hidden');
@@ -4402,6 +4408,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     const pickup = order.fulfillment?.method === 'pickup';
                     const status = escapeHtml(order.orderStatus === 'awaiting_pickup'
                         ? 'Awaiting pickup transfer'
+                        : order.orderStatus === 'ready_for_pickup' ? 'Paid · Ready for pickup'
                         : pickup && order.status === 'SHIPPED' ? 'Ready for pickup'
                             : order.orderStatus || order.status || 'Unknown');
                     let actions = '';
@@ -4420,7 +4427,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         ${order.voucherCode ? `<p class="mt-1">Voucher ${escapeHtml(order.voucherCode)}: ${formatNaira(order.discount)} off ${formatNaira(order.originalProductPrice)}</p>` : ''}
                         ${order.fulfillment ? `<p class="mt-1">Fulfillment: ${pickup ? 'Pickup Station' : 'Home/Location Delivery'} · Fee: ${formatNaira(order.fulfillmentFee)}</p>
                         <p class="mt-1">${pickup ? escapeHtml(order.fulfillment.stationName) : `${escapeHtml(order.fulfillment.address)}, ${escapeHtml(order.fulfillment.city)}, ${escapeHtml(order.fulfillment.state)} · ${escapeHtml(order.fulfillment.phone)}${order.fulfillment.landmark ? ` · Landmark: ${escapeHtml(order.fulfillment.landmark)}` : ''}`}</p>` : ''}
-                        ${order.paymentMethod === 'pickup_transfer' ? `<p class="mt-1 font-extrabold text-gold">Pickup code: ${escapeHtml(order.pickupCode || 'Unavailable')}</p><p class="mt-1">Bank transfer only — no cash. ${order.pickupExpiresAtMs ? `Pay by ${escapeHtml(new Date(order.pickupExpiresAtMs).toLocaleString())}.` : ''}</p>` : ''}
+                        ${order.paymentMethod === 'pickup_transfer' ? `<p class="mt-1 font-extrabold text-gold">Pickup code: ${escapeHtml(order.pickupCode || 'Unavailable')}</p>
+                        <p class="mt-1">Bank transfer only — no cash. Exact amount: ${formatNaira(order.totalPaid)}.</p>
+                        ${order.virtualAccountNumber ? `<p class="mt-1 font-bold text-white">Transfer to ${escapeHtml(order.virtualAccountNumber)} · ${escapeHtml(order.virtualAccountBankName || 'Bank unavailable')}</p>` : '<p class="mt-1 text-yellow-200">Temporary transfer account is being prepared. Refresh this order.</p>'}
+                        <p class="mt-1">${order.pickupExpiresAtMs ? `Pay by ${escapeHtml(new Date(order.pickupExpiresAtMs).toLocaleString())}.` : ''}</p>
+                        ${order.paymentStatus === 'paid_transfer' ? '<p class="mt-1 font-bold text-green-300">Payment verified by Flutterwave. Present this pickup code at the station.</p>' : ''}` : ''}
                         <p class="mt-1 break-all text-gray-500">Order: ${id}</p>
                         <div class="mt-3 flex flex-wrap gap-2">${actions}</div>
                     </article>`;
@@ -4479,7 +4490,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             }
             try {
                 const result = await firebaseFunctions.httpsCallable('verifyPickupTransferByCode')({ pickupCode });
-                showToast(`Pickup transfer ${result.data.alreadyVerified ? 'already verified' : 'verified'}.`, 'success');
+                showToast(result.data.verified
+                    ? `Flutterwave payment verified for ${result.data.buyerName || 'buyer'} · ${formatNaira(result.data.amountNGN)}.`
+                    : 'Transfer is still awaiting automatic Flutterwave verification.', result.data.verified ? 'success' : 'info');
                 input.value = '';
                 await loadEscrowOrders();
             } catch (error) {
@@ -9486,10 +9499,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         ${currentUser?.role === 'Buyer' && prod.ownerUid
                             ? `<button type="button" onclick="closeDetailModal(); openChatPage(this.dataset.vendorUid, this.dataset.productId)" data-vendor-uid="${escapeHtml(prod.ownerUid)}" data-product-id="${escapeHtml(prod.id)}" class="w-full rounded-xl border border-gold/40 bg-darkBg py-3 text-sm font-bold text-gold hover:bg-gold/10"><i class="fa-solid fa-message mr-2"></i>Ask Vendor if this is available · 1 coin/message</button>`
                             : ''}
-                        ${currentUser?.role !== 'Vendor' ? `<button onclick="addToCart(this.dataset.productId)" data-product-id="${escapeHtml(prod.id)}" class="w-full py-3 gold-gradient-bg font-extrabold text-black rounded-xl text-sm gold-glow hover:opacity-95 transition flex items-center justify-center gap-2">
+                        ${String(currentUser?.role || '').toLowerCase() !== 'vendor' ? `<button onclick="addToCart(this.dataset.productId)" data-product-id="${escapeHtml(prod.id)}" class="w-full py-3 gold-gradient-bg font-extrabold text-black rounded-xl text-sm gold-glow hover:opacity-95 transition flex items-center justify-center gap-2">
                             <i class="fa-solid fa-cart-plus"></i> Add to Cart
                         </button>` : ''}
-                        ${prod.ownerUid && currentUser?.role !== 'Vendor'
+                        ${prod.ownerUid && String(currentUser?.role || '').toLowerCase() !== 'vendor'
                             ? `<button type="button" onclick="startEscrowCheckout(this.dataset.productId, this)" data-product-id="${escapeHtml(prod.id)}" class="w-full rounded-xl border border-gold/40 py-3 text-sm font-bold text-gold">Pay with Escrow Protection</button>`
                             : ''}
 
@@ -9534,7 +9547,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const paymentSelect = document.getElementById('escrowPaymentMethod');
             if (paymentSelect) {
                 paymentSelect.value =
-                    preferredPaymentMethod === 'CASH_WALLET' ? 'CASH_WALLET' : 'FLUTTERWAVE';
+                    preferredPaymentMethod === 'CASH_WALLET' ? 'CASH_WALLET'
+                        : preferredPaymentMethod === 'PICKUP_TRANSFER' ? 'PICKUP_TRANSFER'
+                            : 'FLUTTERWAVE';
             }
             delete form.dataset.items;
             const voucherInput = document.getElementById('escrowVoucherCode');
@@ -9546,6 +9561,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 `Home/Location Delivery — ${formatNaira(escrowFulfillment.homeDeliveryFee)}`;
             document.getElementById('escrowStation').innerHTML = '<option value="">Choose a station</option>' +
                 escrowFulfillment.stations.map(station => `<option value="${escapeHtml(station.id)}">${escapeHtml(station.label)}</option>`).join('');
+            if (preferredPaymentMethod === 'PICKUP_TRANSFER') {
+                document.getElementById('escrowFulfillmentMethod').value = 'pickup';
+            }
             updateEscrowFulfillmentForm();
             document.getElementById('escrowCheckoutModal').classList.remove('hidden');
             document.getElementById('escrowCheckoutModal').classList.add('flex');
@@ -9671,6 +9689,13 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             }
             document.getElementById('pickupTransferNotice')?.classList.toggle(
                 'hidden', !(pickup && pickupPayment?.value === 'PICKUP_TRANSFER'));
+            const pickupPhone = document.getElementById('escrowPickupPhone');
+            if (pickupPhone) {
+                pickupPhone.required = pickup && pickupPayment?.value === 'PICKUP_TRANSFER';
+                if (!pickupPhone.value && pickupPhone.required) {
+                    pickupPhone.value = currentUser?.phoneNumber || currentUser?.phone || '';
+                }
+            }
             for (const id of ['escrowDeliveryAddress', 'escrowDeliveryCity', 'escrowDeliveryState', 'escrowDeliveryPhone']) {
                 document.getElementById(id).required = delivery;
             }
@@ -9737,6 +9762,15 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 showToast('Choose Pickup Station before selecting transfer at pickup.', 'error');
                 return;
             }
+            const checkoutPhone = paymentMethod === 'PICKUP_TRANSFER'
+                ? String(document.getElementById('escrowPickupPhone')?.value || '').replace(/\D/g, '')
+                : '';
+            if (paymentMethod === 'PICKUP_TRANSFER' &&
+                !(/^(0(?:70|80|81|90|91)\d{8})$/.test(checkoutPhone) ||
+                    /^(234(?:70|80|81|90|91)\d{8})$/.test(checkoutPhone))) {
+                showToast('Enter a valid Nigerian phone number for the transfer account.', 'error');
+                return;
+            }
             const originalPrice = cartCheckoutItems
                 ? cartCheckoutItems.reduce((total, item) => total + Number(item.expectedPrice) * item.quantity, 0)
                 : Number(product.price);
@@ -9784,11 +9818,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                             expectedPrice: item.expectedPrice
                         })),
                         checkoutEmail: checkoutEmail.trim(),
+                        ...(paymentMethod === 'PICKUP_TRANSFER' ? { checkoutPhone, buyerName: currentUser.name || '' } : {}),
                         fulfillment,
                         paymentMethod
                     }
                     : {
-                        productId, expectedPrice: originalPrice, checkoutEmail: checkoutEmail.trim(), fulfillment,
+                        productId, expectedPrice: originalPrice, checkoutEmail: checkoutEmail.trim(),
+                        ...(paymentMethod === 'PICKUP_TRANSFER' ? { checkoutPhone, buyerName: currentUser.name || '' } : {}),
+                        fulfillment,
                         paymentMethod,
                         ...(voucher ? { voucherCode: code, expectedDiscount: voucher.discount } : {})
                     };
@@ -9811,7 +9848,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     closeEscrowCheckout();
                     closeDetailModal();
                     window.alert(
-                        `Pickup order created.\n\nPickup code: ${result.data.pickupCode}\n\n` +
+                        `Pickup order created.\n\nAccount number: ${result.data.virtualAccountNumber}\n` +
+                        `Bank: ${result.data.virtualAccountBankName}\n` +
+                        `Exact transfer amount: ${formatNaira(result.data.exactAmountNGN || result.data.totalPaid)}\n` +
+                        `Pickup code: ${result.data.pickupCode}\n` +
+                        `Pay before: ${new Date(result.data.pickupExpiresAtMs).toLocaleString()}\n\n` +
                         `Pay by bank transfer only at ${station?.label || 'the selected station'}. ` +
                         `No cash is accepted. Complete the transfer within ${result.data.pickupWindowDays || 3} days; ` +
                         `otherwise the order and stock reservation are cancelled automatically.`
@@ -11061,7 +11102,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function addToCart(productId) {
-            if (currentUser?.role === 'Vendor') {
+            if (String(currentUser?.role || '').toLowerCase() === 'vendor') {
                 showToast('Vendors do not use the buyer cart.', 'info');
                 return;
             }
@@ -11096,7 +11137,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function openCartModal() {
-            if (currentUser?.role === 'Vendor') {
+            if (String(currentUser?.role || '').toLowerCase() === 'vendor') {
                 showToast('Vendors use the listing dashboard and do not have a buyer cart.', 'info');
                 return;
             }

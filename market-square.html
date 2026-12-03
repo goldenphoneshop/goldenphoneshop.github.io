@@ -133,7 +133,7 @@
         <div class="card-body"><span class="category">${escapeHtml(product.category)}</span>${boostedUntil(product)>Date.now()?'<span class="featured">Featured</span>':""}
         <h3>${escapeHtml(product.title)}</h3><p class="muted">${escapeHtml(product.shortDesc||"")}</p><div class="price">₦${Number(product.price).toLocaleString()}</div>
         <p class="muted">Sold by ${escapeHtml(product.vendorName||"Golden Eagle Vendor")} · Stock ${Number(product.stock)||0}</p>
-        <div class="card-actions"><a class="button primary" href="./index.html?productId=${encodeURIComponent(product.id)}">Pay with Flutterwave</a><a class="button" href="./index.html?productId=${encodeURIComponent(product.id)}&payment=wallet">Pay with Wallet</a><a class="button" href="./index.html?productId=${encodeURIComponent(product.id)}">Chat with Vendor</a></div>
+        <div class="card-actions">${String(currentProfile?.role||"").toLowerCase()==="vendor"?"":`<a class="button primary" href="./index.html?productId=${encodeURIComponent(product.id)}">Pay with Flutterwave</a><a class="button" href="./index.html?productId=${encodeURIComponent(product.id)}&payment=wallet">Pay with Wallet</a><a class="button" href="./index.html?productId=${encodeURIComponent(product.id)}&payment=pickup">Pay at Pickup · Transfer Only</a>`}<a class="button" href="./index.html?productId=${encodeURIComponent(product.id)}">Chat with Vendor</a></div>
         </div></article>`).join("")||'<p class="muted">No products are available in this category yet.</p>';
       status.textContent=`${visible.length} Market Square listing${visible.length===1?"":"s"}`;
     }
