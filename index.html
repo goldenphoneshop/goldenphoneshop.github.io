@@ -198,6 +198,29 @@
         #chatPage.golden-chat-fullscreen #chatSidebar {
             display: none;
         }
+        #chatPage:not(.chat-conversation-open) #chatThreadPane {
+            display: none;
+        }
+        #chatPage:not(.chat-conversation-open) #chatLayoutGrid {
+            grid-template-columns: minmax(0, 1fr);
+        }
+        #chatPage:not(.chat-conversation-open) #chatSidebar {
+            display: flex;
+            flex-direction: column;
+            min-height: calc(100dvh - 2rem);
+            min-width: 0;
+        }
+        #chatPage:not(.chat-conversation-open) #chatConversationSection {
+            display: flex;
+            flex: 1;
+            flex-direction: column;
+            min-height: 0;
+        }
+        #chatPage:not(.chat-conversation-open) #chatConversationList {
+            flex: 1;
+            max-height: none;
+            min-height: 0;
+        }
         #chatPage.golden-chat-fullscreen #chatThreadPane,
         #chatPage.golden-chat-fullscreen #chatMessages {
             height: 100%;
@@ -205,7 +228,7 @@
         }
         #chatPage.chat-contacts-open #chatLayoutGrid,
         #chatPage.golden-chat-fullscreen.chat-contacts-open #chatLayoutGrid {
-            grid-template-columns: minmax(0, 38%) minmax(0, 1fr);
+            grid-template-columns: minmax(0, 1fr);
             grid-template-rows: minmax(0, 1fr);
             height: 75dvh;
             min-height: 0;
@@ -226,17 +249,15 @@
             display: none;
         }
         #chatPage.chat-contacts-open #chatThreadPane {
-            height: 100%;
-            min-height: 0;
+            display: none;
         }
         #chatPage.chat-contacts-open #chatThreadPane > header {
             flex-wrap: wrap;
         }
-        @media (min-width: 768px) {
-            #chatPage.chat-contacts-open #chatLayoutGrid,
-            #chatPage.golden-chat-fullscreen.chat-contacts-open #chatLayoutGrid {
-                grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
-            }
+        #chatPage.chat-contacts-open #chatContactsModal,
+        #chatPage.golden-chat-fullscreen.chat-contacts-open #chatContactsModal {
+            width: 100%;
+            max-width: none;
         }
         /* Custom scrollbar */
         ::-webkit-scrollbar {
@@ -6327,6 +6348,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('chatPage').classList.remove('chat-contacts-open');
         }
 
+        function syncGoldenChatLayoutState() {
+            const page = document.getElementById('chatPage');
+            page.classList.toggle('chat-conversation-open', Boolean(activeGoldenChatId));
+        }
+
         async function loadGoldenChatContacts(uid, revision) {
             const status = document.getElementById('chatContactsStatus');
             const list = document.getElementById('chatContactsList');
@@ -6458,6 +6484,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('accountPage').classList.add('hidden');
             document.getElementById('marketplaceFooter').classList.add('hidden');
             document.getElementById('chatPage').classList.remove('hidden');
+            syncGoldenChatLayoutState();
             if (!document.getElementById('chatWalletDetails').classList.contains('hidden')) {
                 toggleChatWalletDetails();
             }
@@ -6594,6 +6621,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             activeGoldenChatLatestMessageId = null;
             goldenChatReadRequests.clear();
             releaseGoldenChatMediaUrls();
+            syncGoldenChatLayoutState();
         }
 
         function releaseGoldenChatMediaUrls() {
@@ -6701,6 +6729,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             releaseGoldenChatMediaUrls();
             activeGoldenChatId = chatId;
             activeGoldenChatData = chatData;
+            closeChatContactsModal();
+            syncGoldenChatLayoutState();
             const escrowWarning = document.getElementById('chatEscrowWarning');
             escrowWarning.classList.add('hidden');
             activeGoldenChatLatestMessageId = null;

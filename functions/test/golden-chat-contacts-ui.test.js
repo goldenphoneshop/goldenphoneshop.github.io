@@ -11,6 +11,17 @@ function extract(start, end) {
   assert.ok(first >= 0 && last > first);
   return html.slice(first, last);
 }
+
+test('Golden Chat layout uses full-width idle, contacts, and active states', () => {
+  assert.match(html, /#chatPage:not\(\.chat-conversation-open\) #chatThreadPane[\s\S]*display: none/);
+  assert.match(html, /#chatPage:not\(\.chat-conversation-open\) #chatLayoutGrid[\s\S]*grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(html, /#chatPage\.chat-contacts-open #chatLayoutGrid[\s\S]*grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(html, /syncGoldenChatLayoutState\(\)/);
+  assert.match(html, /closeChatContactsModal\(\);[\s\S]*syncGoldenChatLayoutState\(\)/);
+  assert.match(html, /id="chatConversationList"/);
+  assert.match(html, /id="chatThreadPane"/);
+});
+
 function node() {
   return {
     children: [], events: {}, textContent: '', value: '', scrollTop: 0,
