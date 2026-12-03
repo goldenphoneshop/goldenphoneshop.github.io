@@ -90,11 +90,32 @@ const FOOTBALL_LIST_CACHE_MS = 15 * 60 * 1000;
 const FOOTBALL_LIVE_DETAIL_CACHE_MS = 2 * 60 * 1000;
 const FOOTBALL_DETAIL_CACHE_MS = 24 * 60 * 60 * 1000;
 const FOOTBALL_ALERT_WINDOW_MS = 15 * 60 * 1000;
+const PICKUP_TRANSFER_DEFAULT_DAYS = 3;
 const FOOTBALL_CHALLENGE_MAX_POINTS = 1000;
 const FOOTBALL_CHALLENGE_CHOICES = new Set(["home", "draw", "away"]);
 const FOOTBALL_ACTIVE_MATCH_STATUSES = new Set([
   "NS", "TBD", "PST", "1H", "2H", "HT", "ET", "BT", "P", "LIVE"
 ]);
+
+function pickupTransferWindowMs() {
+  const configured = Number(process.env.PICKUP_TRANSFER_WINDOW_DAYS ||
+    PICKUP_TRANSFER_DEFAULT_DAYS);
+  const days = Number.isFinite(configured) && configured >= 1 && configured <= 30
+    ? Math.floor(configured)
+    : PICKUP_TRANSFER_DEFAULT_DAYS;
+  return { days, milliseconds: days * 24 * 60 * 60 * 1000 };
+}
+
+function pickupTransferOrderFields(nowMs = Date.now()) {
+  const window = pickupTransferWindowMs();
+  const pickupCode = `GE-PU-${crypto.randomBytes(5).toString("hex").toUpperCase()}`;
+  return {
+    pickupCode,
+    pickupWindowDays: window.days,
+    pickupExpiresAtMs: nowMs + window.milliseconds,
+    pickupExpiresAt: new Date(nowMs + window.milliseconds).toISOString()
+  };
+}
 
 function normalizeNigerianPhone(value) {
   const digits = String(value || "").replace(/\D/g, "");
@@ -4318,6 +4339,156 @@ exports.flutterwaveWebhook = onRequest(
   }
 );
 
+async function expirePickupTransferOrder(orderId, nowMs = Date.now()) {
+  if (typeof orderId !== "string" ||
+      !/^pickup-[A-Za-z0-9_-]{1,80}$/i.test(orderId)) {
+    throw new HttpsError("invalid-argument", "Choose a valid pickup order.");
+  }
+  const orderRef = db.collection("escrowOrders").doc(orderId);
+  return db.runTransaction(async transaction => {
+    const orderSnapshot = await transaction.get(orderRef);
+    if (!orderSnapshot.exists) throw new HttpsError("not-found", "Pickup order not found.");
+    const order = orderSnapshot.data();
+    if (order.paymentStatus !== "pending_pickup_transfer" ||
+        order.orderStatus !== "awaiting_pickup") return { expired: false, status: order.orderStatus };
+    if (!Number.isSafeInteger(order.pickupExpiresAtMs) || order.pickupExpiresAtMs > nowMs) {
+      return { expired: false, status: order.orderStatus };
+    }
+    const items = Array.isArray(order.items) && order.items.length
+      ? order.items
+      : [{ productId: order.productId, quantity: 1 }];
+    const productRefs = items.map(item => db.collection("products").doc(item.productId));
+    const productSnapshots = await Promise.all(productRefs.map(ref => transaction.get(ref)));
+    items.forEach((item, index) => {
+      const product = productSnapshots[index];
+      if (!product.exists || product.data().ownerUid !== order.vendorUid) {
+        throw new HttpsError("failed-precondition", "Pickup stock needs reconciliation.");
+      }
+      const restored = product.data().stock + item.quantity;
+      if (!Number.isSafeInteger(product.data().stock) || product.data().stock < 0 ||
+          !Number.isSafeInteger(restored)) {
+        throw new HttpsError("failed-precondition", "Pickup stock needs reconciliation.");
+      }
+      transaction.update(productRefs[index], { stock: restored });
+    });
+    if (order.voucherCode) {
+      const redemptionRef = voucherPairRef("voucherRedemptions", order.voucherCode, order.buyerUid);
+      const redemption = await transaction.get(redemptionRef);
+      if (redemption.exists && redemption.data().txRef === orderId &&
+          redemption.data().status === "RESERVED") {
+        transaction.update(redemptionRef, { status: "RELEASED" });
+      }
+    }
+    transaction.update(orderRef, {
+      status: "CANCELLED",
+      orderStatus: "cancelled",
+      paymentStatus: "cancelled_unpaid",
+      cancellationReason: "Pickup window expired without bank transfer payment",
+      stockRestoredAt: FieldValue.serverTimestamp(),
+      cancelledAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp()
+    });
+    if (typeof order.pickupCode === "string") {
+      transaction.update(db.collection("pickupTransferCodes").doc(order.pickupCode), {
+        status: "CANCELLED", updatedAt: FieldValue.serverTimestamp()
+      });
+    }
+    return { expired: true, status: "cancelled" };
+  });
+}
+
+exports.expireUnpaidPickupTransfers = onSchedule(
+  { schedule: "every 5 minutes", timeoutSeconds: 540 },
+  async () => {
+    const cutoff = Date.now();
+    let cursor = null;
+    let cancelled = 0;
+    while (true) {
+      let query = db.collection("escrowOrders")
+        .where("paymentStatus", "==", "pending_pickup_transfer")
+        .orderBy(FieldPath.documentId()).limit(100);
+      if (cursor) query = query.startAfter(cursor);
+      const batch = await query.get();
+      if (batch.empty) break;
+      for (const document of batch.docs) {
+        if (!Number.isSafeInteger(document.data().pickupExpiresAtMs) ||
+            document.data().pickupExpiresAtMs > cutoff) continue;
+        const result = await expirePickupTransferOrder(document.id, cutoff);
+        if (result.expired) cancelled += 1;
+      }
+      cursor = batch.docs[batch.docs.length - 1];
+      if (batch.docs.length < 100) break;
+    }
+    return { cancelled };
+  }
+);
+
+exports.checkPickupTransferExpiry = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  const orderId = request.data?.orderId;
+  const order = await db.collection("escrowOrders").doc(String(orderId || "")).get();
+  if (!order.exists ||
+      ![order.data().buyerUid, order.data().vendorUid].includes(auth.uid) &&
+      !isOwnerAdmin(auth)) {
+    throw new HttpsError("permission-denied", "You cannot check this pickup order.");
+  }
+  return expirePickupTransferOrder(String(orderId));
+});
+
+exports.verifyPickupTransferByCode = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  if (!isOwnerAdmin(auth)) {
+    throw new HttpsError("permission-denied", "Administrator access is required.");
+  }
+  const pickupCode = String(request.data?.pickupCode || "").trim().toUpperCase();
+  if (!/^GE-PU-[A-F0-9]{10}$/.test(pickupCode)) {
+    throw new HttpsError("invalid-argument", "Enter a valid pickup code.");
+  }
+  const codeRef = db.collection("pickupTransferCodes").doc(pickupCode);
+  return db.runTransaction(async transaction => {
+    const code = await transaction.get(codeRef);
+    if (!code.exists || code.data().status !== "ACTIVE" ||
+        !/^pickup-[A-Za-z0-9_-]{1,80}$/i.test(String(code.data().orderId || ""))) {
+      throw new HttpsError("not-found", "Pickup code not found.");
+    }
+    const orderRef = db.collection("escrowOrders").doc(code.data().orderId);
+    const orderSnapshot = await transaction.get(orderRef);
+    if (!orderSnapshot.exists) throw new HttpsError("not-found", "Pickup order not found.");
+    const order = orderSnapshot.data();
+    if (order.paymentStatus === "paid_transfer") {
+      return { status: "paid_transfer", alreadyVerified: true, orderId: orderRef.id };
+    }
+    if (order.paymentStatus !== "pending_pickup_transfer" ||
+        order.orderStatus !== "awaiting_pickup" ||
+        order.pickupCode !== pickupCode || Number(order.pickupExpiresAtMs) <= Date.now()) {
+      throw new HttpsError("failed-precondition",
+        "This pickup transfer is expired, cancelled, or already completed.");
+    }
+    if (order.voucherCode) {
+      const redemptionRef = voucherPairRef("voucherRedemptions", order.voucherCode, order.buyerUid);
+      const redemption = await transaction.get(redemptionRef);
+      if (redemption.exists && redemption.data().txRef === orderRef.id &&
+          redemption.data().status === "RESERVED") {
+        transaction.update(redemptionRef, { status: "CONSUMED" });
+      }
+    }
+    transaction.update(orderRef, {
+      status: "SHIPPED",
+      orderStatus: "ready_or_completed",
+      paymentStatus: "paid_transfer",
+      paymentMethod: "pickup_transfer",
+      pickupTransferVerifiedBy: auth.uid,
+      pickupTransferVerifiedAt: FieldValue.serverTimestamp(),
+      shippedAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp()
+    });
+    transaction.update(codeRef, {
+      status: "VERIFIED", verifiedAt: FieldValue.serverTimestamp()
+    });
+    return { status: "paid_transfer", alreadyVerified: false, orderId: orderRef.id };
+  });
+});
+
 function escrowAmountKobo(amount, allowZero = false) {
   if (typeof amount !== "number" || !Number.isFinite(amount) ||
       amount < 0 || (!allowZero && amount === 0)) {
@@ -4622,10 +4793,11 @@ exports.quoteStoreVoucher = onCall(async request => {
 async function initiateMultiItemEscrowCheckout(request, auth, secret, redirectUrl) {
   const requestedPaymentMethod = request.data?.paymentMethod;
   if (requestedPaymentMethod !== undefined &&
-      !["FLUTTERWAVE", "CASH_WALLET"].includes(requestedPaymentMethod)) {
+      !["FLUTTERWAVE", "CASH_WALLET", "PICKUP_TRANSFER"].includes(requestedPaymentMethod)) {
     throw new HttpsError("invalid-argument", "Choose a valid escrow payment method.");
   }
   const useCashWallet = requestedPaymentMethod === "CASH_WALLET";
+  const usePickupTransfer = requestedPaymentMethod === "PICKUP_TRANSFER";
   const requestedItems = request.data?.items;
   if (!Array.isArray(requestedItems) || requestedItems.length < 1 || requestedItems.length > 20) {
     throw new HttpsError("invalid-argument", "Select between 1 and 20 products.");
@@ -4711,14 +4883,23 @@ async function initiateMultiItemEscrowCheckout(request, auth, secret, redirectUr
   } else {
     throw new HttpsError("invalid-argument", "Choose a fulfillment method.");
   }
+  if (usePickupTransfer && selected.method !== "pickup") {
+    throw new HttpsError("failed-precondition",
+      "Pay at Pickup is available only with pickup-station fulfillment.");
+  }
   const email = auth.token.email_verified === true && typeof auth.token.email === "string"
     ? auth.token.email.trim()
     : typeof request.data?.checkoutEmail === "string" ? request.data.checkoutEmail.trim() : "";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
     throw new HttpsError("invalid-argument", "Enter an email address for your payment receipt.");
   }
-  const txRef = `escrow-${crypto.randomUUID()}`;
+  const txRef = `${usePickupTransfer ? "pickup" : "escrow"}-${crypto.randomUUID()}`;
   const pendingRef = db.collection("escrowPendingPayments").doc(txRef);
+  const pickupOrderRef = db.collection("escrowOrders").doc(txRef);
+  const pickupFields = usePickupTransfer ? pickupTransferOrderFields() : null;
+  const pickupCodeRef = usePickupTransfer
+    ? db.collection("pickupTransferCodes").doc(pickupFields.pickupCode)
+    : null;
   const fulfillmentKobo = escrowAmountKobo(fulfillmentFee, true);
   const pricing = await db.runTransaction(async transaction => {
     const currentSnapshots = await Promise.all(productRefs.map(ref => transaction.get(ref)));
@@ -4747,7 +4928,7 @@ async function initiateMultiItemEscrowCheckout(request, auth, secret, redirectUr
     if (!Number.isSafeInteger(totalKobo)) {
       throw new HttpsError("failed-precondition", "The cart total is too large.");
     }
-    transaction.create(pendingRef, {
+    const pendingData = {
       buyerUid: auth.uid,
       vendorUid,
       items: reservedItems,
@@ -4761,13 +4942,46 @@ async function initiateMultiItemEscrowCheckout(request, auth, secret, redirectUr
       currency: "NGN",
       email,
       status: "PENDING",
-      paymentMethod: useCashWallet ? "CASH_WALLET" : "FLUTTERWAVE",
+      paymentMethod: usePickupTransfer ? "pickup_transfer"
+        : useCashWallet ? "CASH_WALLET" : "FLUTTERWAVE",
       reservationStatus: "HELD",
       reservationExpiresAtMs: Date.now() + 15 * 60 * 1000,
       createdAt: FieldValue.serverTimestamp()
-    });
+    };
+    if (usePickupTransfer) {
+      transaction.create(pickupOrderRef, {
+        ...pendingData,
+        status: "AWAITING_PICKUP",
+        orderStatus: "awaiting_pickup",
+        paymentStatus: "pending_pickup_transfer",
+        reservationStatus: "HELD",
+        ...pickupFields,
+        createdAt: FieldValue.serverTimestamp()
+      });
+      transaction.create(pickupCodeRef, {
+        orderId: txRef, buyerUid: auth.uid, vendorUid,
+        expiresAtMs: pickupFields.pickupExpiresAtMs,
+        status: "ACTIVE",
+        createdAt: FieldValue.serverTimestamp()
+      });
+    } else {
+      transaction.create(pendingRef, pendingData);
+    }
     return { productKobo, feeKobo, totalKobo };
   });
+  if (usePickupTransfer) {
+    return {
+      checkoutUrl: null,
+      txRef,
+      pickupCode: pickupFields.pickupCode,
+      pickupWindowDays: pickupFields.pickupWindowDays,
+      pickupExpiresAtMs: pickupFields.pickupExpiresAtMs,
+      productPrice: pricing.productKobo / 100,
+      platformFee: pricing.feeKobo / 100,
+      fulfillmentFee,
+      totalPaid: pricing.totalKobo / 100
+    };
+  }
   if (useCashWallet) {
     return {
       checkoutUrl: null,
@@ -4819,10 +5033,11 @@ exports.initiateEscrowCheckout = onCall(
     const auth = requireVerifiedUser(request);
     const requestedPaymentMethod = request.data?.paymentMethod;
     if (requestedPaymentMethod !== undefined &&
-        !["FLUTTERWAVE", "CASH_WALLET"].includes(requestedPaymentMethod)) {
+        !["FLUTTERWAVE", "CASH_WALLET", "PICKUP_TRANSFER"].includes(requestedPaymentMethod)) {
       throw new HttpsError("invalid-argument", "Choose a valid escrow payment method.");
     }
     const useCashWallet = requestedPaymentMethod === "CASH_WALLET";
+    const usePickupTransfer = requestedPaymentMethod === "PICKUP_TRANSFER";
     const secret = escrowPaymentKey();
     const redirectUrl = escrowCheckoutRedirectUrl();
     if (Array.isArray(request.data?.items)) {
@@ -4888,6 +5103,10 @@ exports.initiateEscrowCheckout = onCall(
     } else {
       throw new HttpsError("invalid-argument", "Choose a fulfillment method.");
     }
+    if (usePickupTransfer && selected.method !== "pickup") {
+      throw new HttpsError("failed-precondition",
+        "Pay at Pickup is available only with pickup-station fulfillment.");
+    }
     const fulfillmentKobo = escrowAmountKobo(fulfillmentFee, true);
     const email = auth.token.email_verified === true && typeof auth.token.email === "string"
       ? auth.token.email.trim()
@@ -4895,8 +5114,13 @@ exports.initiateEscrowCheckout = onCall(
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
       throw new HttpsError("invalid-argument", "Enter an email address for your payment receipt.");
     }
-    const txRef = `escrow-${crypto.randomUUID()}`;
+    const txRef = `${usePickupTransfer ? "pickup" : "escrow"}-${crypto.randomUUID()}`;
     const pendingRef = db.collection("escrowPendingPayments").doc(txRef);
+    const pickupOrderRef = db.collection("escrowOrders").doc(txRef);
+    const pickupFields = usePickupTransfer ? pickupTransferOrderFields() : null;
+    const pickupCodeRef = usePickupTransfer
+      ? db.collection("pickupTransferCodes").doc(pickupFields.pickupCode)
+      : null;
     const productRef = db.collection("products").doc(productId);
     const pricing = await db.runTransaction(async transaction => {
       const current = await transaction.get(productRef);
@@ -4923,7 +5147,7 @@ exports.initiateEscrowCheckout = onCall(
       if (voucher) {
         transaction.set(voucher.redemptionRef, { code, buyerUid: auth.uid, txRef, status: "RESERVED" });
       }
-      transaction.create(pendingRef, {
+      const pendingData = {
         buyerUid: auth.uid,
         vendorUid: listing.ownerUid,
         productId,
@@ -4938,14 +5162,46 @@ exports.initiateEscrowCheckout = onCall(
         currency: "NGN",
         email,
         status: "PENDING",
-        paymentMethod: useCashWallet ? "CASH_WALLET" : "FLUTTERWAVE",
+        paymentMethod: usePickupTransfer ? "pickup_transfer"
+          : useCashWallet ? "CASH_WALLET" : "FLUTTERWAVE",
         reservationStatus: "HELD",
         reservationExpiresAtMs: Date.now() + 15 * 60 * 1000,
         createdAt: FieldValue.serverTimestamp()
-      });
+      };
+      if (usePickupTransfer) {
+        transaction.create(pickupOrderRef, {
+          ...pendingData,
+          items: [{ productId, productTitle: listing.title, quantity: 1,
+            unitPrice: productKobo / 100, productPrice: productKobo / 100 }],
+          status: "AWAITING_PICKUP",
+          orderStatus: "awaiting_pickup",
+          paymentStatus: "pending_pickup_transfer",
+          ...pickupFields,
+          createdAt: FieldValue.serverTimestamp()
+        });
+        transaction.create(pickupCodeRef, {
+          orderId: txRef, buyerUid: auth.uid, vendorUid: listing.ownerUid,
+          expiresAtMs: pickupFields.pickupExpiresAtMs,
+          status: "ACTIVE",
+          createdAt: FieldValue.serverTimestamp()
+        });
+      } else {
+        transaction.create(pendingRef, pendingData);
+      }
       return { productKobo, feeKobo, totalKobo, discountKobo };
     });
     const { productKobo, feeKobo, totalKobo, discountKobo } = pricing;
+    if (usePickupTransfer) {
+      return {
+        checkoutUrl: null, txRef,
+        pickupCode: pickupFields.pickupCode,
+        pickupWindowDays: pickupFields.pickupWindowDays,
+        pickupExpiresAtMs: pickupFields.pickupExpiresAtMs,
+        productPrice: productKobo / 100, originalProductPrice: priceKobo / 100,
+        discount: discountKobo / 100, platformFee: feeKobo / 100,
+        fulfillmentFee, totalPaid: totalKobo / 100
+      };
+    }
     if (useCashWallet) {
       return { checkoutUrl: null, txRef, productPrice: productKobo / 100,
         originalProductPrice: priceKobo / 100, discount: discountKobo / 100,
@@ -5951,6 +6207,12 @@ async function updateEscrowOrder(request, action) {
   }
 
   const orderRef = db.collection("escrowOrders").doc(orderId);
+  const currentOrder = await orderRef.get();
+  if (currentOrder.exists &&
+      currentOrder.data().paymentStatus === "pending_pickup_transfer" &&
+      Number(currentOrder.data().pickupExpiresAtMs) <= Date.now()) {
+    await expirePickupTransferOrder(orderId);
+  }
   return db.runTransaction(async transaction => {
     const snapshot = await transaction.get(orderRef);
     if (!snapshot.exists) throw new HttpsError("not-found", "Escrow order not found.");

@@ -971,7 +971,59 @@ test("pickup details are persisted using the selected server-side station", asyn
   }));
   assert.equal(checkout.fulfillmentFee, 0);
   assert.match(payload.meta.fulfillment.stationName, /Computer Village/);
-  await functions.verifyEscrowPayment(request("buyer", { txRef: checkout.txRef, transactionId: "123" }));
+});
+
+test("pickup transfer checkout reserves stock and cancels unpaid orders atomically", async () => {
+  let providerCalls = 0;
+  const { documents, functions } = setup(async () => {
+    providerCalls += 1;
+    throw new Error("Pickup transfers must not call Flutterwave checkout.");
+  });
+  documents.set("users/buyer", { role: "Buyer" });
+  documents.set("users/vendor", { role: "Vendor" });
+  documents.set("products/product1", { ownerUid: "vendor", title: "Phone", stock: 2, price: 7500 });
+  const checkout = await functions.initiateEscrowCheckout(request("buyer", {
+    productId: "product1", expectedPrice: 7500, checkoutEmail: "buyer@example.test",
+    paymentMethod: "PICKUP_TRANSFER",
+    fulfillment: { method: "pickup", stationId: "oshodi" }
+  }));
+  assert.equal(providerCalls, 0);
+  assert.match(checkout.pickupCode, /^GE-PU-[A-F0-9]{10}$/);
+  assert.match(checkout.txRef, /^pickup-[A-Za-z0-9_-]+$/);
+  assert.equal(documents.get("products/product1").stock, 1);
+  const order = documents.get(`escrowOrders/${checkout.txRef}`);
+  assert.equal(order.paymentMethod, "pickup_transfer");
+  assert.equal(order.paymentStatus, "pending_pickup_transfer");
+  assert.equal(order.orderStatus, "awaiting_pickup");
+  assert.equal(order.pickupWindowDays, 3);
+  order.pickupExpiresAtMs = Date.now() - 1;
+  const result = await functions.checkPickupTransferExpiry(
+    request("buyer", { orderId: checkout.txRef })
+  );
+  assert.equal(result.expired, true);
+  assert.equal(documents.get("products/product1").stock, 2);
+  assert.equal(documents.get(`escrowOrders/${checkout.txRef}`).status, "CANCELLED");
+  assert.equal(documents.get(`escrowOrders/${checkout.txRef}`).paymentStatus, "cancelled_unpaid");
+});
+
+test("admin can verify a pending pickup transfer by code", async () => {
+  const { documents, functions } = setup();
+  documents.set("users/buyer", { role: "Buyer" });
+  documents.set("users/vendor", { role: "Vendor" });
+  documents.set("products/product1", { ownerUid: "vendor", title: "Phone", stock: 1, price: 7500 });
+  const checkout = await functions.initiateEscrowCheckout(request("buyer", {
+    productId: "product1", expectedPrice: 7500, checkoutEmail: "buyer@example.test",
+    paymentMethod: "PICKUP_TRANSFER",
+    fulfillment: { method: "pickup", stationId: "ikeja" }
+  }));
+  const verified = await functions.verifyPickupTransferByCode(
+    request("admin", { pickupCode: checkout.pickupCode }, true)
+  );
+  assert.equal(verified.status, "paid_transfer");
+  const order = documents.get(`escrowOrders/${checkout.txRef}`);
+  assert.equal(order.paymentStatus, "paid_transfer");
+  assert.equal(order.orderStatus, "ready_or_completed");
+  assert.equal(order.status, "SHIPPED");
   assert.match(documents.get(`escrowOrders/${checkout.txRef}`).fulfillment.stationName, /Computer Village/);
 });
 

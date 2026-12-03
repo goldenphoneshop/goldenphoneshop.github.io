@@ -628,6 +628,10 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /pickupTransferCodes/{pickupCode} {
+      allow read, write: if false;
+    }
+
     match /escrowPaymentTransactions/{transactionId} {
       allow read, write: if false;
     }

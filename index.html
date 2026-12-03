@@ -310,7 +310,7 @@
             <!-- Action Navigation Buttons -->
             <div class="ml-auto flex flex-shrink-0 items-center gap-2 sm:gap-4">
 
-                <button type="button" onclick="openCartModal()" class="relative flex-shrink-0 px-3 py-2 text-xs font-bold rounded-lg border border-gold/50 text-gold hover:bg-gold/10 transition" aria-label="Open shopping cart">
+                <button id="headerCartButton" type="button" onclick="openCartModal()" class="relative flex-shrink-0 px-3 py-2 text-xs font-bold rounded-lg border border-gold/50 text-gold hover:bg-gold/10 transition" aria-label="Open shopping cart">
                     <i class="fa-solid fa-cart-shopping"></i>
                     <span class="hidden sm:inline ml-1">Cart</span>
                     <span id="cartItemCount" class="absolute -top-2 -right-2 min-w-5 h-5 px-1 rounded-full bg-gold text-black text-[10px] flex items-center justify-center">0</span>
@@ -387,7 +387,7 @@
                 <button type="button" onclick="toggleSideMenu(false); openQuizStore()" class="w-full flex items-center gap-3 rounded-xl px-3 py-3 text-left text-sm text-gray-200 hover:bg-darkBg hover:text-gold">
                     <i class="fa-solid fa-gamepad w-5 text-center"></i> Quiz & reaction store
                 </button>
-                <button type="button" onclick="toggleSideMenu(false); openCartModal()" class="w-full flex items-center gap-3 rounded-xl px-3 py-3 text-left text-sm text-gray-200 hover:bg-darkBg hover:text-gold">
+                <button id="sideMenuCartButton" type="button" onclick="toggleSideMenu(false); openCartModal()" class="w-full flex items-center gap-3 rounded-xl px-3 py-3 text-left text-sm text-gray-200 hover:bg-darkBg hover:text-gold">
                     <i class="fa-solid fa-cart-shopping w-5 text-center"></i> Shopping cart
                 </button>
                 <button type="button" onclick="toggleSideMenu(false); openGuidanceModal()" class="w-full flex items-center gap-3 rounded-xl px-3 py-3 text-left text-sm text-gray-200 hover:bg-darkBg hover:text-gold">
@@ -977,6 +977,10 @@
             <section id="escrowOrdersSection" class="hidden p-4 sm:p-6">
                 <h2 class="text-base font-bold text-white">Escrow orders</h2>
                 <p class="mt-1 text-xs text-gray-400">Test orders only; no live payment protection is provided.</p>
+                <div id="pickupTransferAdminTools" class="mt-3 hidden flex flex-wrap gap-2">
+                    <input id="pickupTransferCodeInput" maxlength="16" placeholder="GE-PU-XXXXXXXXXX" class="min-w-0 flex-1 rounded-lg border border-darkBorder bg-darkBg px-3 py-2 text-xs uppercase text-white">
+                    <button type="button" onclick="verifyPickupTransferCode()" class="rounded-lg border border-gold/40 px-3 py-2 text-xs font-bold text-gold">Verify transfer</button>
+                </div>
                 <button type="button" onclick="loadEscrowOrders()" class="mt-3 text-xs font-bold text-gold underline">Refresh orders</button>
                 <div id="escrowOrderList" class="mt-4 space-y-3" aria-live="polite"></div>
             </section>
@@ -1566,12 +1570,16 @@
             <p id="escrowVoucherStatus" class="text-xs text-gray-400" role="status"></p>
             <p id="escrowCheckoutTotal" class="text-sm text-gold" aria-live="polite"></p>
             <label class="block text-sm text-gray-300">Payment method
-                <select id="escrowPaymentMethod" class="mt-1 w-full rounded-lg bg-darkBg border border-darkBorder p-2 text-white">
+                <select id="escrowPaymentMethod" onchange="updateEscrowFulfillmentForm()" class="mt-1 w-full rounded-lg bg-darkBg border border-darkBorder p-2 text-white">
                     <option value="FLUTTERWAVE">Flutterwave secure checkout</option>
                     <option value="CASH_WALLET">Pay with Golden Eagle Wallet</option>
+                    <option value="PICKUP_TRANSFER">Pay at Pickup Station — Bank Transfer Only</option>
                 </select>
             </label>
-            <p id="escrowPaymentMethodHint" class="text-[11px] text-gray-400">Wallet checkout requires an activated wallet and Transaction PIN. Promotional vouchers remain Flutterwave-only.</p>
+            <p id="escrowPaymentMethodHint" class="text-[11px] text-gray-400">Wallet checkout requires an activated wallet and Transaction PIN. Pickup transfer accepts bank transfer only—no cash.</p>
+            <div id="pickupTransferNotice" class="hidden rounded-lg border border-gold/40 bg-gold/10 p-3 text-xs text-yellow-100">
+                Bank transfer only — no cash. Your items are reserved for 3 days from the purchase day. You will receive a pickup code; unpaid orders cancel automatically when the pickup window expires.
+            </div>
             <p class="text-xs text-gray-400">Fulfillment details are shared with the vendor and Flutterwave. Before dispatch, refunds include the full amount; after dispatch, only the product price is refunded. Marking a pickup ready counts as dispatch. Live refunds require support.</p>
             <div class="flex gap-3">
                 <button id="escrowCheckoutSubmit" type="submit" class="rounded-lg gold-gradient-bg px-4 py-2 font-bold text-black">Continue to payment</button>
@@ -2795,6 +2803,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         function renderAuthNav() {
             const container = document.getElementById('authNavSection');
             updatePostActionLabels();
+            updateCartVisibility();
             if (currentUser) {
                 const displayName = currentUser.name || currentUser.email || currentUser.phoneNumber || 'Marketplace User';
                 container.innerHTML = `
@@ -2834,6 +2843,15 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     </button>
                 `;
             }
+        }
+
+        function updateCartVisibility() {
+            const vendorView = currentUser?.role === 'Vendor';
+            document.getElementById('headerCartButton')?.classList.toggle('hidden', vendorView);
+            document.getElementById('sideMenuCartButton')?.classList.toggle('hidden', vendorView);
+            if (vendorView) document.getElementById('cartModal')?.classList.add('hidden');
+            document.getElementById('pickupTransferAdminTools')
+                ?.classList.toggle('hidden', !currentUser?.isAdmin);
         }
 
         function openGoldenWallet() {
@@ -4363,7 +4381,16 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const list = document.getElementById('escrowOrderList');
             list.textContent = 'Loading orders…';
             try {
-                const snapshot = await firebaseFirestore.collection('escrowOrders').where(field, '==', uid).get();
+                let snapshot = await firebaseFirestore.collection('escrowOrders').where(field, '==', uid).get();
+                const expiring = snapshot.docs
+                    .filter(doc => doc.data().paymentStatus === 'pending_pickup_transfer' &&
+                        Number(doc.data().pickupExpiresAtMs) <= Date.now());
+                if (expiring.length) {
+                    await Promise.all(expiring.map(doc =>
+                        firebaseFunctions.httpsCallable('checkPickupTransferExpiry')({ orderId: doc.id })
+                            .catch(error => console.error('Unable to expire pickup order.', error))));
+                    snapshot = await firebaseFirestore.collection('escrowOrders').where(field, '==', uid).get();
+                }
                 if (currentUser?.uid !== uid || activeAccountSection !== 'escrow') return;
                 if (snapshot.empty) {
                     list.textContent = 'No escrow orders yet.';
@@ -4373,7 +4400,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     const order = doc.data();
                     const id = escapeHtml(doc.id);
                     const pickup = order.fulfillment?.method === 'pickup';
-                    const status = escapeHtml(pickup && order.status === 'SHIPPED' ? 'Ready for pickup' : order.status || 'Unknown');
+                    const status = escapeHtml(order.orderStatus === 'awaiting_pickup'
+                        ? 'Awaiting pickup transfer'
+                        : pickup && order.status === 'SHIPPED' ? 'Ready for pickup'
+                            : order.orderStatus || order.status || 'Unknown');
                     let actions = '';
                     if (field === 'vendorUid' && order.status === 'HELD_IN_ESCROW') {
                         actions = `<button type="button" data-order-id="${id}" data-action="ship" data-pickup="${pickup}" onclick="updateEscrowOrderFromProfile(this)" class="rounded-lg border border-gold/40 px-3 py-2 font-bold text-gold">${pickup ? 'Mark ready for pickup' : 'Mark shipped'}</button>`;
@@ -4390,6 +4420,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         ${order.voucherCode ? `<p class="mt-1">Voucher ${escapeHtml(order.voucherCode)}: ${formatNaira(order.discount)} off ${formatNaira(order.originalProductPrice)}</p>` : ''}
                         ${order.fulfillment ? `<p class="mt-1">Fulfillment: ${pickup ? 'Pickup Station' : 'Home/Location Delivery'} · Fee: ${formatNaira(order.fulfillmentFee)}</p>
                         <p class="mt-1">${pickup ? escapeHtml(order.fulfillment.stationName) : `${escapeHtml(order.fulfillment.address)}, ${escapeHtml(order.fulfillment.city)}, ${escapeHtml(order.fulfillment.state)} · ${escapeHtml(order.fulfillment.phone)}${order.fulfillment.landmark ? ` · Landmark: ${escapeHtml(order.fulfillment.landmark)}` : ''}`}</p>` : ''}
+                        ${order.paymentMethod === 'pickup_transfer' ? `<p class="mt-1 font-extrabold text-gold">Pickup code: ${escapeHtml(order.pickupCode || 'Unavailable')}</p><p class="mt-1">Bank transfer only — no cash. ${order.pickupExpiresAtMs ? `Pay by ${escapeHtml(new Date(order.pickupExpiresAtMs).toLocaleString())}.` : ''}</p>` : ''}
                         <p class="mt-1 break-all text-gray-500">Order: ${id}</p>
                         <div class="mt-3 flex flex-wrap gap-2">${actions}</div>
                     </article>`;
@@ -4435,6 +4466,24 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 }
             } finally {
                 button.disabled = false;
+            }
+        }
+
+        async function verifyPickupTransferCode() {
+            if (!currentUser?.isAdmin) return;
+            const input = document.getElementById('pickupTransferCodeInput');
+            const pickupCode = input.value.trim().toUpperCase();
+            if (!/^GE-PU-[A-F0-9]{10}$/.test(pickupCode)) {
+                showToast('Enter a valid pickup code.', 'error');
+                return;
+            }
+            try {
+                const result = await firebaseFunctions.httpsCallable('verifyPickupTransferByCode')({ pickupCode });
+                showToast(`Pickup transfer ${result.data.alreadyVerified ? 'already verified' : 'verified'}.`, 'success');
+                input.value = '';
+                await loadEscrowOrders();
+            } catch (error) {
+                showToast(error.message || 'The pickup transfer could not be verified.', 'error');
             }
         }
 
@@ -9437,10 +9486,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         ${currentUser?.role === 'Buyer' && prod.ownerUid
                             ? `<button type="button" onclick="closeDetailModal(); openChatPage(this.dataset.vendorUid, this.dataset.productId)" data-vendor-uid="${escapeHtml(prod.ownerUid)}" data-product-id="${escapeHtml(prod.id)}" class="w-full rounded-xl border border-gold/40 bg-darkBg py-3 text-sm font-bold text-gold hover:bg-gold/10"><i class="fa-solid fa-message mr-2"></i>Ask Vendor if this is available · 1 coin/message</button>`
                             : ''}
-                        <button onclick="addToCart(this.dataset.productId)" data-product-id="${escapeHtml(prod.id)}" class="w-full py-3 gold-gradient-bg font-extrabold text-black rounded-xl text-sm gold-glow hover:opacity-95 transition flex items-center justify-center gap-2">
+                        ${currentUser?.role !== 'Vendor' ? `<button onclick="addToCart(this.dataset.productId)" data-product-id="${escapeHtml(prod.id)}" class="w-full py-3 gold-gradient-bg font-extrabold text-black rounded-xl text-sm gold-glow hover:opacity-95 transition flex items-center justify-center gap-2">
                             <i class="fa-solid fa-cart-plus"></i> Add to Cart
-                        </button>
-                        ${prod.ownerUid
+                        </button>` : ''}
+                        ${prod.ownerUid && currentUser?.role !== 'Vendor'
                             ? `<button type="button" onclick="startEscrowCheckout(this.dataset.productId, this)" data-product-id="${escapeHtml(prod.id)}" class="w-full rounded-xl border border-gold/40 py-3 text-sm font-bold text-gold">Pay with Escrow Protection</button>`
                             : ''}
 
@@ -9614,6 +9663,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('escrowDeliveryFields').classList.toggle('hidden', !delivery);
             document.getElementById('escrowStationField').classList.toggle('hidden', !pickup);
             document.getElementById('escrowStation').required = pickup;
+            const pickupPayment = document.getElementById('escrowPaymentMethod');
+            const pickupOption = pickupPayment?.querySelector?.('option[value="PICKUP_TRANSFER"]');
+            if (pickupOption) pickupOption.disabled = !pickup;
+            if (!pickup && pickupPayment?.value === 'PICKUP_TRANSFER') {
+                pickupPayment.value = 'FLUTTERWAVE';
+            }
+            document.getElementById('pickupTransferNotice')?.classList.toggle(
+                'hidden', !(pickup && pickupPayment?.value === 'PICKUP_TRANSFER'));
             for (const id of ['escrowDeliveryAddress', 'escrowDeliveryCity', 'escrowDeliveryState', 'escrowDeliveryPhone']) {
                 document.getElementById(id).required = delivery;
             }
@@ -9672,8 +9729,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     landmark: document.getElementById('escrowDeliveryLandmark').value.trim() };
             const fulfillmentFee = method === 'delivery' ? escrowFulfillment.homeDeliveryFee : 0;
             const paymentMethod = document.getElementById('escrowPaymentMethod')?.value || 'FLUTTERWAVE';
-            if (!['FLUTTERWAVE', 'CASH_WALLET'].includes(paymentMethod)) {
+            if (!['FLUTTERWAVE', 'CASH_WALLET', 'PICKUP_TRANSFER'].includes(paymentMethod)) {
                 showToast('Choose a payment method.', 'error');
+                return;
+            }
+            if (paymentMethod === 'PICKUP_TRANSFER' && method !== 'pickup') {
+                showToast('Choose Pickup Station before selecting transfer at pickup.', 'error');
                 return;
             }
             const originalPrice = cartCheckoutItems
@@ -9741,6 +9802,21 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     closeEscrowCheckout();
                     closeDetailModal();
                     showToast('Golden Eagle Wallet payment verified. Your escrow order is protected.', 'success');
+                    openAccountPage('escrow');
+                    return;
+                }
+                if (paymentMethod === 'PICKUP_TRANSFER') {
+                    const station = escrowFulfillment.stations.find(item =>
+                        item.id === document.getElementById('escrowStation').value);
+                    closeEscrowCheckout();
+                    closeDetailModal();
+                    window.alert(
+                        `Pickup order created.\n\nPickup code: ${result.data.pickupCode}\n\n` +
+                        `Pay by bank transfer only at ${station?.label || 'the selected station'}. ` +
+                        `No cash is accepted. Complete the transfer within ${result.data.pickupWindowDays || 3} days; ` +
+                        `otherwise the order and stock reservation are cancelled automatically.`
+                    );
+                    showToast('Pickup order created. Your pickup code is shown in Escrow orders.', 'success');
                     openAccountPage('escrow');
                     return;
                 }
@@ -10985,6 +11061,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function addToCart(productId) {
+            if (currentUser?.role === 'Vendor') {
+                showToast('Vendors do not use the buyer cart.', 'info');
+                return;
+            }
             const product = products.find(item => item.id === productId);
             if (!product) {
                 showToast('This product is no longer available.', 'error');
@@ -11016,6 +11096,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function openCartModal() {
+            if (currentUser?.role === 'Vendor') {
+                showToast('Vendors use the listing dashboard and do not have a buyer cart.', 'info');
+                return;
+            }
             renderCart();
             document.getElementById('cartModal').classList.remove('hidden');
         }
