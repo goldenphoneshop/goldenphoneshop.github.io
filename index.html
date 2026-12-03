@@ -774,7 +774,21 @@
         </section>
     </main>
     <div id="chatMessageMenu" class="fixed z-[95] hidden w-[min(360px,calc(100vw-24px))] rounded-2xl border border-darkBorder bg-darkCard p-2 shadow-2xl" role="menu" aria-label="Message actions"></div>
-    <div id="chatMessageMoreMenu" class="fixed z-[96] hidden min-w-36 rounded-xl border border-darkBorder bg-darkCard p-2 shadow-2xl" role="menu" aria-label="More message actions"></div>
+    <div id="chatMessageMoreMenu" class="fixed z-[96] hidden w-[min(180px,calc(100vw-24px))] rounded-xl border border-darkBorder bg-darkCard p-2 shadow-2xl" role="menu" aria-label="More message actions"></div>
+    <div id="chatMessageEditModal" class="fixed inset-0 z-[97] hidden items-center justify-center bg-black/75 p-4" role="dialog" aria-modal="true" aria-labelledby="chatMessageEditHeading" onclick="if (event.target === this) closeGoldenChatMessageEditor()">
+        <form id="chatMessageEditForm" class="w-full max-w-lg rounded-2xl border border-darkBorder bg-darkCard p-4 shadow-2xl" onsubmit="saveGoldenChatMessageEdit(event)">
+            <div class="flex items-center justify-between gap-3">
+                <h2 id="chatMessageEditHeading" class="text-base font-extrabold text-white">Edit message</h2>
+                <button type="button" onclick="closeGoldenChatMessageEditor()" class="rounded-lg p-2 text-gray-400 hover:text-white" aria-label="Close message editor"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <textarea id="chatMessageEditText" required maxlength="2000" rows="5" class="mt-3 w-full resize-y rounded-xl border border-darkBorder bg-darkBg px-3 py-2 text-sm text-white focus:border-gold focus:outline-none"></textarea>
+            <p id="chatMessageEditStatus" class="mt-2 hidden text-xs" role="status" aria-live="polite"></p>
+            <div class="mt-3 flex justify-end gap-2">
+                <button type="button" onclick="closeGoldenChatMessageEditor()" class="rounded-lg border border-darkBorder px-4 py-2 text-xs font-bold text-gray-300">Cancel</button>
+                <button id="chatMessageEditSave" type="submit" class="rounded-lg gold-gradient-bg px-4 py-2 text-xs font-bold text-black">Save edit</button>
+            </div>
+        </form>
+    </div>
 
     <div id="chatCoinStoreModal" class="fixed inset-0 z-[70] hidden items-center justify-center overflow-y-auto bg-black/80 p-4" role="dialog" aria-modal="true" aria-labelledby="chatCoinStoreHeading" onclick="if (event.target === this) closeChatCoinStore()">
         <section class="my-8 w-full max-w-lg rounded-2xl border border-gold/40 bg-darkCard p-5 shadow-2xl sm:p-6">
@@ -7019,6 +7033,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     text.textContent = message.text;
                     bubble.appendChild(text);
                 }
+                if (message.edited === true) {
+                    const edited = document.createElement('span');
+                    edited.className = 'ml-1 text-[9px] text-gray-500';
+                    edited.textContent = 'edited';
+                    bubble.appendChild(edited);
+                }
                 if (message.mediaPath) {
                     const media = document.createElement(
                         message.type === 'voice' ? 'audio' : message.type === 'video' ? 'video' : 'img'
@@ -7101,6 +7121,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         function showGoldenChatMessageMenu(bubble, messageId, message, chatId) {
             const own = message.senderUid === currentUser?.uid;
+            const canEdit = own && message.type === 'text' &&
+                typeof message.text === 'string' && message.text.trim();
             const label = message.type === 'voice' ? 'Voice note'
                 : message.type === 'image' ? 'Photo'
                     : message.type === 'video' ? 'Video' : String(message.text || 'Message');
@@ -7112,7 +7134,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     <button type="button" data-message-action="forward" class="rounded-lg px-2 py-2 text-xs text-white hover:bg-darkBg">Forward</button>
                     <button type="button" data-message-action="copy" class="rounded-lg px-2 py-2 text-xs text-white hover:bg-darkBg">Copy</button>
                     <button type="button" data-message-action="more" class="rounded-lg px-2 py-2 text-xs text-white hover:bg-darkBg">••• More</button>
-                    ${own ? '<button type="button" data-message-action="delete" class="col-span-4 rounded-lg px-2 py-2 text-xs font-bold text-red-300 hover:bg-red-500/10">Delete</button>' : ''}
+                    ${canEdit ? '<button type="button" data-message-action="edit" class="col-span-4 rounded-lg px-2 py-2 text-xs font-bold text-gold hover:bg-gold/10">Edit</button>' : ''}
                 </div>`;
             chatMessageMenu.classList.remove('hidden');
             const rect = bubble.getBoundingClientRect();
@@ -7150,19 +7172,21 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 }
                 closeGoldenChatMessageMenus();
             };
-            chatMessageMenu.querySelector('[data-message-action="delete"]')?.addEventListener('click', () => {
+            chatMessageMenu.querySelector('[data-message-action="edit"]')?.addEventListener('click', () => {
                 closeGoldenChatMessageMenus();
-                deleteGoldenChatMessage(chatId, messageId);
+                openGoldenChatMessageEditor(chatId, messageId, message.text);
             });
             chatMessageMenu.querySelector('[data-message-action="more"]').onclick = event => {
-                showGoldenChatMoreMenu(event.currentTarget, label, message.senderName, chatId, messageId);
+                showGoldenChatMoreMenu(event.currentTarget, label, message.senderName, chatId,
+                    messageId, own);
             };
         }
 
-        function showGoldenChatMoreMenu(anchor, label, senderName, chatId, messageId) {
+        function showGoldenChatMoreMenu(anchor, label, senderName, chatId, messageId, own) {
             chatMessageMoreMenu.innerHTML = `
                 <button type="button" data-more-action="report" class="block w-full rounded-lg px-3 py-2 text-left text-xs text-red-300 hover:bg-red-500/10">Report</button>
-                <button type="button" data-more-action="translate" class="block w-full rounded-lg px-3 py-2 text-left text-xs text-white hover:bg-darkBg">Translate</button>`;
+                <button type="button" data-more-action="translate" class="block w-full rounded-lg px-3 py-2 text-left text-xs text-white hover:bg-darkBg">Translate</button>
+                ${own ? '<button type="button" data-more-action="delete" class="mt-1 block w-full border-t border-darkBorder pt-2 rounded-lg px-3 py-2 text-left text-xs font-bold text-red-300 hover:bg-red-500/10">Delete</button>' : ''}`;
             const rect = anchor.getBoundingClientRect();
             chatMessageMoreMenu.classList.remove('hidden');
             chatMessageMoreMenu.style.left = `${Math.min(innerWidth - chatMessageMoreMenu.offsetWidth - 12,
@@ -7179,6 +7203,61 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 window.open(`https://translate.google.com/?sl=auto&tl=en&text=${encodeURIComponent(label)}&op=translate`,
                     '_blank', 'noopener,noreferrer');
             };
+            chatMessageMoreMenu.querySelector('[data-more-action="delete"]')?.addEventListener('click', () => {
+                closeGoldenChatMessageMenus();
+                deleteGoldenChatMessage(chatId, messageId);
+            });
+        }
+
+        let editingGoldenChatMessage = null;
+
+        function openGoldenChatMessageEditor(chatId, messageId, text) {
+            if (!currentUser || typeof text !== 'string') return;
+            editingGoldenChatMessage = { chatId, messageId };
+            document.getElementById('chatMessageEditText').value = text;
+            document.getElementById('chatMessageEditStatus').classList.add('hidden');
+            const modal = document.getElementById('chatMessageEditModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            document.getElementById('chatMessageEditText').focus();
+            document.getElementById('chatMessageEditText').setSelectionRange(text.length, text.length);
+        }
+
+        function closeGoldenChatMessageEditor() {
+            const modal = document.getElementById('chatMessageEditModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            editingGoldenChatMessage = null;
+        }
+
+        async function saveGoldenChatMessageEdit(event) {
+            event.preventDefault();
+            if (!editingGoldenChatMessage || !currentUser) return;
+            const text = document.getElementById('chatMessageEditText').value.trim();
+            const status = document.getElementById('chatMessageEditStatus');
+            const save = document.getElementById('chatMessageEditSave');
+            if (!text || text.length > 2000) {
+                status.textContent = 'Enter message text up to 2,000 characters.';
+                status.className = 'mt-2 text-xs text-red-300';
+                status.classList.remove('hidden');
+                return;
+            }
+            save.disabled = true;
+            try {
+                await firebaseFunctions.httpsCallable('editGoldenChatMessage')({
+                    ...editingGoldenChatMessage,
+                    text
+                });
+                closeGoldenChatMessageEditor();
+                showToast('Message updated.', 'success');
+            } catch (error) {
+                console.error('Unable to edit Golden Chat message.', error);
+                status.textContent = error.message || 'The message could not be edited.';
+                status.className = 'mt-2 text-xs text-red-300';
+                status.classList.remove('hidden');
+            } finally {
+                save.disabled = false;
+            }
         }
 
         document.addEventListener?.('pointerdown', event => {

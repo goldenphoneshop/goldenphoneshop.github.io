@@ -22,6 +22,18 @@ test('Golden Chat layout uses full-width idle, contacts, and active states', () 
   assert.match(html, /id="chatThreadPane"/);
 });
 
+test('own text message menu exposes Edit while More owns Delete, Report, and Translate', () => {
+  assert.match(html, /canEdit = own && message\.type === 'text'/);
+  assert.match(html, /data-message-action="edit"[\s\S]*>Edit</);
+  assert.doesNotMatch(html, /data-message-action="delete"/);
+  assert.match(html, /data-more-action="delete"/);
+  assert.match(html, /data-more-action="report"/);
+  assert.match(html, /data-more-action="translate"/);
+  assert.match(html, /id="chatMessageEditForm"/);
+  assert.match(html, /editGoldenChatMessage/);
+  assert.match(html, /message\.edited === true/);
+});
+
 function node() {
   return {
     children: [], events: {}, textContent: '', value: '', scrollTop: 0,

@@ -20,6 +20,9 @@ function setup() {
       const data = docs.get(this.key);
       return { exists: data !== undefined, data: () => data };
     }
+    async update(value) {
+      docs.set(this.key, { ...docs.get(this.key), ...value });
+    }
   }
   class Collection {
     constructor(key) { this.key = key; }
@@ -82,7 +85,11 @@ function setup() {
   docs.set(`goldenChats/${chatId}/messages/${parentId}`, {
     senderUid: 'bob', senderName: 'Bob', type: 'text', text: 'Original message'
   });
-  return { docs, send: context.exports.sendGoldenChatMessage };
+  return {
+    docs,
+    send: context.exports.sendGoldenChatMessage,
+    edit: context.exports.editGoldenChatMessage
+  };
 }
 
 function request(data = {}, uid = 'alice') {
@@ -129,4 +136,39 @@ test('media messages can reply while preserving existing reservation and fee beh
   assert.equal(saved.coinCost, 2);
   assert.equal(docs.has(`reservations/${chatId}_${messageId}`), false);
   assert.equal(docs.get('wallets/alice').coins, 10);
+});
+
+test('sender can edit a text message without changing coin balances', async () => {
+  const { docs, edit } = setup();
+  docs.set(`goldenChats/${chatId}/messages/${messageId}`, {
+    senderUid: 'alice', senderName: 'Alice', type: 'text',
+    text: 'Original text', coinCost: 1, createdAt: 'time'
+  });
+  docs.set(`goldenChats/${chatId}`, {
+    participantIds: ['alice', 'bob'], lastMessageId: messageId,
+    lastMessage: 'Original text', lastMessageType: 'text'
+  });
+  const result = await edit({ auth: { uid: 'alice' },
+    data: { chatId, messageId, text: 'Updated text' } });
+  assert.equal(result.edited, true);
+  assert.equal(docs.get(`goldenChats/${chatId}/messages/${messageId}`).text, 'Updated text');
+  assert.equal(docs.get(`goldenChats/${chatId}/messages/${messageId}`).edited, true);
+  assert.equal(docs.get(`goldenChats/${chatId}/messages/${messageId}`).editedAt, 'server time');
+  assert.equal(docs.get(`goldenChats/${chatId}`).lastMessage, 'Updated text');
+  assert.equal(docs.get('wallets/alice').coins, 10);
+  assert.equal(docs.get('wallets/bob').coins, 0);
+});
+
+test('editing another participant or media message is rejected', async () => {
+  const { docs, edit } = setup();
+  docs.set(`goldenChats/${chatId}/messages/${messageId}`, {
+    senderUid: 'bob', type: 'text', text: 'Their message'
+  });
+  await assert.rejects(edit({ auth: { uid: 'alice' },
+    data: { chatId, messageId, text: 'Changed' } }), error => error.code === 'permission-denied');
+  docs.set(`goldenChats/${chatId}/messages/${messageId}`, {
+    senderUid: 'alice', type: 'image', text: ''
+  });
+  await assert.rejects(edit({ auth: { uid: 'alice' },
+    data: { chatId, messageId, text: 'Changed' } }), error => error.code === 'permission-denied');
 });

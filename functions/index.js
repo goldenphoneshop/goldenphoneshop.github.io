@@ -8575,6 +8575,42 @@ exports.deleteGoldenChatMessage = onCall(async request => {
   return { deleted: true, alreadyDeleted: false };
 });
 
+exports.editGoldenChatMessage = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  const { chatId, messageId } = request.data || {};
+  const text = typeof request.data?.text === "string" ? request.data.text.trim() : "";
+  if (typeof chatId !== "string" || !/^chat_[a-f0-9]{40}$/.test(chatId) ||
+      typeof messageId !== "string" || !/^[A-Za-z0-9_-]{20}$/.test(messageId) ||
+      !text || text.length > 2000) {
+    throw new HttpsError("invalid-argument", "Enter valid Golden Chat message text.");
+  }
+  const chatRef = db.collection("goldenChats").doc(chatId);
+  const messageRef = chatRef.collection("messages").doc(messageId);
+  const [chat, message] = await Promise.all([chatRef.get(), messageRef.get()]);
+  if (!chat.exists || !chat.data().participantIds?.includes(auth.uid)) {
+    throw new HttpsError("permission-denied", "You are not a participant in this conversation.");
+  }
+  if (!message.exists) {
+    throw new HttpsError("not-found", "This message is no longer available.");
+  }
+  if (message.data().senderUid !== auth.uid || message.data().type !== "text") {
+    throw new HttpsError("permission-denied", "You can only edit your own text messages.");
+  }
+  if (message.data().text === text) return { edited: false, unchanged: true };
+  await messageRef.update({
+    text,
+    edited: true,
+    editedAt: FieldValue.serverTimestamp()
+  });
+  if (chat.data().lastMessageId === messageId) {
+    await chatRef.update({
+      lastMessage: text.slice(0, 180),
+      lastMessageType: "text"
+    });
+  }
+  return { edited: true, unchanged: false };
+});
+
 exports.markGoldenChatRead = onCall(async request => {
   const auth = requireVerifiedUser(request);
   const { chatId, messageId } = request.data || {};
