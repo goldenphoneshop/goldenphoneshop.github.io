@@ -238,8 +238,8 @@
         const bankCode = String(form.querySelector("#geWalletBank").value || "").trim();
         const accountNumber = String(form.querySelector("#geWalletWithdrawalAccount").value || "")
             .replace(/\D/g, "");
-        const beneficiaryName = String(form.querySelector("#geWalletBeneficiary").value || "")
-            .trim();
+        const beneficiaryInput = form.querySelector("#geWalletBeneficiary");
+        const beneficiaryName = String(beneficiaryInput.value || "").trim();
         const pin = String(pinInput.value || "").trim();
         if (!Number.isFinite(amount) || amount <= 0 ||
             !/^\d{3,6}$/.test(bankCode) ||
@@ -248,6 +248,11 @@
             !/^\d{4,6}$/.test(pin)) {
             setStatus(modal.querySelector("#geWalletWithdrawalStatus"),
                 "Enter a valid amount, bank, 10-digit account number, beneficiary name, and 4–6 digit PIN.", "error");
+            return;
+        }
+        if (beneficiaryInput.dataset.verifiedAccount !== `${bankCode}:${accountNumber}`) {
+            setStatus(modal.querySelector("#geWalletWithdrawalStatus"),
+                "Verify the account number so the recipient name appears before withdrawing.", "error");
             return;
         }
         const payload = {
@@ -263,13 +268,47 @@
         try {
             const result = await call("withdrawFromWallet", payload);
             setStatus(modal.querySelector("#geWalletWithdrawalStatus"),
-                `Withdrawal ${result.status === "PAID" ? "completed" : "submitted"} (${result.withdrawalId.slice(0, 12)}…).`,
+                result.status === "PAID"
+                    ? `Withdrawal sent successfully to ${beneficiaryName}.`
+                    : `Withdrawal submitted securely to ${beneficiaryName}. Status: ${result.status}.`,
                 "ok");
             await refresh();
         } catch (error) {
             setStatus(modal.querySelector("#geWalletWithdrawalStatus"),
                 error.message || "Withdrawal could not be started.", "error");
         }
+    }
+
+    let beneficiaryResolveTimer = null;
+    let beneficiaryResolveVersion = 0;
+    async function resolveBeneficiary() {
+        const bankCode = modal.querySelector("#geWalletBank").value.trim();
+        const accountInput = modal.querySelector("#geWalletWithdrawalAccount");
+        const accountNumber = accountInput.value.replace(/\D/g, "");
+        const nameInput = modal.querySelector("#geWalletBeneficiary");
+        const status = modal.querySelector("#geWalletBeneficiaryStatus");
+        const version = ++beneficiaryResolveVersion;
+        nameInput.value = "";
+        delete nameInput.dataset.verifiedAccount;
+        if (!/^\d{3,6}$/.test(bankCode) || !/^\d{10}$/.test(accountNumber)) {
+            setStatus(status, "Enter the bank and 10-digit account number to show the account name.");
+            return;
+        }
+        setStatus(status, "Verifying recipient account name…");
+        try {
+            const result = await call("resolveWalletBeneficiary", { bankCode, accountNumber });
+            if (version !== beneficiaryResolveVersion) return;
+            nameInput.value = result.accountName;
+            nameInput.dataset.verifiedAccount = `${bankCode}:${accountNumber}`;
+            setStatus(status, `Verified recipient: ${result.accountName}`, "ok");
+        } catch (error) {
+            if (version !== beneficiaryResolveVersion) return;
+            setStatus(status, error.message || "The recipient account could not be verified.", "error");
+        }
+    }
+    function scheduleBeneficiaryResolution() {
+        clearTimeout(beneficiaryResolveTimer);
+        beneficiaryResolveTimer = setTimeout(resolveBeneficiary, 450);
     }
 
     async function copyAccountNumber() {
@@ -398,8 +437,9 @@
                             </div>
                             <div class="ge-wallet-grid">
                                 <label>10-digit account number<input id="geWalletWithdrawalAccount" required data-sensitive inputmode="numeric" pattern="[0-9]{10}" maxlength="10" autocomplete="off"></label>
-                                <label>Beneficiary name<input id="geWalletBeneficiary" required maxlength="200" autocomplete="name"></label>
+                                <label>Verified account name<input id="geWalletBeneficiary" required maxlength="200" readonly autocomplete="off" placeholder="Appears after account verification"></label>
                             </div>
+                            <p id="geWalletBeneficiaryStatus" class="ge-wallet-status" role="status">Enter the bank and account number to verify the recipient.</p>
                             <label>Transaction PIN<input id="geWalletWithdrawalPin" data-sensitive required type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" autocomplete="current-password"></label>
                             <button class="ge-wallet-secondary" type="submit">Withdraw securely</button>
                             <p id="geWalletWithdrawalStatus" class="ge-wallet-status" role="status"></p>
@@ -434,6 +474,8 @@
         modal.querySelector("#geWalletActivationForm").onsubmit = activate;
         modal.querySelector("#geWalletPinForm").onsubmit = savePin;
         modal.querySelector("#geWalletWithdrawalForm").onsubmit = withdraw;
+        modal.querySelector("#geWalletBank").addEventListener("change", scheduleBeneficiaryResolution);
+        modal.querySelector("#geWalletWithdrawalAccount").addEventListener("input", scheduleBeneficiaryResolution);
         modal.querySelector("#geWalletPaymentForm").onsubmit = submitPayment;
         modal.querySelector("[data-wallet-cancel-payment]").onclick = () => closeModal();
         document.addEventListener("keydown", event => {

@@ -3495,6 +3495,60 @@ exports.getWalletBanks = onCall(
   }
 );
 
+async function resolveFlutterwaveBankAccount(bankCode, accountNumber, secret) {
+  if (!/^\d{3,6}$/.test(bankCode) || !/^\d{10}$/.test(accountNumber)) {
+    throw new HttpsError("invalid-argument",
+      "Enter a valid Nigerian bank code and 10-digit account number.");
+  }
+  const response = await fetch("https://api.flutterwave.com/v3/accounts/resolve", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ account_bank: bankCode, account_number: accountNumber }),
+    signal: AbortSignal.timeout(15000)
+  });
+  const result = await response.json().catch(() => ({}));
+  const diagnostic = providerTransferDiagnostic(
+    response.status, result, "Flutterwave could not verify the bank account."
+  );
+  const accountName = String(result.data?.account_name || "").trim().replace(/\s+/g, " ");
+  if (!response.ok || result.status !== "success" ||
+      String(result.data?.account_number || "") !== accountNumber ||
+      !accountName || accountName.length > 200) {
+    logger.error("Flutterwave wallet beneficiary resolution failed.", {
+      providerHttpStatus: diagnostic.providerHttpStatus,
+      providerStatus: diagnostic.providerStatus,
+      providerErrorCode: diagnostic.providerErrorCode,
+      providerErrorMessage: diagnostic.providerErrorMessage
+    });
+    if (/IP whitelisting|whitelist(?:ed|ing)? IP|access this service/i
+      .test(diagnostic.providerErrorMessage)) {
+      throw new HttpsError("unavailable",
+        "Bank account verification is temporarily unavailable while Flutterwave enables " +
+        "the approved static IP. Please try again after the allowlist is confirmed.");
+    }
+    throw new HttpsError("failed-precondition",
+      diagnostic.providerErrorMessage || "Flutterwave could not verify this bank account.");
+  }
+  return { bankCode, accountNumber, accountName };
+}
+
+exports.resolveWalletBeneficiary = onCall(
+  {
+    secrets: [FLW_SECRET_KEY],
+    timeoutSeconds: 30,
+    vpcConnector: "fw-connector",
+    vpcConnectorEgressSettings: "ALL_TRAFFIC"
+  },
+  async request => {
+    requireVerifiedUser(request);
+    return resolveFlutterwaveBankAccount(
+      String(request.data?.bankCode || ""),
+      String(request.data?.accountNumber || ""),
+      FLW_SECRET_KEY.value()
+    );
+  }
+);
+
 exports.createUserWallet = onCall(
   { secrets: [FLW_SECRET_KEY], timeoutSeconds: 40 },
   async request => {
@@ -3852,6 +3906,14 @@ exports.withdrawFromWallet = onCall(
         !beneficiaryName || beneficiaryName.length > 200) {
       throw new HttpsError("invalid-argument", "Enter valid bank and beneficiary details.");
     }
+    const resolvedBeneficiary = await resolveFlutterwaveBankAccount(
+      bankCode, accountNumber, FLW_SECRET_KEY.value()
+    );
+    if (resolvedBeneficiary.accountName.toLowerCase() !==
+        beneficiaryName.toLowerCase().replace(/\s+/g, " ")) {
+      throw new HttpsError("failed-precondition",
+        "The beneficiary name no longer matches the verified account. Re-enter the account details.");
+    }
     const withdrawalId = crypto.createHash("sha256")
       .update(`${auth.uid}\0${operationId}`).digest("hex");
     const withdrawalRef = db.collection("cashWalletWithdrawals").doc(withdrawalId);
@@ -3915,7 +3977,7 @@ exports.withdrawFromWallet = onCall(
         body: JSON.stringify({
           account_bank: bankCode,
           account_number: accountNumber,
-          beneficiary_name: beneficiaryName,
+          beneficiary_name: resolvedBeneficiary.accountName,
           amount: amountKobo / 100,
           currency: "NGN",
           debit_currency: "NGN",
