@@ -28,7 +28,7 @@
     .filters{display:flex;gap:.5rem;overflow-x:auto;padding:1rem 0}.filters button{white-space:nowrap}.search{display:flex;gap:.5rem}.search input,.form-control{width:100%;border:1px solid var(--line);border-radius:.75rem;background:#0a1120;color:#fff;padding:.7rem}
     .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:1rem;margin-top:1rem}.card{min-width:0;border:1px solid var(--line);border-radius:1rem;background:var(--card);overflow:hidden}
     .card img{width:100%;height:210px;object-fit:cover}.card-body{padding:1rem}.category{font-size:.72rem;color:var(--gold);font-weight:800;text-transform:uppercase}.card h3{margin:.35rem 0;font-size:1rem}.price{font-size:1.2rem;font-weight:900;color:var(--gold)}
-    .card-actions{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.8rem}.card-actions .button{flex:1;font-size:.8rem}.featured{display:inline-flex;margin-left:.4rem;border:1px solid var(--gold);border-radius:999px;padding:.15rem .4rem;color:var(--gold);font-size:.65rem}
+    .card-actions{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.8rem}.card-actions .button{flex:1;font-size:.8rem}.featured{display:inline-flex;margin-left:.4rem;border:1px solid var(--gold);border-radius:999px;padding:.15rem .4rem;color:var(--gold);font-size:.65rem}.verified-vendor{display:inline-flex;align-items:center;gap:.25rem;margin:.2rem 0;border:1px solid #60a5fa66;border-radius:999px;background:#3b82f61a;padding:.18rem .45rem;color:#bfdbfe;font-size:.68rem;font-weight:800}
     .modal{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:1rem;background:rgba(0,0,0,.78)}[hidden]{display:none!important}
     .modal-card{width:min(650px,100%);max-height:90vh;overflow:auto;border:1px solid var(--line);border-radius:1rem;background:var(--card);padding:1rem}.row{display:flex;justify-content:space-between;align-items:center;gap:.5rem}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}.field{display:block}.field span{display:block;margin-bottom:.3rem;color:var(--muted);font-size:.75rem}.field textarea{min-height:100px;resize:vertical}
     .media-picker-bar{display:flex;align-items:center;gap:.5rem;border:1px solid var(--line);border-radius:.75rem;background:#0a1120;padding:.5rem}.media-picker-bar #chooseMedia{flex:1}.add-more-media{display:grid;place-items:center;width:2.25rem;height:2.25rem;flex:0 0 auto;border:1px solid rgba(245,158,11,.7);border-radius:50%;background:rgba(245,158,11,.12);color:var(--gold);font-size:1.35rem;font-weight:900}.media-preview-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.55rem;margin:.65rem 0}.media-preview-card{position:relative;min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:.75rem;background:#0a1120}.media-preview-card img,.media-preview-card video{display:block;width:100%;height:110px;background:#000;object-fit:cover}.media-remove{position:absolute;top:.35rem;right:.35rem;z-index:2;display:grid;place-items:center;width:1.85rem;height:1.85rem;border:1px solid #fff8;border-radius:50%;background:#000d;color:#fff;font-size:1.1rem;font-weight:900;line-height:1}.media-name{overflow:hidden;margin:0;padding:.35rem .45rem;color:var(--muted);font-size:.65rem;text-overflow:ellipsis;white-space:nowrap}.status{min-height:1.3rem;margin:.6rem 0;font-size:.8rem}.footer-note{margin:2rem 0;text-align:center;font-size:.75rem;color:var(--muted)}
@@ -102,6 +102,7 @@
       chooseMedia=$("chooseMedia"),addMoreMedia=$("addMoreMedia"),closeSeller=$("closeSeller");
     const escapeHtml=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[char]));
     let currentUser=null,currentProfile=null,products=[],activeCategory="All",selectedFiles=[];
+    const vendorProfiles=new Map(),vendorProfileLoads=new Set(),kycVerifiedVendors=new Set();
     const selectedFileUrls=new Set();
     GoldenWallet.init({
       getUser:()=>currentUser,
@@ -118,6 +119,25 @@
       if(value?.seconds)return value.seconds*1000;
       return Date.parse(value)||0;
     }
+    function vendorIsVerified(uid,product=null){
+      const profile=vendorProfiles.get(uid);
+      return kycVerifiedVendors.has(uid)||product?.isVerified===true||product?.kycStatus==="approved"||
+        profile?.isVerified===true||profile?.kycStatus==="approved";
+    }
+    function verifiedBadge(uid,product=null){
+      return vendorIsVerified(uid,product)?'<span class="verified-vendor" title="Verified by Golden Eagle KYC"><i class="fa-solid fa-circle-check"></i> Verified Vendor</span>':"";
+    }
+    function loadVendorProfiles(){
+      const ids=[...new Set(products.map(product=>product.ownerUid).filter(Boolean))]
+        .filter(uid=>!vendorProfiles.has(uid)&&!vendorProfileLoads.has(uid));
+      ids.forEach(uid=>vendorProfileLoads.add(uid));
+      if(!ids.length)return;
+      Promise.all(ids.map(async uid=>{
+        try{const snapshot=await db.collection("users").doc(uid).get();vendorProfiles.set(uid,snapshot.exists?snapshot.data():{})}
+        catch(error){console.error("Unable to load vendor verification.",error);vendorProfiles.set(uid,{})}
+        finally{vendorProfileLoads.delete(uid)}
+      })).then(renderProducts);
+    }
     function renderFilters(){
       categoryFilters.innerHTML=["All",...MARKET_CATEGORIES].map(value=>`<button class="pill ${value===activeCategory?"active":""}" type="button" data-category="${value}">${value}</button>`).join("");
       categoryFilters.querySelectorAll("button").forEach(button=>button.onclick=()=>{activeCategory=button.dataset.category;renderFilters();renderProducts()});
@@ -128,11 +148,12 @@
         .sort((a,b)=>{const now=Date.now(),aLive=boostedUntil(a)>now,bLive=boostedUntil(b)>now;if(aLive!==bLive)return bLive-aLive;return String(b.createdAt).localeCompare(String(a.createdAt))});
     }
     function renderProducts(){
+      loadVendorProfiles();
       const visible=filtered();productGrid.innerHTML=visible.map(product=>`<article class="card">
         <img src="${escapeHtml(product.imageUrl||product.imageUrls?.[0]||"./Image/app-logo.jpg")}" alt="${escapeHtml(product.title)}">
         <div class="card-body"><span class="category">${escapeHtml(product.category)}</span>${boostedUntil(product)>Date.now()?'<span class="featured">Featured</span>':""}
         <h3>${escapeHtml(product.title)}</h3><p class="muted">${escapeHtml(product.shortDesc||"")}</p><div class="price">₦${Number(product.price).toLocaleString()}</div>
-        <p class="muted">Sold by ${escapeHtml(product.vendorName||"Golden Eagle Vendor")} · Stock ${Number(product.stock)||0}</p>
+        <p class="muted">Sold by ${escapeHtml(product.vendorName||"Golden Eagle Vendor")} ${verifiedBadge(product.ownerUid,product)} · Stock ${Number(product.stock)||0}</p>
         <div class="card-actions">${String(currentProfile?.role||"").toLowerCase()==="vendor"?"":`<a class="button primary" href="./index.html?productId=${encodeURIComponent(product.id)}">Pay with Flutterwave</a><a class="button" href="./index.html?productId=${encodeURIComponent(product.id)}&payment=wallet">Pay with Wallet</a><a class="button" href="./index.html?productId=${encodeURIComponent(product.id)}&payment=pickup">Pay at Pickup · Transfer Only</a>`}<a class="button" href="./index.html?productId=${encodeURIComponent(product.id)}">Chat with Vendor</a></div>
         </div></article>`).join("")||'<p class="muted">No products are available in this category yet.</p>';
       status.textContent=`${visible.length} Market Square listing${visible.length===1?"":"s"}`;
@@ -151,6 +172,11 @@
     db.collection("products").orderBy("createdAt","desc").limit(500).onSnapshot(snapshot=>{
       products=snapshot.docs.map(doc=>({id:doc.id,...doc.data()})).filter(product=>!PHONE_CATEGORIES.has(product.category));renderFilters();renderProducts();
     },error=>{console.error(error);status.textContent="Market Square products could not load."});
+    db.collection("verifiedDealers").onSnapshot(snapshot=>{
+      kycVerifiedVendors.clear();
+      snapshot.forEach(doc=>{const data=doc.data();if(data.kycVerified===true||data.isVerified===true||data.kycStatus==="approved")kycVerifiedVendors.add(doc.id)});
+      renderProducts();
+    },error=>console.error("Unable to load verified vendors.",error));
     productSearch.oninput=renderProducts;clearSearch.onclick=()=>{productSearch.value="";renderProducts()};
     sellButton.onclick=()=>{
       if(!currentUser)return location.assign("./index.html");

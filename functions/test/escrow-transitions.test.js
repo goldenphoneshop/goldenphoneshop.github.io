@@ -68,6 +68,10 @@ function setup(fetchMock) {
         async create(value) {
           assert.equal(documents.has(this.key), false);
           documents.set(this.key, value);
+        },
+        async set(value, options) {
+          documents.set(this.key,
+            options?.merge ? { ...documents.get(this.key), ...value } : value);
         }
       }) };
     },
@@ -1020,6 +1024,65 @@ test("pickup transfer checkout reserves stock and cancels unpaid orders atomical
   assert.equal(documents.get("products/product1").stock, 2);
   assert.equal(documents.get(`escrowOrders/${checkout.txRef}`).status, "CANCELLED");
   assert.equal(documents.get(`escrowOrders/${checkout.txRef}`).paymentStatus, "cancelled_unpaid");
+});
+
+test("vendor verification requires matching bank identity and is admin-reviewed", async () => {
+  const { documents, functions } = setup();
+  documents.set("users/vendor", {
+    uid: "vendor", role: "Vendor", name: "Vendor",
+    phoneNumber: "08012345678"
+  });
+  documents.set("cashWallets/vendor", {
+    status: "ACTIVE", accountName: "ADA VENDOR", bankName: "Test Bank"
+  });
+  const payload = {
+    legalName: "Ada Vendor", nin: "12345678901",
+    businessName: "Ada Devices", street: "10 Phone Street",
+    market: "Computer Village", city: "Ikeja", state: "Lagos",
+    whatsapp: "08012345678", cacNumber: "RC123",
+    idPhotoPath: "vendor_kyc/vendor/id_123.jpg",
+    selfiePhotoPath: "vendor_kyc/vendor/selfie_123.png",
+    shopPhotoPath: "vendor_kyc/vendor/shop_123.webp",
+    cacDocumentPath: "vendor_kyc/vendor/cac_123.pdf",
+    agreementAccepted: true
+  };
+  const submitted = await functions.submitVendorVerification(request("vendor", payload));
+  assert.equal(submitted.status, "pending");
+  assert.equal(documents.get("vendor_verifications/vendor").kycStatus, "pending");
+  assert.equal(documents.get("vendor_verifications/vendor").nin, "12345678901");
+  const queue = await functions.listVendorVerifications(
+    request("admin", { status: "pending" }, true)
+  );
+  assert.equal(queue.submissions[0].uid, "vendor");
+  assert.equal(queue.submissions[0].bankNameMatches, true);
+  await assert.rejects(
+    () => functions.listVendorVerifications(request("vendor", { status: "pending" })),
+    /Administrator access/
+  );
+  const reviewed = await functions.reviewVendorVerification(
+    request("admin", { uid: "vendor", decision: "approve" }, true)
+  );
+  assert.equal(reviewed.status, "approved");
+  assert.equal(documents.get("users/vendor").isVerified, true);
+  assert.equal(documents.get("users/vendor").kycStatus, "approved");
+});
+
+test("vendor verification rejects mismatched legal bank names", async () => {
+  const { documents, functions } = setup();
+  documents.set("users/vendor", { uid: "vendor", role: "Vendor" });
+  documents.set("cashWallets/vendor", {
+    status: "ACTIVE", accountName: "ANOTHER PERSON", bankName: "Test Bank"
+  });
+  await assert.rejects(() => functions.submitVendorVerification(request("vendor", {
+    legalName: "Ada Vendor", nin: "12345678901",
+    businessName: "Ada Devices", street: "10 Phone Street",
+    market: "Computer Village", city: "Ikeja", state: "Lagos",
+    whatsapp: "08012345678", idPhotoPath: "vendor_kyc/vendor/id_123.jpg",
+    selfiePhotoPath: "vendor_kyc/vendor/selfie_123.jpg",
+    shopPhotoPath: "vendor_kyc/vendor/shop_123.jpg",
+    agreementAccepted: true
+  })), /must match your full legal ID name/);
+  assert.equal(documents.has("vendor_verifications/vendor"), false);
 });
 
 test("pickup account failure restores reserved stock and cancels the order", async () => {

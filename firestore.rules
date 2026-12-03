@@ -172,7 +172,19 @@ service cloud.firestore {
           'vipTier',
           'vipExpiresAt',
           'vipTxRef',
-          'vipActivatedAt'
+          'vipActivatedAt',
+          'email',
+          'phoneNumber',
+          'phonenumber',
+          'phone',
+          'accountName',
+          'updatedAt',
+          'isVerified',
+          'kycStatus',
+          'kycSubmittedAt',
+          'kycReviewedAt',
+          'verifiedAt',
+          'verificationRejectionReason'
         ])
         && data.uid == request.auth.uid
         && data.name is string
@@ -306,7 +318,13 @@ service cloud.firestore {
           'vipTier',
           'vipExpiresAt',
           'vipTxRef',
-          'vipActivatedAt'
+          'vipActivatedAt',
+          'isVerified',
+          'kycStatus',
+          'kycSubmittedAt',
+          'kycReviewedAt',
+          'verifiedAt',
+          'verificationRejectionReason'
         ])
         && validUserProfile(request.resource.data)
         && request.resource.data.createdAt == request.time;
@@ -328,7 +346,13 @@ service cloud.firestore {
           'vipTier',
           'vipExpiresAt',
           'vipTxRef',
-          'vipActivatedAt'
+          'vipActivatedAt',
+          'isVerified',
+          'kycStatus',
+          'kycSubmittedAt',
+          'kycReviewedAt',
+          'verifiedAt',
+          'verificationRejectionReason'
         ])
         && validUserProfile(request.resource.data)
         && request.resource.data.role == resource.data.role
@@ -633,6 +657,10 @@ service cloud.firestore {
     }
 
     match /pickupTransferPayments/{transactionId} {
+      allow read, write: if false;
+    }
+
+    match /vendor_verifications/{uid} {
       allow read, write: if false;
     }
 

@@ -4705,6 +4705,225 @@ function requireEscrowAdmin(request) {
   return auth;
 }
 
+function normalizeKycName(value) {
+  return String(value || "").trim().replace(/\s+/g, " ").toLocaleUpperCase("en");
+}
+
+function validKycStoragePath(value, uid, allowPdf = false) {
+  const extensions = allowPdf ? "jpg|jpeg|png|webp|pdf" : "jpg|jpeg|png|webp";
+  return typeof value === "string" &&
+    new RegExp(`^vendor_kyc/${uid}/[A-Za-z0-9_-]+\\.(${extensions})$`).test(value);
+}
+
+exports.getVendorVerificationStatus = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  const [snapshot, profile] = await Promise.all([
+    db.collection("vendor_verifications").doc(auth.uid).get(),
+    db.collection("users").doc(auth.uid).get()
+  ]);
+  if (!snapshot.exists) {
+    const legacyVerified = profile.exists &&
+      (profile.data().isVerified === true || profile.data().kycStatus === "approved");
+    if (legacyVerified) {
+      await db.collection("verifiedDealers").doc(auth.uid).set({
+        kycVerified: true,
+        isVerified: true,
+        kycStatus: "approved",
+        restoredAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+      return { status: "approved", submitted: false };
+    }
+    return { status: "unverified", submitted: false };
+  }
+  const data = snapshot.data();
+  if (data.kycStatus === "approved") {
+    await db.collection("verifiedDealers").doc(auth.uid).set({
+      kycVerified: true,
+      isVerified: true,
+      kycStatus: "approved",
+      restoredAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+  }
+  return {
+    status: data.kycStatus || "unverified",
+    submitted: true,
+    submittedAt: data.submittedAt?.toDate?.()?.toISOString?.() || null,
+    rejectionReason: data.rejectionReason || "",
+    verifiedAt: data.verifiedAt?.toDate?.()?.toISOString?.() || null
+  };
+});
+
+exports.submitVendorVerification = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  const [profileSnapshot, walletSnapshot, payoutSnapshot] = await Promise.all([
+    db.collection("users").doc(auth.uid).get(),
+    db.collection("cashWallets").doc(auth.uid).get(),
+    db.collection("escrowVendorBankAccounts").doc(auth.uid).get()
+  ]);
+  if (!profileSnapshot.exists || profileSnapshot.data().role !== "Vendor") {
+    throw new HttpsError("permission-denied", "Only vendors can submit verification.");
+  }
+  const data = request.data || {};
+  const legalName = String(data.legalName || "").trim().replace(/\s+/g, " ");
+  const nin = String(data.nin || "").replace(/\s/g, "");
+  const businessName = String(data.businessName || "").trim().replace(/\s+/g, " ");
+  const street = String(data.street || "").trim();
+  const market = String(data.market || "").trim();
+  const city = String(data.city || "").trim();
+  const state = String(data.state || "").trim();
+  const whatsapp = normalizeNigerianPhone(data.whatsapp);
+  const cacNumber = String(data.cacNumber || "").trim().toUpperCase();
+  const paths = {
+    idPhotoPath: data.idPhotoPath,
+    selfiePhotoPath: data.selfiePhotoPath,
+    shopPhotoPath: data.shopPhotoPath,
+    cacDocumentPath: data.cacDocumentPath || null
+  };
+  if (!legalName || legalName.length > 160 ||
+      !/^\d{11}$/.test(nin) ||
+      !businessName || businessName.length > 160 ||
+      !street || street.length > 240 ||
+      !market || market.length > 160 ||
+      !city || city.length > 100 ||
+      !state || state.length > 100 ||
+      !whatsapp || cacNumber.length > 80 ||
+      data.agreementAccepted !== true ||
+      !validKycStoragePath(paths.idPhotoPath, auth.uid) ||
+      !validKycStoragePath(paths.selfiePhotoPath, auth.uid) ||
+      !validKycStoragePath(paths.shopPhotoPath, auth.uid) ||
+      (paths.cacDocumentPath !== null &&
+        !validKycStoragePath(paths.cacDocumentPath, auth.uid, true))) {
+    throw new HttpsError("invalid-argument", "Complete every required verification field.");
+  }
+  if (!walletSnapshot.exists || walletSnapshot.data().status !== "ACTIVE" ||
+      !normalizeKycName(walletSnapshot.data().accountName)) {
+    throw new HttpsError("failed-precondition",
+      "Activate your Golden Eagle bank account before submitting verification.");
+  }
+  const walletNameMatches = normalizeKycName(walletSnapshot.data().accountName) ===
+    normalizeKycName(legalName);
+  const payoutNameMatches = !payoutSnapshot.exists ||
+    normalizeKycName(payoutSnapshot.data().accountName) === normalizeKycName(legalName);
+  if (!walletNameMatches || !payoutNameMatches) {
+    throw new HttpsError("failed-precondition",
+      "Your bank account name must match your full legal ID name.");
+  }
+  const existing = await db.collection("vendor_verifications").doc(auth.uid).get();
+  if (existing.exists && ["pending", "approved"].includes(existing.data().kycStatus)) {
+    return { status: existing.data().kycStatus, alreadySubmitted: true };
+  }
+  await db.collection("vendor_verifications").doc(auth.uid).set({
+    uid: auth.uid,
+    email: String(auth.token.email || "").toLowerCase(),
+    phoneNumber: normalizeNigerianPhone(auth.token.phone_number || profileSnapshot.data().phoneNumber),
+    legalName,
+    nin,
+    ...paths,
+    businessName,
+    shopAddress: { street, market, city, state },
+    whatsapp,
+    cacNumber: cacNumber || null,
+    bankName: walletSnapshot.data().bankName || null,
+    bankAccountName: walletSnapshot.data().accountName,
+    bankNameMatches: true,
+    payoutAccountName: payoutSnapshot.exists ? payoutSnapshot.data().accountName : null,
+    agreementAccepted: true,
+    kycStatus: "pending",
+    submittedAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
+    rejectionReason: null
+  });
+  await db.collection("users").doc(auth.uid).set({
+    kycStatus: "pending",
+    kycSubmittedAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp()
+  }, { merge: true });
+  return { status: "pending", alreadySubmitted: false };
+});
+
+exports.listVendorVerifications = onCall(async request => {
+  const auth = requireEscrowAdmin(request);
+  const status = ["pending", "approved", "rejected"].includes(request.data?.status)
+    ? request.data.status : "pending";
+  const snapshot = await db.collection("vendor_verifications")
+    .where("kycStatus", "==", status).limit(100).get();
+  return {
+    adminUid: auth.uid,
+    submissions: snapshot.docs.map(doc => {
+      const data = doc.data();
+      return {
+        uid: doc.id,
+        email: data.email || "",
+        phoneNumber: data.phoneNumber || "",
+        legalName: data.legalName || "",
+        nin: data.nin || "",
+        businessName: data.businessName || "",
+        shopAddress: data.shopAddress || {},
+        whatsapp: data.whatsapp || "",
+        cacNumber: data.cacNumber || "",
+        bankAccountName: data.bankAccountName || "",
+        payoutAccountName: data.payoutAccountName || "",
+        bankNameMatches: data.bankNameMatches === true,
+        idPhotoPath: data.idPhotoPath || "",
+        selfiePhotoPath: data.selfiePhotoPath || "",
+        shopPhotoPath: data.shopPhotoPath || "",
+        cacDocumentPath: data.cacDocumentPath || null,
+        kycStatus: data.kycStatus || status,
+        rejectionReason: data.rejectionReason || "",
+        submittedAt: data.submittedAt?.toDate?.()?.toISOString?.() || null
+      };
+    })
+  };
+});
+
+exports.reviewVendorVerification = onCall(async request => {
+  const auth = requireEscrowAdmin(request);
+  const uid = String(request.data?.uid || "");
+  const decision = request.data?.decision;
+  const note = String(request.data?.note || "").trim();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid) ||
+      !["approve", "reject"].includes(decision) ||
+      (decision === "reject" && (!note || note.length > 1000))) {
+    throw new HttpsError("invalid-argument", "Choose a valid verification review.");
+  }
+  const verificationRef = db.collection("vendor_verifications").doc(uid);
+  const userRef = db.collection("users").doc(uid);
+  return db.runTransaction(async transaction => {
+    const [verification, profile] = await Promise.all([
+      transaction.get(verificationRef),
+      transaction.get(userRef)
+    ]);
+    if (!verification.exists || verification.data().kycStatus !== "pending" ||
+        !profile.exists || profile.data().role !== "Vendor") {
+      throw new HttpsError("failed-precondition",
+        "Only a pending vendor verification can be reviewed.");
+    }
+    const approved = decision === "approve";
+    transaction.update(verificationRef, {
+      kycStatus: approved ? "approved" : "rejected",
+      reviewedAt: FieldValue.serverTimestamp(),
+      reviewedBy: auth.uid,
+      rejectionReason: approved ? null : note,
+      updatedAt: FieldValue.serverTimestamp()
+    });
+    transaction.update(userRef, {
+      isVerified: approved,
+      kycStatus: approved ? "approved" : "rejected",
+      kycReviewedAt: FieldValue.serverTimestamp(),
+      verifiedAt: approved ? FieldValue.serverTimestamp() : null,
+      verificationRejectionReason: approved ? null : note,
+      updatedAt: FieldValue.serverTimestamp()
+    });
+    transaction.set(db.collection("verifiedDealers").doc(uid), {
+      kycVerified: approved,
+      isVerified: approved,
+      kycStatus: approved ? "approved" : "rejected",
+      kycReviewedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+    return { uid, status: approved ? "approved" : "rejected" };
+  });
+});
+
 exports.getEscrowAdminMetrics = onCall(async request => {
   requireEscrowAdmin(request);
   const day = new Date(Date.now() + 60 * 60 * 1000).toISOString().slice(0, 10);

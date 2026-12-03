@@ -13,6 +13,17 @@ function extract(start, end) {
   return html.slice(first, last);
 }
 
+test("vendor KYC interfaces include status, evidence, and admin review controls", () => {
+  assert.match(html, /id="vendorVerificationSettings"/);
+  assert.match(html, /id="vendorVerificationModal"/);
+  assert.match(html, /id="kycNin"[^>]*pattern="\[0-9\]\{11\}"/);
+  assert.match(html, /id="kycSelfiePhoto"/);
+  assert.match(html, /id="vendorVerificationAdminSection"/);
+  assert.match(html, /submitVendorVerification/);
+  assert.match(html, /reviewVendorVerification/);
+  assert.match(html, /profile\?\.isVerified === true \|\| profile\?\.kycStatus === 'approved'/);
+});
+
 test("checkout confirms server totals before opening Flutterwave", async () => {
   let destination = "";
   let result = { checkoutUrl: "https://checkout.flutterwave.com/v3/hosted/pay/test",

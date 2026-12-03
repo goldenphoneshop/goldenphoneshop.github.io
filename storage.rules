@@ -8,6 +8,11 @@ service firebase.storage {
           || request.auth.token.email_verified == true);
     }
 
+    function ownerAdmin() {
+      return verifiedAccount()
+        && request.auth.uid == 'LROHsLUXfEPnC6bDmSvy3vcRnNE3';
+    }
+
     function vendorAccount(userId) {
       return verifiedAccount()
         && request.auth.uid == userId
@@ -128,6 +133,20 @@ service firebase.storage {
             && request.resource.size <= 50 * 1024 * 1024));
       allow update: if false;
       allow delete: if vendorAccount(userId);
+    }
+
+    match /vendor_kyc/{userId}/{fileName} {
+      allow read: if ownerAdmin() || vendorAccount(userId);
+      allow create: if vendorAccount(userId)
+        && fileName.matches('^[A-Za-z0-9_-]+\\.(jpg|jpeg|png|webp|pdf)$')
+        && request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType.matches(
+          '^(image/(jpeg|png|webp)|application/pdf)$'
+        )
+        && (request.resource.contentType != 'application/pdf'
+          || fileName.matches('^cac_[A-Za-z0-9_-]+\\.pdf$'));
+      allow update, delete: if false;
     }
 
     match /community-media/{userId}/{postId}/{fileName} {

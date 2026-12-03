@@ -1055,6 +1055,22 @@
                     <p id="referralQualificationStatus" class="mt-1 hidden text-[10px] text-gray-300" role="status" aria-live="polite"></p>
                     <button type="button" onclick="retryReferralStatus()" class="mt-2 text-xs font-semibold text-gold underline">Refresh referral status</button>
                 </div>
+                <section id="vendorVerificationSettings" class="mt-6 max-w-lg rounded-xl border border-blue-400/40 bg-blue-500/10 p-4 hidden">
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                            <h3 class="text-sm font-extrabold text-white"><i class="fa-solid fa-circle-check mr-2 text-blue-300"></i>Vendor Verification</h3>
+                            <p id="vendorVerificationStatus" class="mt-1 text-xs text-gray-200">Loading verification status…</p>
+                        </div>
+                        <button id="getVerifiedButton" type="button" onclick="openVendorVerificationModal()" class="rounded-lg border border-blue-300/50 px-3 py-2 text-xs font-bold text-blue-200 hover:bg-blue-500/10">Get Verified</button>
+                    </div>
+                    <ol class="mt-3 list-decimal space-y-2 pl-5 text-[11px] leading-relaxed text-gray-200">
+                        <li>Verified email or phone and an activated Golden Eagle bank account whose legal account name matches your ID.</li>
+                        <li>Full legal name, 11-digit NIN, clear ID photo, and live selfie holding the ID.</li>
+                        <li>Business details, physical shop address, WhatsApp number, shopfront/stock photo, and optional CAC evidence.</li>
+                        <li>Agreement to Golden Eagle anti-fraud, delivery, escrow, and no-cash pickup rules.</li>
+                    </ol>
+                    <p id="vendorVerificationReason" class="mt-3 hidden rounded-lg border border-red-400/30 bg-red-500/10 p-2 text-xs text-red-200"></p>
+                </section>
                 <section id="vendorEscrowPayoutSettings" class="hidden mt-6 max-w-lg rounded-xl border border-darkBorder p-4">
                     <h3 class="text-sm font-extrabold text-gold">Escrow bank payouts</h3>
                     <div class="mt-3 grid grid-cols-2 gap-3">
@@ -1147,6 +1163,20 @@
                         </div>
                     </form>
                     <div id="quizAdminQuestionList" class="mt-4 space-y-2" aria-live="polite"></div>
+                </section>
+                <section id="vendorVerificationAdminSection" class="hidden mt-8 max-w-3xl border-t border-darkBorder pt-6">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h3 class="text-base font-bold text-white">Vendor Verifications</h3>
+                            <p class="mt-1 text-xs text-gray-400">Owner-admin review only. NIN and document access are restricted.</p>
+                        </div>
+                        <select id="vendorVerificationAdminFilter" onchange="loadVendorVerifications()" class="rounded-lg border border-darkBorder bg-darkBg px-3 py-2 text-xs text-white">
+                            <option value="pending">Pending Review</option>
+                            <option value="approved">Approved</option>
+                            <option value="rejected">Rejected</option>
+                        </select>
+                    </div>
+                    <div id="vendorVerificationAdminList" class="mt-4 space-y-4" aria-live="polite"></div>
                 </section>
             </section>
         </section>
@@ -1591,6 +1621,71 @@
         </form>
     </div>
 
+    <div id="vendorVerificationModal" class="fixed inset-0 z-[80] hidden items-center justify-center overflow-y-auto bg-black/85 p-4" role="dialog" aria-modal="true" aria-labelledby="vendorVerificationTitle">
+        <form id="vendorVerificationForm" onsubmit="submitVendorVerification(event)" class="my-8 w-full max-w-2xl space-y-4 rounded-2xl border border-darkBorder bg-darkCard p-5 sm:p-6">
+            <div class="flex items-start justify-between gap-3">
+                <div>
+                    <h2 id="vendorVerificationTitle" class="text-xl font-extrabold text-white">Get Verified</h2>
+                    <p class="mt-1 text-xs text-gray-400">Private KYC submission for owner-admin review. NIN and documents are never public.</p>
+                </div>
+                <button type="button" onclick="closeVendorVerificationModal()" class="text-2xl text-gray-400 hover:text-white" aria-label="Close verification form">&times;</button>
+            </div>
+            <div class="grid gap-3 sm:grid-cols-2">
+                <label class="text-xs text-gray-300">Full legal name
+                    <input id="kycLegalName" required maxlength="160" autocomplete="name" class="mt-1 w-full rounded-lg border border-darkBorder bg-darkBg p-2.5 text-sm text-white">
+                </label>
+                <label class="text-xs text-gray-300">11-digit NIN
+                    <input id="kycNin" required inputmode="numeric" pattern="[0-9]{11}" maxlength="11" autocomplete="off" class="mt-1 w-full rounded-lg border border-darkBorder bg-darkBg p-2.5 text-sm text-white">
+                </label>
+                <label class="text-xs text-gray-300">Business / shop name
+                    <input id="kycBusinessName" required maxlength="160" class="mt-1 w-full rounded-lg border border-darkBorder bg-darkBg p-2.5 text-sm text-white">
+                </label>
+                <label class="text-xs text-gray-300">WhatsApp phone
+                    <input id="kycWhatsapp" required type="tel" autocomplete="tel" placeholder="08012345678" class="mt-1 w-full rounded-lg border border-darkBorder bg-darkBg p-2.5 text-sm text-white">
+                </label>
+                <label class="text-xs text-gray-300 sm:col-span-2">Street address
+                    <input id="kycStreet" required maxlength="240" autocomplete="street-address" class="mt-1 w-full rounded-lg border border-darkBorder bg-darkBg p-2.5 text-sm text-white">
+                </label>
+                <label class="text-xs text-gray-300">Market / plaza / landmark
+                    <input id="kycMarket" required maxlength="160" class="mt-1 w-full rounded-lg border border-darkBorder bg-darkBg p-2.5 text-sm text-white">
+                </label>
+                <label class="text-xs text-gray-300">City
+                    <input id="kycCity" required maxlength="100" autocomplete="address-level2" class="mt-1 w-full rounded-lg border border-darkBorder bg-darkBg p-2.5 text-sm text-white">
+                </label>
+                <label class="text-xs text-gray-300">State
+                    <input id="kycState" required maxlength="100" autocomplete="address-level1" class="mt-1 w-full rounded-lg border border-darkBorder bg-darkBg p-2.5 text-sm text-white">
+                </label>
+                <label class="text-xs text-gray-300">CAC registration number (optional)
+                    <input id="kycCacNumber" maxlength="80" class="mt-1 w-full rounded-lg border border-darkBorder bg-darkBg p-2.5 text-sm text-white">
+                </label>
+            </div>
+            <div class="grid gap-3 sm:grid-cols-2">
+                <label class="text-xs text-gray-300">ID photo
+                    <input id="kycIdPhoto" required type="file" accept="image/jpeg,image/png,image/webp" class="mt-1 block w-full text-xs">
+                </label>
+                <label class="text-xs text-gray-300">Live selfie holding ID
+                    <input id="kycSelfiePhoto" required type="file" accept="image/jpeg,image/png,image/webp" class="mt-1 block w-full text-xs">
+                </label>
+                <label class="text-xs text-gray-300">Shopfront / stock photo
+                    <input id="kycShopPhoto" required type="file" accept="image/jpeg,image/png,image/webp" class="mt-1 block w-full text-xs">
+                </label>
+                <label class="text-xs text-gray-300">CAC document (optional)
+                    <input id="kycCacDocument" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" class="mt-1 block w-full text-xs">
+                </label>
+            </div>
+            <p class="text-[10px] text-gray-400">JPG, PNG, WebP or PDF where shown · maximum 10 MB each. Selfies should be live, clear, and show the same ID submitted.</p>
+            <label class="flex items-start gap-2 rounded-lg border border-darkBorder bg-darkBg p-3 text-xs text-gray-300">
+                <input id="kycAgreement" required type="checkbox" class="mt-0.5 accent-yellow-500">
+                <span>I agree to Golden Eagle anti-fraud checks, escrow/payment rules, truthful listings, and transfer-only no-cash pickup rules.</span>
+            </label>
+            <p id="vendorVerificationSubmitStatus" class="hidden text-xs" role="status" aria-live="polite"></p>
+            <div class="flex flex-wrap gap-3">
+                <button id="vendorVerificationSubmitButton" type="submit" class="rounded-lg gold-gradient-bg px-4 py-2.5 text-sm font-bold text-black">Submit for review</button>
+                <button type="button" onclick="closeVendorVerificationModal()" class="rounded-lg border border-darkBorder px-4 py-2.5 text-sm text-gray-300">Cancel</button>
+            </div>
+        </form>
+    </div>
+
     <div id="imageViewerModal" class="fixed inset-0 z-[60] bg-black/95 hidden flex items-center justify-center p-4" onclick="closeImageViewer()">
         <button type="button" onclick="event.stopPropagation(); closeImageViewer()" class="absolute top-4 right-4 text-white text-3xl px-3" aria-label="Close image viewer">&times;</button>
         <button id="expandedPrevButton" type="button" onclick="event.stopPropagation(); changeProductImage(-1)" class="absolute left-2 sm:left-6 text-white text-4xl px-3" aria-label="Previous image">&#8249;</button>
@@ -2004,6 +2099,9 @@
         const communityDownloadPermissionCache = new Map();
         const verifiedDealerBadgeExpiries = new Map();
         const permanentVerifiedDealerBadges = new Set();
+        const kycVerifiedVendorBadges = new Set();
+        const vendorVerificationProfiles = new Map();
+        const vendorVerificationLoads = new Set();
         let verifiedDealerBadgesUnsubscribe = null;
         let verifiedDealerBadgeExpiryTimer = null;
         let communityPostSubmitting = false;
@@ -2275,7 +2373,8 @@ function initializeFirebaseAuth() {
             let isAdmin = false;
             try {
                 const tokenResult = await user.getIdTokenResult();
-                isAdmin = tokenResult?.claims?.admin === true;
+                isAdmin = user.uid === 'LROHsLUXfEPnC6bDmSvy3vcRnNE3' ||
+                    tokenResult?.claims?.admin === true;
             } catch (error) {
                 console.error('Unable to verify the account role claims.', error);
             }
@@ -2302,6 +2401,7 @@ function initializeFirebaseAuth() {
             renderAuthNav();
             updateAccountPageHeader();
             updateHeaderVerifiedBadge();
+            if (currentUser.role === 'Vendor') loadVendorVerificationStatus();
             updateMemberFollowButtons();
             if (activeAccountSection === 'profile' &&
                 !document.getElementById('accountPage').classList.contains('hidden') &&
@@ -2744,7 +2844,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 location: typeof profile.location === 'string' ? profile.location : '',
                 gender: typeof profile.gender === 'string' ? profile.gender : '',
                 ageRange: typeof profile.ageRange === 'string' ? profile.ageRange : '',
-                description: typeof profile.description === 'string' ? profile.description : ''
+                description: typeof profile.description === 'string' ? profile.description : '',
+                isVerified: profile.isVerified === true,
+                kycStatus: typeof profile.kycStatus === 'string' ? profile.kycStatus : 'unverified',
+                verifiedAt: profile.verifiedAt || null,
+                kycRejectionReason: profile.verificationRejectionReason || ''
             };
         }
 
@@ -2759,6 +2863,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     verifiedDealerUntil: profile.verifiedDealerUntil || null,
                     verifiedDealerAutoRenew: profile.verifiedDealerAutoRenew === true,
                     verifiedDealerAutoRenewPaused: profile.verifiedDealerAutoRenewPaused === true,
+                    isVerified: profile.isVerified === true,
+                    kycStatus: profile.kycStatus || 'unverified',
                     ...getAccountProfileFields(profile)
                 };
             }
@@ -3308,8 +3414,16 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         ...currentUser,
                         verifiedDealerUntil: profile.verifiedDealerUntil || null,
                         verifiedDealerAutoRenew: profile.verifiedDealerAutoRenew === true,
-                        verifiedDealerAutoRenewPaused: profile.verifiedDealerAutoRenewPaused === true
+                        verifiedDealerAutoRenewPaused: profile.verifiedDealerAutoRenewPaused === true,
+                        isVerified: profile.isVerified === true,
+                        kycStatus: profile.kycStatus || 'unverified',
+                        verifiedAt: profile.verifiedAt || null,
+                        kycRejectionReason: profile.verificationRejectionReason || ''
                     };
+                    vendorVerificationProfiles.set(uid, {
+                        isVerified: profile.isVerified === true,
+                        kycStatus: profile.kycStatus || 'unverified'
+                    });
                     saveAccountProfile(uid, currentUser);
                     updateVerifiedDealerBadgeElements();
                     renderVerifiedDealerBadgeSettings();
@@ -3319,7 +3433,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function isVerifiedDealer(uid) {
-            if (permanentVerifiedDealerBadges.has(uid)) return true;
+            const profile = uid === currentUser?.uid ? currentUser : vendorVerificationProfiles.get(uid);
+            if (kycVerifiedVendorBadges.has(uid) || permanentVerifiedDealerBadges.has(uid) ||
+                profile?.isVerified === true || profile?.kycStatus === 'approved') return true;
             const profileExpiry = uid === currentUser?.uid
                 ? verifiedDealerUntilMs(currentUser.verifiedDealerUntil)
                 : 0;
@@ -3327,11 +3443,38 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             return untilMs > Date.now();
         }
 
-        function renderVerifiedDealerBadge(uid, profileExpiryValue = null) {
+        function renderVerifiedDealerBadge(uid, profileExpiryValue = null, profile = null) {
             if (typeof uid !== 'string' || !uid) return '';
             const profileExpiryMs = verifiedDealerUntilMs(profileExpiryValue);
-            const hidden = isVerifiedDealer(uid) || profileExpiryMs > Date.now() ? '' : ' hidden';
-            return `<span data-verified-dealer-badge="${escapeHtml(uid)}" data-verified-dealer-until="${profileExpiryMs}" class="inline-flex flex-shrink-0 items-center gap-1 rounded-full border border-gold/40 bg-gold/10 px-2 py-0.5 text-[9px] font-bold text-gold${hidden}" title="Purchased marketplace badge; it is not independent identity or business verification." aria-label="Marketplace Dealer"><i class="fa-solid fa-certificate" aria-hidden="true"></i>Dealer Badge</span>`;
+            const approved = profile?.isVerified === true || profile?.kycStatus === 'approved';
+            const hidden = approved || isVerifiedDealer(uid) || profileExpiryMs > Date.now() ? '' : ' hidden';
+            return `<span data-verified-dealer-badge="${escapeHtml(uid)}" data-verified-dealer-until="${profileExpiryMs}" class="inline-flex flex-shrink-0 items-center gap-1 rounded-full border border-blue-400/50 bg-blue-500/10 px-2 py-0.5 text-[9px] font-extrabold text-blue-200${hidden}" title="Verified by Golden Eagle KYC or existing dealer verification." aria-label="Verified Vendor"><i class="fa-solid fa-circle-check" aria-hidden="true"></i>Verified</span>`;
+        }
+
+        function loadVendorVerificationProfiles(uids) {
+            const pending = [...new Set(uids.filter(uid => typeof uid === 'string' && uid))]
+                .filter(uid => !vendorVerificationProfiles.has(uid) && !vendorVerificationLoads.has(uid));
+            pending.forEach(uid => vendorVerificationLoads.add(uid));
+            if (!pending.length) return;
+            Promise.all(pending.map(async uid => {
+                try {
+                    const snapshot = await firebaseFirestore.collection('users').doc(uid).get();
+                    const profile = snapshot.exists ? snapshot.data() : {};
+                    vendorVerificationProfiles.set(uid, {
+                        isVerified: profile.isVerified === true,
+                        kycStatus: profile.kycStatus || 'unverified'
+                    });
+                } catch (error) {
+                    console.error('Unable to load vendor verification badge.', error);
+                    vendorVerificationProfiles.set(uid, { isVerified: false, kycStatus: 'unverified' });
+                } finally {
+                    vendorVerificationLoads.delete(uid);
+                }
+            })).then(() => {
+                updateVerifiedDealerBadgeElements();
+                if (typeof renderProducts === 'function') renderProducts();
+                if (typeof renderCommunityPosts === 'function') renderCommunityPosts();
+            });
         }
 
         function updateVerifiedDealerBadgeElements() {
@@ -3384,7 +3527,13 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 .onSnapshot(snapshot => {
                     verifiedDealerBadgeExpiries.clear();
                     permanentVerifiedDealerBadges.clear();
+                    kycVerifiedVendorBadges.clear();
                     snapshot.forEach(doc => {
+                        if (doc.data().kycVerified === true ||
+                            doc.data().isVerified === true ||
+                            doc.data().kycStatus === 'approved') {
+                            kycVerifiedVendorBadges.add(doc.id);
+                        }
                         if (doc.data().permanent === true) {
                             permanentVerifiedDealerBadges.add(doc.id);
                             return;
@@ -3422,6 +3571,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function renderCommunityPosts() {
+            loadVendorVerificationProfiles(communityPosts.map(post => post.ownerUid));
             renderCommunityPostCards(communityPosts, document.getElementById('communityPostGrid'),
                 document.getElementById('communityPostEmpty'));
         }
@@ -4343,6 +4493,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 'hidden',
                 !isAppSettings || !currentUser.isAdmin
             );
+            document.getElementById('vendorVerificationAdminSection').classList.toggle(
+                'hidden',
+                !isAppSettings || !currentUser.isAdmin
+            );
             if (isEscrow) {
                 if (accountConnectionsUnsubscribe) accountConnectionsUnsubscribe();
                 accountConnectionsUnsubscribe = null;
@@ -4364,7 +4518,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     currentUser.followingPrivate === true;
                 if (accountConnectionsUnsubscribe) accountConnectionsUnsubscribe();
                 accountConnectionsUnsubscribe = null;
-                if (currentUser.isAdmin) loadQuizAdminQuestions();
+                if (currentUser.isAdmin) {
+                    loadQuizAdminQuestions();
+                    loadVendorVerifications();
+                }
                 return;
             }
             if (isProfile) {
@@ -4532,6 +4689,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('profileSettingsStatus').classList.add('hidden');
             updateProfileCompletionStatus();
             renderVerifiedDealerBadgeSettings();
+            loadVendorVerificationStatus();
             loadReferralInfo();
             loadVendorEscrowPayoutSettings();
         }
@@ -4867,13 +5025,256 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const publicExpiry = verifiedDealerBadgeExpiries.get(currentUser.uid) || 0;
             const activeUntil = Math.max(profileExpiry, publicExpiry);
             const permanent = permanentVerifiedDealerBadges.has(currentUser.uid);
-            const isActive = permanent || activeUntil > Date.now();
+            const kycVerified = isVerifiedDealer(currentUser.uid) &&
+                (kycVerifiedVendorBadges.has(currentUser.uid) || currentUser.isVerified === true ||
+                    currentUser.kycStatus === 'approved');
+            const isActive = kycVerified || permanent || activeUntil > Date.now();
             const status = document.getElementById('verifiedDealerBadgeStatus');
-            status.textContent = permanent
-                ? 'Your permanent verification badge is active for this exact account.'
+            status.textContent = kycVerified
+                ? 'Your Golden Eagle KYC verification is approved and your Verified Vendor badge is active.'
+                : permanent
+                    ? 'Your permanent verification badge is active for this exact account.'
                 : isActive
                     ? `Your owner-approved badge is active until ${new Date(activeUntil).toLocaleString()}.`
                 : 'Your badge is not active. Contact marketplace support to request manual identity and business review.';
+        }
+
+        async function loadVendorVerificationStatus() {
+            const section = document.getElementById('vendorVerificationSettings');
+            if (!section || !currentUser) return;
+            const isVendor = currentUser.role === 'Vendor';
+            section.classList.toggle('hidden', !isVendor);
+            if (!isVendor) return;
+            const status = document.getElementById('vendorVerificationStatus');
+            const reason = document.getElementById('vendorVerificationReason');
+            const button = document.getElementById('getVerifiedButton');
+            status.textContent = 'Loading verification status…';
+            reason.classList.add('hidden');
+            try {
+                const result = await firebaseFunctions.httpsCallable('getVendorVerificationStatus')();
+                const state = result.data?.status || (currentUser.isVerified ? 'approved' : 'unverified');
+                const labels = {
+                    unverified: 'Unverified',
+                    pending: 'Pending Review',
+                    approved: 'Verified',
+                    rejected: 'Rejected'
+                };
+                status.textContent = labels[state] || 'Unverified';
+                status.className = `mt-1 text-xs font-bold ${
+                    state === 'approved' ? 'text-green-300'
+                        : state === 'pending' ? 'text-yellow-200'
+                            : state === 'rejected' ? 'text-red-300' : 'text-gray-200'
+                }`;
+                button.disabled = state === 'pending' || state === 'approved';
+                button.textContent = state === 'approved' ? 'Verified'
+                    : state === 'pending' ? 'Under Review' : 'Get Verified';
+                if (state === 'rejected' && result.data?.rejectionReason) {
+                    reason.textContent = `Rejection reason: ${result.data.rejectionReason}`;
+                    reason.classList.remove('hidden');
+                }
+            } catch (error) {
+                status.textContent = 'Verification status could not load.';
+                console.error('Unable to load vendor verification status.', error);
+            }
+        }
+
+        function openVendorVerificationModal() {
+            if (currentUser?.role !== 'Vendor') {
+                showToast('Only Vendors can submit business verification.', 'error');
+                return;
+            }
+            document.getElementById('kycLegalName').value = currentUser.name || '';
+            document.getElementById('kycWhatsapp').value = currentUser.phoneNumber || currentUser.phone || '';
+            document.getElementById('vendorVerificationSubmitStatus').classList.add('hidden');
+            document.getElementById('vendorVerificationModal').classList.remove('hidden');
+            document.getElementById('vendorVerificationModal').classList.add('flex');
+        }
+
+        function closeVendorVerificationModal() {
+            const modal = document.getElementById('vendorVerificationModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function validateKycFile(file, allowPdf = false) {
+            if (!(file instanceof File) || !file.size || file.size > 10 * 1024 * 1024) {
+                throw new Error('Each verification file must be non-empty and no larger than 10 MB.');
+            }
+            const allowed = allowPdf
+                ? ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
+                : ['image/jpeg', 'image/png', 'image/webp'];
+            if (!allowed.includes(file.type)) throw new Error('Choose a supported verification file type.');
+        }
+
+        async function uploadVendorKycFile(inputId, prefix, allowPdf = false) {
+            const file = document.getElementById(inputId).files[0];
+            if (!file) throw new Error('Choose every required verification file.');
+            validateKycFile(file, allowPdf);
+            const extensions = {
+                'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
+                'application/pdf': 'pdf'
+            };
+            const random = crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') :
+                `${Date.now()}_${Math.random().toString(36).slice(2)}`;
+            const ref = firebaseStorage.ref(
+                `vendor_kyc/${currentUser.uid}/${prefix}_${random}.${extensions[file.type]}`
+            );
+            await ref.put(file, { contentType: file.type });
+            return { path: ref.fullPath, ref };
+        }
+
+        async function submitVendorVerification(event) {
+            event.preventDefault();
+            if (currentUser?.role !== 'Vendor') return;
+            const status = document.getElementById('vendorVerificationSubmitStatus');
+            const button = document.getElementById('vendorVerificationSubmitButton');
+            status.classList.remove('hidden');
+            status.className = 'text-xs text-yellow-200';
+            status.textContent = 'Uploading private verification files securely…';
+            button.disabled = true;
+            const uploaded = [];
+            try {
+                const idPhoto = await uploadVendorKycFile('kycIdPhoto', 'id');
+                uploaded.push(idPhoto.ref);
+                const selfiePhoto = await uploadVendorKycFile('kycSelfiePhoto', 'selfie');
+                uploaded.push(selfiePhoto.ref);
+                const shopPhoto = await uploadVendorKycFile('kycShopPhoto', 'shop');
+                uploaded.push(shopPhoto.ref);
+                let cacDocument = null;
+                if (document.getElementById('kycCacDocument').files[0]) {
+                    cacDocument = await uploadVendorKycFile('kycCacDocument', 'cac', true);
+                    uploaded.push(cacDocument.ref);
+                }
+                const whatsapp = String(document.getElementById('kycWhatsapp').value || '')
+                    .replace(/\D/g, '');
+                if (!/^(0(?:70|80|81|90|91)\d{8}|234(?:70|80|81|90|91)\d{8})$/.test(whatsapp)) {
+                    throw new Error('Enter a valid Nigerian WhatsApp number.');
+                }
+                status.textContent = 'Saving submission for admin review…';
+                await firebaseFunctions.httpsCallable('submitVendorVerification')({
+                    legalName: document.getElementById('kycLegalName').value.trim(),
+                    nin: document.getElementById('kycNin').value.trim(),
+                    businessName: document.getElementById('kycBusinessName').value.trim(),
+                    street: document.getElementById('kycStreet').value.trim(),
+                    market: document.getElementById('kycMarket').value.trim(),
+                    city: document.getElementById('kycCity').value.trim(),
+                    state: document.getElementById('kycState').value.trim(),
+                    whatsapp,
+                    cacNumber: document.getElementById('kycCacNumber').value.trim(),
+                    idPhotoPath: idPhoto.path,
+                    selfiePhotoPath: selfiePhoto.path,
+                    shopPhotoPath: shopPhoto.path,
+                    cacDocumentPath: cacDocument?.path || null,
+                    agreementAccepted: document.getElementById('kycAgreement').checked
+                });
+                status.className = 'text-xs text-green-300';
+                status.textContent = 'Verification submitted. Your private documents are pending owner-admin review.';
+                document.getElementById('vendorVerificationForm').reset();
+                await loadVendorVerificationStatus();
+            } catch (error) {
+                console.error('Unable to submit vendor verification.', error);
+                await Promise.all(uploaded.map(ref => ref.delete().catch(cleanupError =>
+                    console.error('Unable to remove an unsubmitted KYC file.', cleanupError))));
+                status.className = 'text-xs text-red-300';
+                status.textContent = error.message || 'Verification could not be submitted.';
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        async function vendorKycMediaUrl(path) {
+            if (!path) return '';
+            return firebaseStorage.ref(path).getDownloadURL();
+        }
+
+        async function loadVendorVerifications() {
+            if (!currentUser?.isAdmin) return;
+            const list = document.getElementById('vendorVerificationAdminList');
+            list.textContent = 'Loading vendor submissions…';
+            try {
+                const status = document.getElementById('vendorVerificationAdminFilter').value;
+                const result = await firebaseFunctions.httpsCallable('listVendorVerifications')({ status });
+                const submissions = Array.isArray(result.data?.submissions) ? result.data.submissions : [];
+                if (!submissions.length) {
+                    list.textContent = 'No vendor verifications in this queue.';
+                    return;
+                }
+                list.replaceChildren(...await Promise.all(submissions.map(async item => {
+                    const card = document.createElement('article');
+                    card.className = 'rounded-xl border border-darkBorder bg-darkBg p-4 text-xs text-gray-300';
+                    const address = item.shopAddress || {};
+                    card.innerHTML = `
+                        <div class="flex flex-wrap items-start justify-between gap-3">
+                            <div><h4 class="text-sm font-bold text-white">${escapeHtml(item.businessName)}</h4><p>${escapeHtml(item.legalName)} · ${escapeHtml(item.email)} · ${escapeHtml(item.phoneNumber)}</p></div>
+                            <span class="rounded-full border border-blue-400/30 px-2 py-1 font-bold uppercase text-blue-200">${escapeHtml(item.kycStatus)}</span>
+                        </div>
+                        <dl class="mt-3 grid gap-2 sm:grid-cols-2">
+                            <div><dt class="text-gray-500">NIN</dt><dd class="break-all font-mono text-white">${escapeHtml(item.nin)}</dd></div>
+                            <div><dt class="text-gray-500">WhatsApp</dt><dd class="text-white">${escapeHtml(item.whatsapp)}</dd></div>
+                            <div><dt class="text-gray-500">Bank account name</dt><dd class="text-white">${escapeHtml(item.bankAccountName)}</dd><dd class="${item.bankNameMatches ? 'text-green-300' : 'text-red-300'}">${item.bankNameMatches ? 'Matches legal name' : 'Mismatch'}</dd></div>
+                            <div><dt class="text-gray-500">CAC</dt><dd class="text-white">${escapeHtml(item.cacNumber || 'Not provided')}</dd></div>
+                            <div class="sm:col-span-2"><dt class="text-gray-500">Shop address</dt><dd class="text-white">${escapeHtml([address.street, address.market, address.city, address.state].filter(Boolean).join(', '))}</dd></div>
+                        </dl>
+                        <div class="mt-3 flex flex-wrap gap-2" data-kyc-media></div>
+                        ${item.rejectionReason ? `<p class="mt-2 text-red-300">Reason: ${escapeHtml(item.rejectionReason)}</p>` : ''}
+                        ${item.kycStatus === 'pending' ? '<div class="mt-4 flex flex-wrap gap-2"><button type="button" data-kyc-decision="approve" class="rounded-lg bg-green-600 px-3 py-2 font-bold text-white">Approve</button><button type="button" data-kyc-decision="reject" class="rounded-lg bg-red-600 px-3 py-2 font-bold text-white">Reject</button></div>' : ''}`;
+                    const media = card.querySelector('[data-kyc-media]');
+                    const links = [
+                        ['ID photo', item.idPhotoPath],
+                        ['Live selfie holding ID', item.selfiePhotoPath],
+                        ['Shop / stock photo', item.shopPhotoPath],
+                        ['CAC document', item.cacDocumentPath]
+                    ].filter(([, path]) => path);
+                    for (const [label, path] of links) {
+                        try {
+                            const url = await vendorKycMediaUrl(path);
+                            const link = document.createElement('a');
+                            link.href = url;
+                            link.target = '_blank';
+                            link.rel = 'noopener noreferrer';
+                            link.className = 'rounded-lg border border-blue-400/30 px-3 py-2 font-bold text-blue-200';
+                            link.textContent = label;
+                            media.appendChild(link);
+                        } catch (error) {
+                            const unavailable = document.createElement('span');
+                            unavailable.className = 'text-red-300';
+                            unavailable.textContent = `${label} unavailable`;
+                            media.appendChild(unavailable);
+                        }
+                    }
+                    card.querySelectorAll('[data-kyc-decision]').forEach(button => {
+                        button.addEventListener('click', () => reviewVendorVerification(item.uid, button.dataset.kycDecision));
+                    });
+                    return card;
+                })));
+            } catch (error) {
+                console.error('Unable to load vendor verifications.', error);
+                list.textContent = error.message || 'Vendor verifications could not be loaded.';
+            }
+        }
+
+        async function reviewVendorVerification(uid, decision) {
+            if (!currentUser?.isAdmin) return;
+            let note = '';
+            if (decision === 'reject') {
+                note = window.prompt('Enter the rejection reason shown to this vendor:', '');
+                if (note === null) return;
+                if (!note.trim()) {
+                    showToast('A rejection reason is required.', 'error');
+                    return;
+                }
+            } else if (!window.confirm('Approve this vendor as KYC verified?')) {
+                return;
+            }
+            try {
+                await firebaseFunctions.httpsCallable('reviewVendorVerification')({
+                    uid, decision, note: note.trim()
+                });
+                showToast(decision === 'approve' ? 'Vendor verification approved.' : 'Vendor verification rejected.', 'success');
+                await loadVendorVerifications();
+            } catch (error) {
+                showToast(error.message || 'The verification review could not be saved.', 'error');
+            }
         }
 
         async function loadReferralInfo() {
@@ -5313,7 +5714,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             title.appendChild(document.createTextNode(name));
             if (role === 'Vendor') {
                 const badgeHolder = document.createElement('span');
-                badgeHolder.innerHTML = renderVerifiedDealerBadge(profileUid, profile.verifiedDealerUntil);
+                badgeHolder.innerHTML = renderVerifiedDealerBadge(
+                    profileUid, profile.verifiedDealerUntil, profile
+                );
                 if (badgeHolder.firstElementChild) title.appendChild(badgeHolder.firstElementChild);
             }
             const roleLabel = document.createElement('p');
@@ -5369,9 +5772,13 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     verifiedDealerBadgeExpiries.get(profileUid) || 0
                 );
                 const badgeIsPermanent = permanentVerifiedDealerBadges.has(profileUid);
-                const badgeIsActive = badgeIsPermanent || badgeExpiryMs > Date.now();
+                const badgeIsKyc = kycVerifiedVendorBadges.has(profileUid) ||
+                    profile.isVerified === true || profile.kycStatus === 'approved';
+                const badgeIsActive = badgeIsKyc || badgeIsPermanent || badgeExpiryMs > Date.now();
                 badgeStatus.textContent = badgeIsActive
-                    ? badgeIsPermanent
+                    ? badgeIsKyc
+                        ? 'Golden Eagle KYC verification is approved.'
+                        : badgeIsPermanent
                         ? 'Permanent verified account badge is active.'
                         : `Verified Dealer Badge active until ${new Date(badgeExpiryMs).toLocaleString()}.`
                     : 'No active Dealer Badge. Contact support to request owner review.';
@@ -5632,6 +6039,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 list.appendChild(empty);
                 return;
             }
+            loadVendorVerificationProfiles(profileDocs.map(profileDoc => profileDoc.id));
 
             profileDocs.forEach(profileDoc => {
                 const profile = profileDoc.data();
@@ -5651,6 +6059,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 const displayName = document.createElement('p');
                 displayName.className = 'truncate text-sm font-bold text-white';
                 displayName.textContent = typeof name === 'string' && name.trim() ? name.trim() : 'Marketplace member';
+                if (role === 'Vendor') {
+                    const badgeHolder = document.createElement('span');
+                    badgeHolder.className = 'ml-2';
+                    badgeHolder.innerHTML = renderVerifiedDealerBadge(profileDoc.id);
+                    if (badgeHolder.firstElementChild) displayName.appendChild(badgeHolder.firstElementChild);
+                }
                 const roleLabel = document.createElement('p');
                 roleLabel.className = 'text-[10px] font-semibold uppercase tracking-wide text-gold';
                 roleLabel.textContent = role;
@@ -8865,6 +9279,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 ? products.filter(product => product.ownerUid && followedVendorIds.has(product.ownerUid) &&
                     !MARKET_SQUARE_CATEGORIES.has(product.category))
                 : products.filter(product => !MARKET_SQUARE_CATEGORIES.has(product.category));
+            loadVendorVerificationProfiles(sourceProducts.map(product => product.ownerUid));
             const now = Date.now();
             if (productBoostExpiryTimer) {
                 clearTimeout(productBoostExpiryTimer);
