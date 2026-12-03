@@ -182,7 +182,7 @@
         if(images.length+videos.length!==selectedFiles.length||videos.length>1)throw new Error("Choose photos and no more than one video.");
         if(images.some(file=>!/^image\/(jpeg|png|webp|gif)$/.test(file.type)||file.size<=0||file.size>5*1024*1024))throw new Error("Each photo must be JPG, PNG, WebP, or GIF and no larger than 5 MB.");
         if(videos.some(file=>!/^video\/(mp4|webm|quicktime)$/.test(file.type)||file.size<=0||file.size>50*1024*1024))throw new Error("Vendor videos must be MP4, WebM, or MOV and no larger than 50 MB.");
-        if(videos[0]&&await videoDuration(videos[0])>120)throw new Error("Vendor videos must be 2 minutes or shorter.");
+        if(videos[0]&&await videoDuration(videos[0])>60)throw new Error("Vendor videos must be 1 minute or shorter.");
         sellerStatus.textContent="Uploading securely…";
         const id=`prod-${Date.now()}`,imageUrls=[],uploaded=[];
         let videoUrl="";
