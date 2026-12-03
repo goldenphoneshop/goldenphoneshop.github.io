@@ -17,7 +17,7 @@
   <style>
     :root{color-scheme:dark;--bg:#080d16;--card:#111a2a;--card2:#182235;--line:#29364d;--gold:#f59e0b;--muted:#98a5ba}
     *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#17243a 0,var(--bg) 48%);color:#f7f9fc;font-family:Inter,system-ui,sans-serif}
-    button,input,select,textarea{font:inherit}button{cursor:pointer}a{color:inherit;text-decoration:none}
+    button,input,select,textarea{font:inherit}button{cursor:pointer}a{color:inherit;text-decoration:none}.hidden{display:none!important}
     header{position:sticky;top:0;z-index:20;border-bottom:1px solid var(--line);background:rgba(8,13,22,.94);backdrop-filter:blur(14px)}
     .nav{display:flex;align-items:center;justify-content:space-between;gap:.75rem;max-width:1180px;margin:auto;padding:.8rem 1rem}
     .brand{display:flex;align-items:center;gap:.6rem;font-weight:900}.brand img{width:38px;height:38px;border-radius:50%;border:1px solid var(--gold)}
@@ -31,8 +31,8 @@
     .card-actions{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.8rem}.card-actions .button{flex:1;font-size:.8rem}.featured{display:inline-flex;margin-left:.4rem;border:1px solid var(--gold);border-radius:999px;padding:.15rem .4rem;color:var(--gold);font-size:.65rem}
     .modal{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:1rem;background:rgba(0,0,0,.78)}[hidden]{display:none!important}
     .modal-card{width:min(650px,100%);max-height:90vh;overflow:auto;border:1px solid var(--line);border-radius:1rem;background:var(--card);padding:1rem}.row{display:flex;justify-content:space-between;align-items:center;gap:.5rem}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}.field{display:block}.field span{display:block;margin-bottom:.3rem;color:var(--muted);font-size:.75rem}.field textarea{min-height:100px;resize:vertical}
-    .camera-row{display:flex;gap:.5rem;flex-wrap:wrap}.status{min-height:1.3rem;margin:.6rem 0;font-size:.8rem}.footer-note{margin:2rem 0;text-align:center;font-size:.75rem;color:var(--muted)}
-    @media(max-width:640px){.nav-actions .market{display:none}.form-grid{grid-template-columns:1fr}.nav{padding:.65rem}.hero{padding:1.5rem .25rem}.grid{grid-template-columns:1fr}}
+    .media-picker-bar{display:flex;align-items:center;gap:.5rem;border:1px solid var(--line);border-radius:.75rem;background:#0a1120;padding:.5rem}.media-picker-bar #chooseMedia{flex:1}.add-more-media{display:grid;place-items:center;width:2.25rem;height:2.25rem;flex:0 0 auto;border:1px solid rgba(245,158,11,.7);border-radius:50%;background:rgba(245,158,11,.12);color:var(--gold);font-size:1.35rem;font-weight:900}.media-preview-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.55rem;margin:.65rem 0}.media-preview-card{position:relative;min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:.75rem;background:#0a1120}.media-preview-card img,.media-preview-card video{display:block;width:100%;height:110px;background:#000;object-fit:cover}.media-remove{position:absolute;top:.35rem;right:.35rem;z-index:2;display:grid;place-items:center;width:1.85rem;height:1.85rem;border:1px solid #fff8;border-radius:50%;background:#000d;color:#fff;font-size:1.1rem;font-weight:900;line-height:1}.media-name{overflow:hidden;margin:0;padding:.35rem .45rem;color:var(--muted);font-size:.65rem;text-overflow:ellipsis;white-space:nowrap}.status{min-height:1.3rem;margin:.6rem 0;font-size:.8rem}.footer-note{margin:2rem 0;text-align:center;font-size:.75rem;color:var(--muted)}
+    @media(max-width:640px){.nav-actions .market{display:none}.form-grid{grid-template-columns:1fr}.nav{padding:.65rem}.hero{padding:1.5rem .25rem}.grid{grid-template-columns:1fr}.media-preview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.media-preview-card img,.media-preview-card video{height:125px}}
   </style>
 </head>
 <body>
@@ -77,13 +77,8 @@
         </div>
         <label class="field"><span>Short summary</span><textarea class="form-control" id="shortDesc" maxlength="500" required></textarea></label>
         <label class="field"><span>Full description</span><textarea class="form-control" id="fullDesc" maxlength="3000"></textarea></label>
-        <div class="camera-row">
-          <button class="button" type="button" id="openCamera"><i class="fa-solid fa-camera"></i> Camera</button>
-          <div class="camera-row" id="cameraChooser" hidden><button class="button" type="button" id="takePhoto">Take photo</button><button class="button" type="button" id="recordVideo">Record video</button></div>
-          <input class="hidden" id="cameraPhoto" type="file" accept="image/*" capture="environment" hidden>
-          <input class="hidden" id="cameraVideo" type="file" accept="video/*" capture="environment" hidden>
-        </div>
-        <label class="field"><span>Upload photos/video</span><input class="form-control" id="media" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime" multiple></label>
+        <div class="field"><span>Upload photos/video</span><div class="media-picker-bar"><button class="button" id="chooseMedia" type="button">Choose Files</button><button class="add-more-media" id="addMoreMedia" type="button" aria-label="Add more photos or video" title="Add more">+</button></div><input class="hidden" id="media" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime" multiple></div>
+        <div id="sellerMediaPreview" class="media-preview-grid" aria-live="polite"></div>
         <p class="status muted" id="sellerMediaStatus"></p>
         <label class="field"><span>Location</span><input class="form-control" id="location" maxlength="200" required></label>
         <p class="status" id="sellerStatus"></p>
@@ -103,11 +98,11 @@
       clearSearch=$("clearSearch"),status=$("status"),sellButton=$("sellButton"),
       sellerModal=$("sellerModal"),sellerForm=$("sellerForm"),sellerStatus=$("sellerStatus"),
       sellerMediaStatus=$("sellerMediaStatus"),category=$("category"),accountButton=$("accountButton"),walletButton=$("walletButton"),
-      productGrid=$("productGrid"),cameraPhoto=$("cameraPhoto"),cameraVideo=$("cameraVideo"),
-      media=$("media"),takePhoto=$("takePhoto"),recordVideo=$("recordVideo"),openCamera=$("openCamera"),
-      cameraChooser=$("cameraChooser"),closeSeller=$("closeSeller");
+      productGrid=$("productGrid"),media=$("media"),sellerMediaPreview=$("sellerMediaPreview"),
+      chooseMedia=$("chooseMedia"),addMoreMedia=$("addMoreMedia"),closeSeller=$("closeSeller");
     const escapeHtml=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[char]));
     let currentUser=null,currentProfile=null,products=[],activeCategory="All",selectedFiles=[];
+    const selectedFileUrls=new Set();
     GoldenWallet.init({
       getUser:()=>currentUser,
       getFunctions:()=>functions,
@@ -162,11 +157,19 @@
       if(currentProfile?.role!=="Vendor")return alert("Only approved Vendors can publish Market Square products.");
       sellerModal.hidden=false;
     };
+    function clearMediaSelection(){selectedFiles=[];selectedFileUrls.forEach(url=>URL.revokeObjectURL(url));selectedFileUrls.clear();media.value="";sellerMediaPreview.replaceChildren();sellerMediaStatus.textContent=""}
+    function renderMediaSelection(){
+      selectedFileUrls.forEach(url=>URL.revokeObjectURL(url));selectedFileUrls.clear();sellerMediaPreview.replaceChildren();
+      selectedFiles.forEach((file,index)=>{const url=URL.createObjectURL(file),card=document.createElement("div"),remove=document.createElement("button");selectedFileUrls.add(url);card.className="media-preview-card";
+        if(file.type.startsWith("video/")){const node=document.createElement("video");node.src=url;node.controls=true;node.muted=true;node.playsInline=true;card.append(node)}
+        else{const node=document.createElement("img");node.src=url;node.alt=file.name;card.append(node)}
+        remove.type="button";remove.className="media-remove";remove.textContent="×";remove.setAttribute("aria-label",`Remove ${file.name}`);remove.onclick=()=>{selectedFiles.splice(index,1);renderMediaSelection();sellerMediaStatus.textContent=`${selectedFiles.length} file(s) selected.`};card.append(remove);
+        const name=document.createElement("p");name.className="media-name";name.textContent=file.name;card.append(name);sellerMediaPreview.append(card);
+      });
+    }
+    function setMedia(files){const added=Array.from(files||[]);if(!added.length)return;selectedFiles=[...selectedFiles,...added];media.value="";renderMediaSelection();sellerMediaStatus.textContent=`${selectedFiles.length} file(s) selected.`}
     closeSeller.onclick=()=>sellerModal.hidden=true;
-    openCamera.onclick=()=>{cameraChooser.hidden=!cameraChooser.hidden};
-    takePhoto.onclick=()=>cameraPhoto.click();recordVideo.onclick=()=>cameraVideo.click();
-    function setMedia(files){selectedFiles=[...selectedFiles,...Array.from(files||[])];sellerMediaStatus.textContent=`${selectedFiles.length} file(s) selected.`}
-    cameraPhoto.onchange=event=>setMedia(event.target.files);cameraVideo.onchange=event=>setMedia(event.target.files);media.onchange=event=>setMedia(event.target.files);
+    chooseMedia.onclick=()=>media.click();addMoreMedia.onclick=()=>media.click();media.onchange=event=>setMedia(event.target.files);
     async function videoDuration(file){
       return new Promise((resolve,reject)=>{const video=document.createElement("video"),url=URL.createObjectURL(file);video.preload="metadata";video.onloadedmetadata=()=>{URL.revokeObjectURL(url);resolve(video.duration)};video.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("The video could not be opened."))};video.src=url});
     }
@@ -192,7 +195,7 @@
         const product={id,title:$("title").value.trim(),category:$("category").value,price:Number($("price").value),stock:Number($("stock").value),imageUrl:imageUrls[0]||"",imageUrls,videoUrl,shortDesc:$("shortDesc").value.trim(),fullDesc:$("fullDesc").value.trim(),vendorName:currentProfile.name||currentUser.displayName||"Vendor",vendorLocation:$("location").value.trim(),vendorContact:"In-app chat only",rating:5,createdAt:new Date().toISOString()};
         try{await functions.httpsCallable("publishMarketplaceProduct")({product})}
         catch(error){await Promise.all(uploaded.map(ref=>ref.delete().catch(()=>{})));throw error}
-        sellerStatus.textContent="Published. Your listing is available in Market Square.";selectedFiles=[];sellerForm.reset();
+        sellerStatus.textContent="Published. Your listing is available in Market Square.";clearMediaSelection();sellerForm.reset();
       }catch(error){console.error(error);sellerStatus.textContent=error.message||"The listing could not be published."}
     };
     renderFilters();
