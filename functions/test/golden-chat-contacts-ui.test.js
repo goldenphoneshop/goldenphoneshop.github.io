@@ -86,6 +86,10 @@ test('group mirrors, chat profile links, and draggable AI launcher are wired', (
   assert.match(html, /Join this group to comment or drop voice notes/);
   assert.match(html, /openActiveChatPartnerProfile/);
   assert.match(html, /aria-label="Open chat partner profile"/);
+  assert.match(html, /data-chat-partner-profile onclick="handleActiveChatPartnerProfile\(event\)"/);
+  assert.match(html, /onpointerup="handleActiveChatPartnerProfile\(event\)"/);
+  assert.match(html, /ontouchend="handleActiveChatPartnerProfile\(event\)"/);
+  assert.match(html, /openAccountPage\('profile'\);[\s\S]*openMemberProfile\(uid\)/);
   assert.match(html, /id="goldenAiLauncher"/);
   assert.match(html, /initializeGoldenAiLauncherDrag/);
   assert.match(html, /goldenEagle_aiButtonTop/);

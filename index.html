@@ -711,12 +711,12 @@
                             <button type="button" onclick="scrollToGoldenChatConversations()" class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-darkBorder text-gray-300 hover:text-gold md:hidden" aria-label="Back to conversations">
                                 <i class="fa-solid fa-arrow-up" aria-hidden="true"></i>
                             </button>
-                            <button type="button" onclick="openActiveChatPartnerProfile()" class="relative flex h-10 w-10 flex-shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-gold/40 gold-gradient-bg text-black" aria-label="Open chat partner profile">
+                            <button type="button" data-chat-partner-profile onclick="handleActiveChatPartnerProfile(event)" onpointerup="handleActiveChatPartnerProfile(event)" ontouchend="handleActiveChatPartnerProfile(event)" class="relative flex h-10 w-10 flex-shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-gold/40 gold-gradient-bg text-black" aria-label="Open chat partner profile">
                                 <img id="chatPartnerAvatar" alt="" class="hidden h-full w-full object-cover">
                                 <span id="chatPartnerAvatarInitial" class="text-sm font-extrabold"><i class="fa-solid fa-user"></i></span>
                             </button>
                             <div class="min-w-0">
-                                <button type="button" onclick="openActiveChatPartnerProfile()" class="block min-w-0 max-w-full cursor-pointer text-left" aria-label="Open chat partner profile">
+                                <button type="button" data-chat-partner-profile onclick="handleActiveChatPartnerProfile(event)" onpointerup="handleActiveChatPartnerProfile(event)" ontouchend="handleActiveChatPartnerProfile(event)" class="block min-w-0 max-w-full cursor-pointer text-left" aria-label="Open chat partner profile">
                                     <h2 id="chatThreadTitle" class="truncate text-sm font-bold text-white">Choose a conversation</h2>
                                 </button>
                                 <p id="chatThreadSubtitle" class="hidden text-[10px] text-gray-400">Private member chat</p>
@@ -2265,6 +2265,8 @@
         let cartItems = [];
         let activeGoldenChatId = null;
         let activeGoldenChatData = null;
+        let activeGoldenChatPartnerUid = null;
+        let lastChatPartnerProfileNavigationMs = 0;
         let goldenChatReplyTarget = null;
         let goldenChatOpenRevision = 0;
         const goldenCalls = createGoldenCalls({
@@ -6991,6 +6993,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             goldenChatCallHistoryTimer = null;
             activeGoldenChatId = null;
             activeGoldenChatData = null;
+            activeGoldenChatPartnerUid = null;
             activeGoldenChatLatestMessageId = null;
             releaseGoldenChatMediaUrls();
             resetGoldenChatReply();
@@ -7048,12 +7051,37 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             page.classList.toggle('chat-conversation-open', Boolean(activeGoldenChatId));
         }
 
+        function resolveActiveChatPartnerUid() {
+            const participantUid = Array.isArray(activeGoldenChatData?.participantIds)
+                ? activeGoldenChatData.participantIds.find(
+                    participantId => participantId !== currentUser?.uid
+                )
+                : null;
+            const fallbackUid = Object.keys(activeGoldenChatData?.participants || {})
+                .find(uid => uid !== currentUser?.uid);
+            return activeGoldenChatPartnerUid || participantUid || fallbackUid ||
+                (activeGoldenChatData?.participantIds?.length === 1
+                    ? activeGoldenChatData.participantIds[0] : null);
+        }
+
         function openActiveChatPartnerProfile() {
-            const uid = activeGoldenChatData?.participantIds?.find(
-                participantId => participantId !== currentUser?.uid
-            );
-            if (!uid) return;
+            const uid = resolveActiveChatPartnerUid();
+            if (!uid) {
+                showToast('This conversation partner is unavailable.', 'error');
+                return;
+            }
+            openAccountPage('profile');
             openMemberProfile(uid);
+        }
+
+        function handleActiveChatPartnerProfile(event) {
+            event?.stopPropagation?.();
+            const pointerType = event?.type || 'click';
+            if (pointerType !== 'click' && event?.cancelable) event.preventDefault();
+            const now = Date.now();
+            if (now - lastChatPartnerProfileNavigationMs < 350) return;
+            lastChatPartnerProfileNavigationMs = now;
+            openActiveChatPartnerProfile();
         }
 
         async function loadGoldenChatContacts(uid, revision) {
@@ -7356,6 +7384,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             goldenChatListenerUid = null;
             activeGoldenChatId = null;
             activeGoldenChatData = null;
+            activeGoldenChatPartnerUid = null;
             activeGoldenChatLatestMessageId = null;
             goldenChatReadRequests.clear();
             releaseGoldenChatMediaUrls();
@@ -7474,6 +7503,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             activeGoldenChatLatestMessageId = null;
             const otherUid = chatData.participantIds.find(uid => uid !== currentUser?.uid);
             const other = chatData.participants?.[otherUid] || {};
+            activeGoldenChatPartnerUid = otherUid || (
+                chatData.participantIds.length === 1 ? chatData.participantIds[0] : null
+            );
             document.getElementById('chatThreadTitle').textContent = other.name || 'Marketplace member';
             document.getElementById('chatThreadSubtitle').textContent = '';
             loadGoldenChatPartnerAvatar(otherUid, other.name || '');
