@@ -53,6 +53,221 @@ service cloud.firestore {
       allow update: if false;
     }
 
+    function joinedFootballChannel(channelId) {
+      return verifiedAccount()
+        && exists(/databases/$(database)/documents/footballChannels/$(channelId)/members/$(request.auth.uid))
+        && get(/databases/$(database)/documents/footballChannels/$(channelId)/members/$(request.auth.uid)).data.status == 'joined';
+    }
+
+    function footballChannelAdmin(channelId) {
+      return joinedFootballChannel(channelId)
+        && get(/databases/$(database)/documents/footballChannels/$(channelId)/members/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function validFootballChannelImage(value, maxSize) {
+      return value is string
+        && ((value.size() == 0)
+          || (value.size() <= maxSize
+            && value.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$')));
+    }
+
+    match /footballChannels/{channelId} {
+      allow read: if true;
+      allow create: if verifiedAccount()
+        && channelId.matches('^channel_[a-f0-9]{32}$')
+        && request.resource.data.keys().hasOnly([
+          'channelId',
+          'name',
+          'description',
+          'category',
+          'joinMode',
+          'avatar',
+          'banner',
+          'creatorUid',
+          'creatorName',
+          'membersCount',
+          'pendingCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.channelId == channelId
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 80
+        && request.resource.data.description is string
+        && request.resource.data.description.size() > 0
+        && request.resource.data.description.size() <= 500
+        && request.resource.data.category in [
+          'Live Matches',
+          'Football News',
+          'Premier League',
+          'Champions League',
+          'Club Channel',
+          'General Info'
+        ]
+        && request.resource.data.joinMode in ['open', 'approval']
+        && validFootballChannelImage(request.resource.data.avatar, 260000)
+        && validFootballChannelImage(request.resource.data.banner, 420000)
+        && request.resource.data.creatorUid == request.auth.uid
+        && request.resource.data.creatorName is string
+        && request.resource.data.creatorName.size() > 0
+        && request.resource.data.creatorName.size() <= 120
+        && request.resource.data.membersCount == 1
+        && request.resource.data.pendingCount == 0
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'membersCount', 'updatedAt'
+        ])
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.membersCount is number
+        && request.resource.data.membersCount >= 0
+        && (
+          (footballChannelAdmin(channelId)
+            && request.resource.data.membersCount == resource.data.membersCount + 1)
+          || (verifiedAccount()
+            && resource.data.joinMode == 'open'
+            && request.resource.data.membersCount == resource.data.membersCount + 1
+            && !exists(/databases/$(database)/documents/footballChannels/$(channelId)/members/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/footballChannels/$(channelId)/members/$(request.auth.uid))
+            && getAfter(/databases/$(database)/documents/footballChannels/$(channelId)/members/$(request.auth.uid)).data.status == 'joined'
+            && getAfter(/databases/$(database)/documents/footballChannels/$(channelId)/members/$(request.auth.uid)).data.role == 'member')
+          || (joinedFootballChannel(channelId)
+            && request.resource.data.membersCount == resource.data.membersCount - 1
+            && request.auth.uid != resource.data.creatorUid
+            && !existsAfter(/databases/$(database)/documents/footballChannels/$(channelId)/members/$(request.auth.uid)))
+        );
+      allow delete: if false;
+
+      match /members/{uid} {
+        allow read: if true;
+        allow create: if verifiedAccount()
+          && uid == request.auth.uid
+          && request.resource.data.keys().hasOnly([
+            'uid', 'name', 'role', 'status', 'joinedAt', 'requestedAt'
+          ])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 120
+          && request.resource.data.requestedAt == request.time
+          && (
+            (getAfter(/databases/$(database)/documents/footballChannels/$(channelId)).data.creatorUid == request.auth.uid
+              && request.resource.data.role == 'admin'
+              && request.resource.data.status == 'joined'
+              && request.resource.data.joinedAt == request.time)
+            || (exists(/databases/$(database)/documents/footballChannels/$(channelId))
+              && request.resource.data.role == 'member'
+              && get(/databases/$(database)/documents/footballChannels/$(channelId)).data.joinMode == 'open'
+              && request.resource.data.status == 'joined'
+              && request.resource.data.joinedAt == request.time)
+            || (exists(/databases/$(database)/documents/footballChannels/$(channelId))
+              && request.resource.data.role == 'member'
+              && get(/databases/$(database)/documents/footballChannels/$(channelId)).data.joinMode == 'approval'
+              && request.resource.data.status == 'pending'
+              && request.resource.data.joinedAt == null)
+          );
+        allow update: if footballChannelAdmin(channelId)
+          && resource.data.status == 'pending'
+          && request.resource.data.keys().hasOnly([
+            'uid', 'name', 'role', 'status', 'joinedAt', 'requestedAt', 'approvedBy'
+          ])
+          && request.resource.data.uid == uid
+          && request.resource.data.name == resource.data.name
+          && request.resource.data.role == 'member'
+          && request.resource.data.status == 'joined'
+          && request.resource.data.requestedAt == resource.data.requestedAt
+          && request.resource.data.joinedAt == request.time
+          && request.resource.data.approvedBy == request.auth.uid;
+        allow delete: if (verifiedAccount()
+            && request.auth.uid == uid
+            && request.auth.uid != get(/databases/$(database)/documents/footballChannels/$(channelId)).data.creatorUid)
+          || (footballChannelAdmin(channelId) && resource.data.status == 'pending');
+      }
+
+      match /posts/{postId} {
+        allow read: if true;
+        allow create: if footballChannelAdmin(channelId)
+          && request.resource.data.keys().hasOnly([
+            'authorUid', 'authorName', 'text', 'youtubeVideoId',
+            'imageUrl', 'videoUrl', 'createdAt'
+          ])
+          && request.resource.data.authorUid == request.auth.uid
+          && request.resource.data.authorName is string
+          && request.resource.data.authorName.size() > 0
+          && request.resource.data.authorName.size() <= 120
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 2000
+          && request.resource.data.youtubeVideoId is string
+          && (request.resource.data.youtubeVideoId.size() == 0
+            || request.resource.data.youtubeVideoId.matches('^[A-Za-z0-9_-]{11}$'))
+          && request.resource.data.imageUrl is string
+          && request.resource.data.imageUrl.size() <= 2048
+          && (request.resource.data.imageUrl.size() == 0
+            || request.resource.data.imageUrl.matches('^https://.*$'))
+          && request.resource.data.videoUrl is string
+          && request.resource.data.videoUrl.size() <= 2048
+          && (request.resource.data.videoUrl.size() == 0
+            || request.resource.data.videoUrl.matches('^https://.*\\.(mp4|webm)(\\?.*)?$'))
+          && request.resource.data.createdAt == request.time;
+        allow update: if false;
+        allow delete: if footballChannelAdmin(channelId);
+
+        match /reactions/{uid} {
+          allow read: if true;
+          allow create: if joinedFootballChannel(channelId)
+            && uid == request.auth.uid
+            && request.resource.data.keys().hasOnly(['uid', 'emoji', 'createdAt'])
+            && request.resource.data.uid == request.auth.uid
+            && request.resource.data.emoji == '⚽'
+            && request.resource.data.createdAt == request.time;
+          allow update: if false;
+          allow delete: if joinedFootballChannel(channelId) && uid == request.auth.uid;
+        }
+
+        match /comments/{commentId} {
+          allow read: if true;
+          allow create: if joinedFootballChannel(channelId)
+            && request.resource.data.keys().hasOnly([
+              'authorUid', 'authorName', 'text', 'createdAt'
+            ])
+            && request.resource.data.authorUid == request.auth.uid
+            && request.resource.data.authorName is string
+            && request.resource.data.authorName.size() > 0
+            && request.resource.data.authorName.size() <= 120
+            && request.resource.data.text is string
+            && request.resource.data.text.size() > 0
+            && request.resource.data.text.size() <= 500
+            && request.resource.data.createdAt == request.time;
+          allow update: if false;
+          allow delete: if joinedFootballChannel(channelId)
+            && (request.auth.uid == resource.data.authorUid
+              || footballChannelAdmin(channelId));
+        }
+      }
+
+      match /messages/{messageId} {
+        allow read: if joinedFootballChannel(channelId);
+        allow create: if joinedFootballChannel(channelId)
+          && request.resource.data.keys().hasOnly([
+            'authorUid', 'authorName', 'text', 'createdAt'
+          ])
+          && request.resource.data.authorUid == request.auth.uid
+          && request.resource.data.authorName is string
+          && request.resource.data.authorName.size() > 0
+          && request.resource.data.authorName.size() <= 120
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 500
+          && request.resource.data.createdAt == request.time;
+        allow update: if false;
+        allow delete: if joinedFootballChannel(channelId)
+          && (request.auth.uid == resource.data.authorUid
+            || footballChannelAdmin(channelId));
+      }
+    }
+
     match /match_chats/{matchId}/messages/{messageId} {
       allow read: if true;
       allow create: if verifiedAccount()

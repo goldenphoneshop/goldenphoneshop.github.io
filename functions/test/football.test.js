@@ -341,6 +341,27 @@ test("football client contains no provider key and uses privacy-enhanced embeds"
   ]);
 });
 
+test("football channels provide responsive directory, creation, and member controls", () => {
+ assert.match(html, /id="channelsTab"/);
+ assert.match(html, /id="channelsView"/);
+ assert.match(html, /id="channelDirectory"/);
+ assert.match(html, /id="createChannelForm"/);
+ assert.match(html, /id="newChannelJoinMode"/);
+ assert.match(html, /resizeFootballChannelImage/);
+ assert.match(html, /toggleFootballChannelMembership/);
+ assert.match(html, /publishFootballChannelPost/);
+ assert.match(html, /youtube-nocookie\.com\/embed/);
+ assert.match(html, /toggleFootballChannelReaction/);
+ assert.match(html, /postFootballChannelComment/);
+ assert.match(html, /sendFootballChannelChat/);
+ assert.match(rules, /match \/footballChannels\/\{channelId\}/);
+ assert.match(rules, /joinedFootballChannel\(channelId\)/);
+ assert.match(rules, /footballChannelAdmin\(channelId\)/);
+ assert.match(rules, /match \/messages\/\{messageId\}/);
+ assert.match(rules, /match \/reactions\/\{uid\}/);
+ assert.match(rules, /match \/comments\/\{commentId\}/);
+});
+
 function challengeHarness(initialDocuments = new Map()) {
   const documents = new Map(initialDocuments);
   let nextId = 1;
