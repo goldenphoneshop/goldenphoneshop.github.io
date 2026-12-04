@@ -1050,7 +1050,7 @@
     <!-- ACCOUNT, FOLLOWERS, AND FOLLOWING PAGE -->
     <main id="accountPage" class="hidden max-w-4xl mx-auto px-4 sm:px-6 py-6 flex-1 w-full">
         <section class="overflow-hidden rounded-2xl border border-darkBorder bg-darkCard shadow-xl">
-            <header class="flex items-center justify-between gap-3 border-b border-darkBorder p-4 sm:p-6">
+            <header id="accountPageHeader" class="flex items-center justify-between gap-3 border-b border-darkBorder p-4 sm:p-6">
                 <div class="flex min-w-0 items-center gap-3">
                     <span class="relative flex h-12 w-12 flex-shrink-0 items-center justify-center overflow-hidden rounded-full gold-gradient-bg text-lg font-extrabold text-black">
                         <span id="accountAvatar">?</span>
@@ -1070,7 +1070,7 @@
                 </button>
             </header>
 
-            <nav class="flex flex-wrap gap-2 border-b border-darkBorder p-4" aria-label="Account sections">
+            <nav id="accountPageNavigation" class="flex flex-wrap gap-2 border-b border-darkBorder p-4" aria-label="Account sections">
                 <button type="button" data-account-section="profile" onclick="openAccountPage('profile')" class="rounded-lg border px-4 py-2 text-xs font-bold">My profile</button>
                 <button type="button" data-account-section="followers" onclick="showAccountSection('followers')" class="rounded-lg border px-4 py-2 text-xs font-bold">Followers <span data-connection-count="followers">—</span></button>
                 <button type="button" data-account-section="following" onclick="showAccountSection('following')" class="rounded-lg border px-4 py-2 text-xs font-bold">Following <span data-connection-count="following">—</span></button>
@@ -1081,7 +1081,12 @@
 
             <section id="memberProfileSection" class="hidden p-4 sm:p-6">
                 <div class="mb-4 flex items-center justify-between gap-3">
-                    <h2 class="text-base font-bold text-white">Profile</h2>
+                    <div class="flex min-w-0 items-center gap-2">
+                        <button id="profileBackToChatButton" type="button" onclick="returnToProfileOriginChat()" class="hidden h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-darkBorder text-gray-300 hover:text-gold" aria-label="Back to chat">
+                            <i class="fa-solid fa-arrow-left"></i>
+                        </button>
+                        <h2 class="text-base font-bold text-white">Profile</h2>
+                    </div>
                     <button type="button" id="editOwnProfileButton" onclick="showAccountSection('edit')" class="hidden rounded-lg border border-darkBorder px-3 py-2 text-xs font-semibold text-gray-200 hover:border-gold/50 hover:text-gold" aria-label="Edit profile">
                         <i class="fa-solid fa-user-gear mr-1"></i> Edit profile
                     </button>
@@ -2267,6 +2272,7 @@
         let activeGoldenChatData = null;
         let activeGoldenChatPartnerUid = null;
         let lastChatPartnerProfileNavigationMs = 0;
+        let profileReturnChatContext = null;
         let goldenChatReplyTarget = null;
         let goldenChatOpenRevision = 0;
         const goldenCalls = createGoldenCalls({
@@ -3854,6 +3860,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('marketplaceFooter').classList.add('hidden');
             document.getElementById('accountPage').classList.remove('hidden');
             viewedProfileUid = null;
+            if (section !== 'profile' || !profileReturnChatContext) {
+                profileReturnChatContext = null;
+                if (typeof updateChatProfileViewChrome === 'function') updateChatProfileViewChrome();
+            }
             updateAccountPageHeader();
             showAccountSection(section);
             window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -5150,6 +5160,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const isEdit = activeAccountSection === 'edit';
             const isAppSettings = activeAccountSection === 'app';
             const isEscrow = activeAccountSection === 'escrow';
+            if (typeof updateChatProfileViewChrome === 'function') updateChatProfileViewChrome();
             if (!isProfile) {
                 unsubscribeFromProfilePresence();
                 clearProfileProductStatsSubscriptions();
@@ -6220,6 +6231,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             accountBackProfileUid = viewedProfileUid || currentUser.uid;
             viewedProfileUid = profileUid;
             showAccountSection('profile');
+            updateChatProfileViewChrome();
             if (profileUid === currentUser.uid) {
                 renderMemberProfile(currentUser, profileUid);
                 return;
@@ -6341,7 +6353,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 ? profile.name.trim()
                 : 'Marketplace member';
             const role = profile.role === 'Vendor' ? 'Vendor' : 'Buyer';
-            if (!isOwnProfile) {
+            if (!isOwnProfile && !profileReturnChatContext) {
                 const backButton = document.createElement('button');
                 backButton.type = 'button';
                 backButton.className = 'mb-2 rounded-lg border border-darkBorder px-3 py-2 text-xs text-gray-300 hover:text-gold';
@@ -7073,8 +7085,58 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 showToast('This conversation partner is unavailable.', 'error');
                 return;
             }
+            const chatContext = activeGoldenChatId
+                ? { chatId: activeGoldenChatId, chatData: activeGoldenChatData }
+                : null;
+            profileReturnChatContext = null;
             openAccountPage('profile');
+            profileReturnChatContext = chatContext;
             openMemberProfile(uid);
+        }
+
+        function updateChatProfileViewChrome() {
+            const fromChat = Boolean(
+                profileReturnChatContext &&
+                viewedProfileUid &&
+                viewedProfileUid !== currentUser?.uid
+            );
+            document.getElementById('accountPageHeader')?.classList.toggle('hidden', fromChat);
+            document.getElementById('accountPageNavigation')?.classList.toggle('hidden', fromChat);
+            const back = document.getElementById('profileBackToChatButton');
+            back?.classList.toggle('hidden', !fromChat);
+            back?.classList.toggle('flex', fromChat);
+        }
+
+        async function returnToProfileOriginChat() {
+            const context = profileReturnChatContext;
+            if (!context?.chatId) return;
+            profileReturnChatContext = null;
+            updateChatProfileViewChrome();
+            openChatPage();
+            if (document.getElementById('chatPage').classList.contains('hidden')) {
+                document.getElementById('accountPage').classList.add('hidden');
+                document.getElementById('communityGroupsPage').classList.add('hidden');
+                document.getElementById('communityPostsPage').classList.add('hidden');
+                document.getElementById('marketplaceMain').classList.add('hidden');
+                document.getElementById('marketplaceFooter').classList.add('hidden');
+                document.getElementById('chatPage').classList.remove('hidden');
+                subscribeToGoldenChats();
+            }
+            let chatData = context.chatData;
+            if (!chatData) {
+                const snapshot = await firebaseFirestore.collection('goldenChats')
+                    .doc(context.chatId).get();
+                if (!snapshot.exists) {
+                    showToast('This conversation is no longer available.', 'error');
+                    return;
+                }
+                chatData = snapshot.data();
+            }
+            selectGoldenChat(context.chatId, chatData);
+            requestAnimationFrame(() => document.getElementById('chatThreadPane')?.scrollIntoView({
+                behavior: 'smooth',
+                block: 'start'
+            }));
         }
 
         function handleActiveChatPartnerProfile(event) {
