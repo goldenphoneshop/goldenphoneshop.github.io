@@ -823,10 +823,15 @@
             <div id="communityGroupDirectory" class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3"></div>
             <section id="communityGroupDetail" class="mt-4 hidden overflow-hidden rounded-2xl border border-darkBorder bg-darkCard">
                 <header class="flex flex-wrap items-start justify-between gap-3 border-b border-darkBorder p-4">
-                    <div class="min-w-0">
-                        <div class="flex flex-wrap items-center gap-2"><h2 id="communityGroupTitle" class="text-lg font-extrabold text-white"></h2><span id="communityGroupLockBadge" class="rounded-full border border-darkBorder px-2 py-1 text-[9px] font-bold text-gray-300"></span></div>
-                        <p id="communityGroupDescription" class="mt-1 text-xs text-gray-400"></p>
-                        <p id="communityGroupVendorNotice" class="mt-2 hidden text-xs font-bold text-red-300">Fraud, scams, fake/counterfeit items, or payment manipulation may lead to permanent account restriction.</p>
+                    <div class="flex min-w-0 flex-1 items-start gap-3">
+                        <div id="communityGroupHeaderAvatar" class="h-16 w-16 flex-shrink-0"></div>
+                        <div class="min-w-0">
+                            <div class="flex flex-wrap items-center gap-2"><h2 id="communityGroupTitle" class="break-words text-lg font-extrabold text-white"></h2><span id="communityGroupLockBadge" class="rounded-full border border-darkBorder px-2 py-1 text-[9px] font-bold text-gray-300"></span></div>
+                            <p id="communityGroupDescription" class="mt-1 break-words text-xs text-gray-400"></p>
+                            <p id="communityGroupVendorNotice" class="mt-2 hidden text-xs font-bold text-red-300">Fraud, scams, fake/counterfeit items, or payment manipulation may lead to permanent account restriction.</p>
+                            <button id="communityGroupPhotoButton" type="button" onclick="document.getElementById('communityGroupPhotoInput').click()" class="mt-3 hidden rounded-lg border border-gold/40 px-3 py-1.5 text-[10px] font-bold text-gold hover:bg-gold/10">Change Group Photo</button>
+                            <input id="communityGroupPhotoInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" class="hidden" onchange="changeCommunityGroupPhoto(event)">
+                        </div>
                     </div>
                     <button type="button" onclick="closeCommunityGroupDetail()" class="rounded-lg border border-darkBorder px-3 py-2 text-xs text-gray-300" aria-label="Close group"><i class="fa-solid fa-xmark"></i></button>
                 </header>
@@ -859,6 +864,42 @@
             </section>
         </section>
     </main>
+    <div id="communityGroupCreateModal" class="fixed inset-0 z-[85] hidden items-center justify-center overflow-y-auto bg-black/80 p-4" role="dialog" aria-modal="true" aria-labelledby="communityGroupCreateHeading" onclick="if (event.target === this) closeCreateCommunityGroup()">
+        <form id="communityGroupCreateForm" class="my-6 w-full max-w-lg rounded-2xl border border-darkBorder bg-darkCard p-4 shadow-2xl sm:p-5" onsubmit="createCommunityGroup(event)">
+            <div class="flex items-start justify-between gap-3">
+                <div>
+                    <h2 id="communityGroupCreateHeading" class="text-lg font-extrabold text-white">Create a Community Group</h2>
+                    <p class="mt-1 text-xs text-gray-400">You become the group creator and first administrator.</p>
+                </div>
+                <button type="button" onclick="closeCreateCommunityGroup()" class="rounded-lg p-2 text-gray-400 hover:text-white" aria-label="Close group creator"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <label class="mt-4 block text-xs font-bold text-gray-300">Group name
+                <input id="communityGroupCreateName" required maxlength="80" class="mt-1 w-full rounded-lg border border-darkBorder bg-darkBg px-3 py-2 text-sm font-normal text-white">
+            </label>
+            <label class="mt-3 block text-xs font-bold text-gray-300">Description
+                <textarea id="communityGroupCreateDescription" required maxlength="500" rows="4" class="mt-1 w-full resize-y rounded-lg border border-darkBorder bg-darkBg px-3 py-2 text-sm font-normal text-white"></textarea>
+            </label>
+            <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                <label class="block text-xs font-bold text-gray-300">Group type
+                    <select id="communityGroupCreateType" class="mt-1 w-full rounded-lg border border-darkBorder bg-darkBg px-3 py-2 text-sm font-normal text-white">
+                        <option value="general">General community</option>
+                        <option value="vendor">Vendor product group</option>
+                    </select>
+                </label>
+                <label class="block text-xs font-bold text-gray-300">Topic / category
+                    <input id="communityGroupCreateCategory" maxlength="80" placeholder="Optional" class="mt-1 w-full rounded-lg border border-darkBorder bg-darkBg px-3 py-2 text-sm font-normal text-white">
+                </label>
+            </div>
+            <label class="mt-3 block text-xs font-bold text-gray-300">Group profile picture <span class="font-normal text-gray-500">(optional, image up to 5 MB)</span>
+                <input id="communityGroupCreatePhoto" type="file" accept="image/jpeg,image/png,image/webp,image/gif" class="mt-1 block w-full text-xs text-gray-300">
+            </label>
+            <p id="communityGroupCreateStatus" class="mt-3 hidden text-xs" role="status" aria-live="polite"></p>
+            <div class="mt-4 flex justify-end gap-2">
+                <button type="button" onclick="closeCreateCommunityGroup()" class="rounded-lg border border-darkBorder px-4 py-2 text-xs font-bold text-gray-300">Cancel</button>
+                <button id="communityGroupCreateSubmit" type="submit" class="rounded-lg gold-gradient-bg px-4 py-2 text-xs font-bold text-black">Create group</button>
+            </div>
+        </form>
+    </div>
     <div id="chatMessageMenu" class="fixed z-[95] hidden w-[min(360px,calc(100vw-24px))] rounded-2xl border border-darkBorder bg-darkCard p-2 shadow-2xl" role="menu" aria-label="Message actions"></div>
     <div id="chatMessageMoreMenu" class="fixed z-[96] hidden w-[min(180px,calc(100vw-24px))] rounded-xl border border-darkBorder bg-darkCard p-2 shadow-2xl" role="menu" aria-label="More message actions"></div>
     <div id="chatMessageEditModal" class="fixed inset-0 z-[97] hidden items-center justify-center bg-black/75 p-4" role="dialog" aria-modal="true" aria-labelledby="chatMessageEditHeading" onclick="if (event.target === this) closeGoldenChatMessageEditor()">
@@ -2342,6 +2383,8 @@
         let communityGroupPostsUnsubscribe = null;
         let communityGroupMembershipUnsubscribe = null;
         const communityGroupApprovalCache = new Map();
+        const communityGroupPhotoCache = new Map();
+        const communityGroupPhotoLoads = new Set();
 
         const categories = [
             'All',
@@ -3422,6 +3465,21 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 });
         }
 
+        function safeCommunityGroupPhotoURL(group) {
+            const value = typeof group?.groupPhotoURL === 'string'
+                ? group.groupPhotoURL.trim() : '';
+            return /^https:\/\//i.test(value) ? value : '';
+        }
+
+        function renderCommunityGroupAvatar(group, sizeClass = 'h-12 w-12') {
+            const name = typeof group?.name === 'string' ? group.name : 'Community Group';
+            const photoUrl = safeCommunityGroupPhotoURL(group);
+            return `<span class="${sizeClass} flex-shrink-0 overflow-hidden rounded-full border border-gold/40 bg-darkBg">
+                ${photoUrl ? `<img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(name)} profile picture" class="h-full w-full object-cover" onerror="this.classList.add('hidden'); this.nextElementSibling.classList.remove('hidden')">` : ''}
+                <span class="${photoUrl ? 'hidden' : ''} flex h-full w-full items-center justify-center bg-gradient-to-br from-gold/30 to-blue-500/20 text-sm font-extrabold text-gold" aria-hidden="true">${escapeHtml(name.charAt(0).toUpperCase() || 'G')}</span>
+            </span>`;
+        }
+
         function renderCommunityGroups(docs) {
             const directory = document.getElementById('communityGroupDirectory');
             if (!docs.length) {
@@ -3430,8 +3488,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             }
             directory.innerHTML = docs.map(doc => {
                 const group = doc.data();
+                communityGroupPhotoCache.set(doc.id, group);
                 return `<article class="min-w-0 rounded-xl border border-darkBorder bg-darkCard p-4">
-                    <div class="flex items-start justify-between gap-2"><div class="min-w-0"><h2 class="truncate text-sm font-extrabold text-white">${escapeHtml(group.name)}</h2><p class="mt-1 text-[10px] uppercase text-gold">${escapeHtml(group.type === 'vendor' ? 'Vendor group' : 'General community')} · ${escapeHtml(group.category || 'Open topic')}</p></div><span class="rounded-full border border-darkBorder px-2 py-1 text-[9px] text-gray-400">${group.locked ? 'Locked' : 'Open chat'}</span></div>
+                    <div class="flex items-start gap-3">${renderCommunityGroupAvatar(group, 'h-12 w-12')}<div class="min-w-0 flex-1"><div class="flex items-start justify-between gap-2"><h2 class="truncate text-sm font-extrabold text-white">${escapeHtml(group.name)}</h2><span class="rounded-full border border-darkBorder px-2 py-1 text-[9px] text-gray-400">${group.locked ? 'Locked' : 'Open chat'}</span></div><p class="mt-1 text-[10px] uppercase text-gold">${escapeHtml(group.type === 'vendor' ? 'Vendor group' : 'General community')} · ${escapeHtml(group.category || 'Open topic')}</p></div></div>
                     <p class="mt-3 line-clamp-3 text-xs leading-relaxed text-gray-300">${escapeHtml(group.description)}</p>
                     <p class="mt-3 text-[10px] text-gray-500">${Number(group.membersCount) || 0} approved members</p>
                     <button type="button" data-group-id="${escapeHtml(doc.id)}" onclick="openCommunityGroup(this.dataset.groupId)" class="mt-3 w-full rounded-lg border border-gold/40 px-3 py-2 text-xs font-bold text-gold hover:bg-gold/10">View group</button>
@@ -3439,27 +3498,90 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             }).join('');
         }
 
-        async function openCreateCommunityGroup() {
+        function validateCommunityGroupPhoto(file) {
+            if (!file) return;
+            if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type) || file.size <= 0) {
+                throw new Error('Choose a JPG, PNG, WebP, or GIF image.');
+            }
+            if (file.size > 5 * 1024 * 1024) {
+                throw new Error('Group profile pictures must be 5 MB or smaller.');
+            }
+        }
+
+        async function uploadCommunityGroupPhoto(groupId, file) {
+            validateCommunityGroupPhoto(file);
+            const photoRef = firebaseStorage.ref(`group_avatars/${groupId}/avatar`);
+            await photoRef.put(file, { contentType: file.type });
+            const groupPhotoURL = await photoRef.getDownloadURL();
+            await firebaseFirestore.collection('communityGroups').doc(groupId).update({
+                groupPhotoURL,
+                groupPhotoPath: photoRef.fullPath,
+                groupPhotoUpdatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+                groupPhotoUpdatedBy: currentUser.uid
+            });
+            return groupPhotoURL;
+        }
+
+        function openCreateCommunityGroup() {
             if (!currentUser) {
                 openAuthModal('signin');
                 return;
             }
-            const name = window.prompt('Group name (up to 80 characters):');
-            if (name === null) return;
-            const description = window.prompt('Describe the group purpose and rules:');
-            if (description === null) return;
-            const type = currentUser.role === 'Vendor' &&
-                window.confirm('Make this a Vendor product group? Select Cancel for a general community group.')
-                ? 'vendor' : 'general';
-            const category = window.prompt('Topic/category (optional):', '') || '';
+            const form = document.getElementById('communityGroupCreateForm');
+            form.reset();
+            document.querySelector('#communityGroupCreateType option[value="vendor"]').disabled =
+                currentUser.role !== 'Vendor';
+            document.getElementById('communityGroupCreateStatus').classList.add('hidden');
+            const modal = document.getElementById('communityGroupCreateModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            document.getElementById('communityGroupCreateName').focus();
+        }
+
+        function closeCreateCommunityGroup() {
+            const modal = document.getElementById('communityGroupCreateModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        async function createCommunityGroup(event) {
+            event.preventDefault();
+            if (!currentUser) return openAuthModal('signin');
+            const status = document.getElementById('communityGroupCreateStatus');
+            const submit = document.getElementById('communityGroupCreateSubmit');
+            const photo = document.getElementById('communityGroupCreatePhoto').files[0] || null;
+            let groupId = '';
+            submit.disabled = true;
             try {
+                validateCommunityGroupPhoto(photo);
                 const result = await firebaseFunctions.httpsCallable('createCommunityGroup')({
-                    name: name.trim(), description: description.trim(), type, category
+                    name: document.getElementById('communityGroupCreateName').value.trim(),
+                    description: document.getElementById('communityGroupCreateDescription').value.trim(),
+                    type: document.getElementById('communityGroupCreateType').value,
+                    category: document.getElementById('communityGroupCreateCategory').value.trim()
                 });
-                await openCommunityGroup(result.data.groupId);
+                groupId = result.data.groupId;
+                if (photo) {
+                    submit.disabled = true;
+                    status.classList.remove('hidden', 'text-red-300');
+                    status.classList.add('text-blue-200');
+                    status.textContent = 'Uploading group profile picture…';
+                    try {
+                        await uploadCommunityGroupPhoto(groupId, photo);
+                    } catch (photoError) {
+                        console.error('Unable to save new group profile picture.', photoError);
+                        showToast('Group created, but its profile picture could not be saved.', 'error');
+                    }
+                }
+                closeCreateCommunityGroup();
+                await openCommunityGroup(groupId);
                 showToast('Community group created.', 'success');
             } catch (error) {
-                showToast(error.message || 'The group could not be created.', 'error');
+                status.classList.remove('hidden', 'text-blue-200');
+                status.classList.add('text-red-300');
+                status.textContent = error.message || 'The group could not be created.';
+            } finally {
+                submit.disabled = false;
             }
         }
 
@@ -3468,10 +3590,13 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const snapshot = await firebaseFirestore.collection('communityGroups').doc(groupId).get();
             if (!snapshot.exists) return showToast('This group is no longer available.', 'error');
             selectedCommunityGroup = { id: snapshot.id, ...snapshot.data() };
+            communityGroupPhotoCache.set(groupId, selectedCommunityGroup);
             selectedCommunityGroupMembership = null;
             detail.classList.remove('hidden');
             document.getElementById('communityGroupTitle').textContent = selectedCommunityGroup.name;
             document.getElementById('communityGroupDescription').textContent = selectedCommunityGroup.description;
+            document.getElementById('communityGroupHeaderAvatar').innerHTML =
+                renderCommunityGroupAvatar(selectedCommunityGroup, 'h-16 w-16');
             document.getElementById('communityGroupVendorNotice').classList.toggle('hidden',
                 selectedCommunityGroup.type !== 'vendor');
             document.getElementById('communityGroupLockBadge').textContent =
@@ -3479,6 +3604,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('communityGroupMessages').textContent = 'Join this group to read its chat.';
             document.getElementById('communityGroupPosts').textContent = 'Loading group posts…';
             document.getElementById('communityGroupAdminPanel').classList.add('hidden');
+            document.getElementById('communityGroupPhotoButton').classList.add('hidden');
             document.getElementById('communityGroupMessageForm').classList.add('hidden');
             await refreshCommunityGroupMembership();
             subscribeCommunityGroupPosts();
@@ -3494,6 +3620,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         async function refreshCommunityGroupMembership() {
             if (!selectedCommunityGroup || !currentUser) {
+                document.getElementById('communityGroupAdminPanel').classList.add('hidden');
+                document.getElementById('communityGroupPhotoButton').classList.add('hidden');
+                document.getElementById('communityGroupMessageForm').classList.add('hidden');
                 document.getElementById('communityGroupMembershipStatus').innerHTML =
                     '<span>Sign in, then request to join this community.</span>';
                 return;
@@ -3515,6 +3644,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 selectedCommunityGroupMembership.role === 'admin';
             const approved = selectedCommunityGroupMembership?.status === 'approved';
             document.getElementById('communityGroupAdminPanel').classList.toggle('hidden', !admin);
+            document.getElementById('communityGroupPhotoButton').classList.toggle('hidden', !admin);
             document.getElementById('communityGroupMessageForm').classList.toggle('hidden', !approved ||
                 selectedCommunityGroup?.locked === true);
             document.getElementById('communityGroupLockButton').textContent =
@@ -3530,6 +3660,35 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 return;
             }
             status.innerHTML = '<button type="button" onclick="requestCommunityGroupJoin()" class="rounded-lg gold-gradient-bg px-3 py-2 text-xs font-bold text-black">Request to join</button>';
+        }
+
+        async function changeCommunityGroupPhoto(event) {
+            const input = event.target;
+            const file = input.files[0];
+            input.value = '';
+            if (!file || !selectedCommunityGroup) return;
+            const admin = selectedCommunityGroupMembership?.status === 'approved' &&
+                selectedCommunityGroupMembership?.role === 'admin';
+            if (!admin) {
+                showToast('Only group administrators can change the group photo.', 'error');
+                return;
+            }
+            const button = document.getElementById('communityGroupPhotoButton');
+            button.disabled = true;
+            try {
+                const groupPhotoURL = await uploadCommunityGroupPhoto(selectedCommunityGroup.id, file);
+                selectedCommunityGroup = { ...selectedCommunityGroup, groupPhotoURL };
+                communityGroupPhotoCache.set(selectedCommunityGroup.id, selectedCommunityGroup);
+                document.getElementById('communityGroupHeaderAvatar').innerHTML =
+                    renderCommunityGroupAvatar(selectedCommunityGroup, 'h-16 w-16');
+                if (typeof renderCommunityPosts === 'function') renderCommunityPosts();
+                showToast('Group profile picture updated.', 'success');
+            } catch (error) {
+                console.error('Unable to update group profile picture.', error);
+                showToast(error.message || 'The group profile picture could not be updated.', 'error');
+            } finally {
+                button.disabled = false;
+            }
         }
 
         async function requestCommunityGroupJoin() {
@@ -3658,7 +3817,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 const media = first?.path
                     ? `<div data-group-post-media="${doc.id}" class="mt-2 min-h-36 overflow-hidden rounded-lg bg-darkBg"></div>` : '';
                 return `<article class="rounded-xl border border-darkBorder bg-darkBg p-3" data-group-post="${doc.id}">
-                    <p class="text-xs font-bold text-white">${escapeHtml(post.ownerName || 'Member')}</p>
+                    <div class="flex items-center gap-2">${renderCommunityGroupAvatar(selectedCommunityGroup, 'h-8 w-8')}<div class="min-w-0"><p class="truncate text-xs font-bold text-white">${escapeHtml(post.ownerName || 'Member')}</p><p class="truncate text-[10px] text-blue-200">${escapeHtml(selectedCommunityGroup?.name || post.groupName || 'Community Group')}</p></div></div>
                     <p class="mt-2 whitespace-pre-wrap text-xs text-gray-300">${escapeHtml(post.text || '')}</p>${media}
                     <div class="mt-2 flex flex-wrap gap-2"><button onclick="likeCommunityGroupPost('${doc.id}',this)" class="rounded border border-gold/30 px-2 py-1 text-[10px] font-bold text-gold">Like · ${Number(post.likesCount) || 0}</button><button onclick="shareCommunityGroupPost('${doc.id}')" class="rounded border border-darkBorder px-2 py-1 text-[10px] text-gray-300">Share</button><button onclick="downloadCommunityGroupPost('${doc.id}')" class="rounded border border-darkBorder px-2 py-1 text-[10px] text-gray-300">Download</button><button onclick="openCommunityGroupComment('${doc.id}')" class="rounded border border-blue-400/30 px-2 py-1 text-[10px] text-blue-200">Comments · ${Number(post.commentsCount) || 0}</button>${selectedCommunityGroupMembership?.role === 'admin' ? `<button onclick="deleteCommunityGroupContent('post','${doc.id}')" class="rounded border border-red-400/30 px-2 py-1 text-[10px] text-red-300">Delete</button>` : ''}</div>
                     <div id="groupComments_${doc.id}" class="mt-2 space-y-2"></div>
@@ -3727,6 +3886,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     mediaOwnerName: currentUser.name || 'Marketplace member',
                     groupId: selectedCommunityGroup.id,
                     groupName: selectedCommunityGroup.name,
+                    ...(selectedCommunityGroup.groupPhotoURL
+                        ? { groupPhotoURL: selectedCommunityGroup.groupPhotoURL } : {}),
                     groupPostId: created.data.postId,
                     createdAt: firebase.firestore.FieldValue.serverTimestamp()
                 });
@@ -4331,9 +4492,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 : currentUser && communityDownloadPermissionCache.get(post.mediaOwnerUid) === true);
             const groupApproved = !post.groupId ||
                 communityGroupApprovalCache.get(post.groupId) === true;
-            if (post.groupId) loadCommunityGroupApproval(post.groupId);
+            if (post.groupId) {
+                loadCommunityGroupApproval(post.groupId);
+                loadCommunityGroupPhoto(post.groupId);
+            }
             const groupBadge = post.groupId
-                ? `<button type="button" onclick="openGroupFromCommunityPost(this.dataset.groupId)" data-group-id="${escapeHtml(post.groupId)}" class="mt-2 inline-flex items-center gap-1 rounded-full border border-blue-400/40 bg-blue-500/10 px-2 py-1 text-[10px] font-bold text-blue-200"><i class="fa-solid fa-user-group"></i> ${escapeHtml(post.groupName || 'Community Group')}</button>`
+                ? `<button type="button" onclick="openGroupFromCommunityPost(this.dataset.groupId)" data-group-id="${escapeHtml(post.groupId)}" class="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-full border border-blue-400/40 bg-blue-500/10 py-1 pl-1 pr-2 text-[10px] font-bold text-blue-200">${renderCommunityGroupAvatar({ name: post.groupName, groupPhotoURL: communityGroupPhotoCache.get(post.groupId)?.groupPhotoURL || post.groupPhotoURL }, 'h-6 w-6')}<span class="truncate">${escapeHtml(post.groupName || 'Community Group')}</span></button>`
                 : '';
             const downloadButton = downloadable
                 ? `<button type="button" onclick="event.stopPropagation(); togglePostMenu('${escapeHtml(post.id)}', false); downloadCommunityPostMedia(this.dataset.postId)" data-post-id="${escapeHtml(post.id)}" class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-gray-200 hover:bg-gold/10 hover:text-gold"><i class="fa-solid fa-download w-4"></i>Download post</button>`
@@ -4407,6 +4571,24 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 if (typeof renderCommunityPosts === 'function') renderCommunityPosts();
             } catch (error) {
                 console.error('Unable to check group comment permission.', error);
+            }
+        }
+
+        async function loadCommunityGroupPhoto(groupId) {
+            if (!groupId || communityGroupPhotoCache.has(groupId) ||
+                communityGroupPhotoLoads.has(groupId)) return;
+            communityGroupPhotoLoads.add(groupId);
+            try {
+                const snapshot = await firebaseFirestore.collection('communityGroups').doc(groupId).get();
+                communityGroupPhotoCache.set(groupId, snapshot.exists
+                    ? snapshot.data()
+                    : { name: 'Community Group' });
+                if (typeof renderCommunityPosts === 'function') renderCommunityPosts();
+            } catch (error) {
+                console.error('Unable to load group profile picture.', error);
+                communityGroupPhotoCache.set(groupId, { name: 'Community Group' });
+            } finally {
+                communityGroupPhotoLoads.delete(groupId);
             }
         }
 

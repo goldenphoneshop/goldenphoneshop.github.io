@@ -33,6 +33,7 @@
     .modal-card{width:min(650px,100%);max-height:90vh;overflow:auto;border:1px solid var(--line);border-radius:1rem;background:var(--card);padding:1rem}.row{display:flex;justify-content:space-between;align-items:center;gap:.5rem}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}.field{display:block}.field span{display:block;margin-bottom:.3rem;color:var(--muted);font-size:.75rem}.field textarea{min-height:100px;resize:vertical}
     .media-picker-bar{display:flex;align-items:center;gap:.5rem;border:1px solid var(--line);border-radius:.75rem;background:#0a1120;padding:.5rem}.media-picker-bar #chooseMedia{flex:1}.add-more-media{display:grid;place-items:center;width:2.25rem;height:2.25rem;flex:0 0 auto;border:1px solid rgba(245,158,11,.7);border-radius:50%;background:rgba(245,158,11,.12);color:var(--gold);font-size:1.35rem;font-weight:900}.media-preview-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.55rem;margin:.65rem 0}.media-preview-card{position:relative;min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:.75rem;background:#0a1120}.media-preview-card img,.media-preview-card video{display:block;width:100%;height:110px;background:#000;object-fit:cover}.media-remove{position:absolute;top:.35rem;right:.35rem;z-index:2;display:grid;place-items:center;width:1.85rem;height:1.85rem;border:1px solid #fff8;border-radius:50%;background:#000d;color:#fff;font-size:1.1rem;font-weight:900;line-height:1}.media-name{overflow:hidden;margin:0;padding:.35rem .45rem;color:var(--muted);font-size:.65rem;text-overflow:ellipsis;white-space:nowrap}.status{min-height:1.3rem;margin:.6rem 0;font-size:.8rem}.footer-note{margin:2rem 0;text-align:center;font-size:.75rem;color:var(--muted)}
     .empty-state{grid-column:1/-1;display:flex;min-height:180px;flex-direction:column;align-items:center;justify-content:center;gap:.7rem;border:1px dashed var(--line);border-radius:1rem;background:rgba(17,26,42,.7);padding:1.5rem;text-align:center}.empty-state p{margin:0}.empty-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem}.listing-count{min-height:auto;margin:.7rem 0 0}
+    .groups-preview{margin:1.25rem 0 0}.groups-heading{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:.7rem}.groups-heading h2{margin:0;font-size:1rem}.groups-strip{display:grid;grid-auto-columns:minmax(220px,1fr);grid-auto-flow:column;gap:.7rem;overflow-x:auto;padding-bottom:.35rem;scroll-snap-type:x proximity}.group-card{display:flex;min-width:0;align-items:center;gap:.7rem;border:1px solid var(--line);border-radius:.9rem;background:var(--card);padding:.75rem;scroll-snap-align:start}.group-avatar{display:grid;width:3rem;height:3rem;flex:0 0 auto;place-items:center;overflow:hidden;border:1px solid rgba(245,158,11,.5);border-radius:50%;background:linear-gradient(135deg,#453511,#17243a);color:var(--gold);font-weight:900}.group-avatar img{width:100%;height:100%;object-fit:cover}.group-copy{min-width:0;flex:1}.group-copy strong,.group-copy span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.group-copy strong{font-size:.82rem}.group-copy span{margin-top:.2rem;color:var(--muted);font-size:.68rem}
     @media(max-width:640px){html,body{max-width:100%;overflow-x:hidden}.nav-actions .market{display:none}.form-grid{grid-template-columns:1fr}.nav{padding:.6rem}.brand{min-width:0;font-size:.7rem}.brand img{width:34px;height:34px}.brand-text{overflow:hidden;max-width:145px;text-overflow:ellipsis;white-space:nowrap}.nav-actions{gap:.3rem}.nav-actions .button{padding:.48rem .55rem;font-size:.72rem}.nav-actions .button i{margin-right:.1rem}.hero{padding:1.15rem .1rem .6rem}.hero .subtitle{font-size:.82rem}.notice{font-size:.78rem}.hero-action .button{font-size:.78rem}.filters{margin-right:-1rem;padding-right:1rem}.filters .pill{padding:.5rem .7rem;font-size:.76rem}.search input{font-size:.85rem}.search .button{padding:.6rem .7rem;font-size:.8rem}.grid{grid-template-columns:1fr}.media-preview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.media-preview-card img,.media-preview-card video{height:125px}}
   </style>
 </head>
@@ -63,6 +64,13 @@
       <button class="button" id="clearSearch" type="button">Clear</button>
     </div>
     <p class="status listing-count muted" id="status">Loading Market Square…</p>
+    <section class="groups-preview" aria-labelledby="marketGroupsHeading">
+      <div class="groups-heading">
+        <h2 id="marketGroupsHeading">Community Groups</h2>
+        <a class="pill" href="./index.html?groups=1"><i class="fa-solid fa-users"></i> View all</a>
+      </div>
+      <div class="groups-strip" id="marketCommunityGroups"><p class="muted">Loading groups…</p></div>
+    </section>
     <section id="productGrid" class="grid"></section>
     <p class="footer-note">Reports, seller verification, anti-spam checks, Golden Chat, Flutterwave checkout, escrow, and dispute rules are shared with the main marketplace.</p>
   </main>
@@ -179,6 +187,16 @@
     function clearMarketFilters(){
       activeCategory="All";productSearch.value="";renderFilters();renderProducts();productSearch.focus();
     }
+    function groupPhoto(group){
+      return typeof group?.groupPhotoURL==="string"&&/^https:\/\//i.test(group.groupPhotoURL)?group.groupPhotoURL:"";
+    }
+    function renderCommunityGroups(snapshot){
+      const target=$("marketCommunityGroups");
+      target.innerHTML=snapshot.docs.map(doc=>{
+        const group=doc.data(),name=String(group.name||"Community Group"),photo=groupPhoto(group),initial=name.charAt(0).toUpperCase()||"G";
+        return `<a class="group-card" href="./index.html?group=${encodeURIComponent(doc.id)}"><span class="group-avatar">${photo?`<img src="${escapeHtml(photo)}" alt="${escapeHtml(name)} profile picture" onerror="this.parentElement.textContent='${escapeHtml(initial)}'">`:`${escapeHtml(initial)}`}</span><span class="group-copy"><strong>${escapeHtml(name)}</strong><span>${escapeHtml(group.type==="vendor"?"Vendor group":"General community")}${group.category?` · ${escapeHtml(group.category)}`:""} · ${Number(group.membersCount)||0} members</span></span></a>`;
+      }).join("")||'<p class="muted">Create the first community group from Golden Chat.</p>';
+    }
     auth.onAuthStateChanged(async user=>{
       currentUser=user;
       accountButton.textContent=user?(user.displayName||"Account"):"Sign in";
@@ -198,6 +216,10 @@
       snapshot.forEach(doc=>{const data=doc.data();if(data.kycVerified===true||data.isVerified===true||data.kycStatus==="approved")kycVerifiedVendors.add(doc.id)});
       renderProducts();
     },error=>console.error("Unable to load verified vendors.",error));
+    db.collection("communityGroups").orderBy("createdAt","desc").limit(8).onSnapshot(renderCommunityGroups,error=>{
+      console.error("Unable to load community groups.",error);
+      $("marketCommunityGroups").textContent="Community groups could not load.";
+    });
     renderRoleControls();
     productSearch.oninput=renderProducts;clearSearch.onclick=clearMarketFilters;
     sellButton.onclick=()=>{

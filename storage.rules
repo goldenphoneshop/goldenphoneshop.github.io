@@ -30,6 +30,20 @@ service firebase.storage {
         && firestore.get(/databases/(default)/documents/users/$(userId)).data.role == 'Buyer';
     }
 
+    function groupAdmin(groupId) {
+      return verifiedAccount()
+        && groupId.matches('^group_[a-f0-9]{32}$')
+        && firestore.exists(
+          /databases/(default)/documents/communityGroups/$(groupId)/members/$(request.auth.uid)
+        )
+        && firestore.get(
+          /databases/(default)/documents/communityGroups/$(groupId)/members/$(request.auth.uid)
+        ).data.status == 'approved'
+        && firestore.get(
+          /databases/(default)/documents/communityGroups/$(groupId)/members/$(request.auth.uid)
+        ).data.role == 'admin';
+    }
+
     match /profile-photos/{userId}/{fileName} {
       allow read: if true;
       allow create: if verifiedAccount()
@@ -165,6 +179,16 @@ service firebase.storage {
             && request.resource.size <= 50 * 1024 * 1024));
       allow update: if false;
       allow delete: if marketplaceAccount(userId);
+    }
+
+    match /group_avatars/{groupId}/{fileName} {
+      allow read: if true;
+      allow create, update: if groupAdmin(groupId)
+        && fileName == 'avatar'
+        && request.resource.size > 0
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('^image/(jpeg|png|webp|gif)$');
+      allow delete: if groupAdmin(groupId) && fileName == 'avatar';
     }
 
     match /community-group-media/{groupId}/{userId}/{fileName} {

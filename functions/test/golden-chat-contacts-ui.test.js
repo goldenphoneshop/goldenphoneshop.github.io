@@ -5,6 +5,10 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const html = fs.readFileSync(path.join(__dirname, '..', '..', 'index.html'), 'utf8');
+const marketSquareHtml = fs.readFileSync(
+  path.join(__dirname, '..', '..', 'market-square.html'),
+  'utf8'
+);
 function extract(start, end) {
   const first = html.indexOf(start);
   const last = html.indexOf(end, first);
@@ -71,6 +75,37 @@ test('Community Groups integrates directory, approval, admin controls, chat and 
     'manageCommunityGroup', 'sendCommunityGroupMessage', 'createCommunityGroupPost',
     'addCommunityGroupComment', 'toggleCommunityGroupPostLike', 'deleteCommunityGroupContent'
   ]) assert.match(backend, new RegExp(`exports\\.${name}`));
+});
+
+test('community group profile pictures render everywhere and upload only through admin UI', () => {
+  assert.match(html, /id="communityGroupCreatePhoto"/);
+  assert.match(html, /id="communityGroupHeaderAvatar"/);
+  assert.match(html, /id="communityGroupPhotoButton"[\s\S]*Change Group Photo/);
+  assert.match(html, /renderCommunityGroupAvatar\(selectedCommunityGroup/);
+  assert.match(html, /group_avatars\/\$\{groupId\}\/avatar/);
+  assert.match(html, /5 \* 1024 \* 1024/);
+  assert.match(html, /selectedCommunityGroupMembership\?\.role === 'admin'/);
+  assert.match(html, /groupPhotoURL: selectedCommunityGroup\.groupPhotoURL/);
+  assert.match(html, /loadCommunityGroupPhoto\(post\.groupId\)/);
+  assert.match(marketSquareHtml, /id="marketCommunityGroups"/);
+  assert.match(marketSquareHtml, /groupPhotoURL/);
+});
+
+test('group profile photo rules restrict Firestore metadata and Storage writes to admins', () => {
+  const firestoreRules = fs.readFileSync(
+    path.join(__dirname, '..', '..', 'firestore.rules'), 'utf8'
+  );
+  const storageRules = fs.readFileSync(
+    path.join(__dirname, '..', '..', 'storage.rules'), 'utf8'
+  );
+  assert.match(firestoreRules, /allow update: if groupAdmin\(groupId\)/);
+  assert.match(firestoreRules, /'groupPhotoURL'/);
+  assert.match(firestoreRules, /'groupPhotoUpdatedAt'/);
+  assert.match(firestoreRules, /group_avatars\/' \+ groupId \+ '\/avatar/);
+  assert.match(storageRules, /match \/group_avatars\/\{groupId\}\/\{fileName\}/);
+  assert.match(storageRules, /allow create, update: if groupAdmin\(groupId\)/);
+  assert.match(storageRules, /request\.resource\.size <= 5 \* 1024 \* 1024/);
+  assert.match(storageRules, /image\/\(jpeg\|png\|webp\|gif\)/);
 });
 
 test('feed uses a Groups pill and active chat exposes a close control', () => {

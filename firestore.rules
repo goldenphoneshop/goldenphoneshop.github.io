@@ -542,6 +542,7 @@ service cloud.firestore {
           'mediaOwnerName',
           'groupId',
           'groupName',
+          'groupPhotoURL',
           'groupPostId',
           'repostOf',
           'repostOwnerUid',
@@ -567,6 +568,10 @@ service cloud.firestore {
             && data.groupName is string
             && data.groupName.size() > 0
             && data.groupName.size() <= 80
+            && (!data.keys().hasAny(['groupPhotoURL'])
+              || (data.groupPhotoURL is string
+                && data.groupPhotoURL.size() <= 4096
+                && data.groupPhotoURL.matches('^https://.*$')))
             && data.groupPostId is string
             && data.groupPostId.matches('^[A-Za-z0-9_-]{20}$')
             && exists(/databases/$(database)/documents/communityGroups/$(data.groupId)/members/$(request.auth.uid))
@@ -903,7 +908,32 @@ service cloud.firestore {
 
     match /communityGroups/{groupId} {
       allow read: if true;
-      allow write: if false;
+      allow create, delete: if false;
+      allow update: if groupAdmin(groupId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'groupPhotoURL',
+          'groupPhotoPath',
+          'groupPhotoUpdatedAt',
+          'groupPhotoUpdatedBy'
+        ])
+        && request.resource.data.keys().hasAll([
+          'groupPhotoURL',
+          'groupPhotoPath',
+          'groupPhotoUpdatedAt',
+          'groupPhotoUpdatedBy'
+        ])
+        && request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'groupPhotoURL',
+          'groupPhotoUpdatedAt'
+        ])
+        && request.resource.data.groupPhotoURL is string
+        && request.resource.data.groupPhotoURL.size() > 0
+        && request.resource.data.groupPhotoURL.size() <= 4096
+        && request.resource.data.groupPhotoURL.matches('^https://.*$')
+        && request.resource.data.groupPhotoPath
+          == 'group_avatars/' + groupId + '/avatar'
+        && request.resource.data.groupPhotoUpdatedBy == request.auth.uid
+        && request.resource.data.groupPhotoUpdatedAt == request.time;
 
       match /members/{uid} {
         allow read: if groupAdmin(groupId) || (verifiedAccount() && request.auth.uid == uid);
