@@ -35,6 +35,23 @@ test('Football Hub is in the always-visible header action row', () => {
   assert.match(html, /inline-flex h-10 flex-shrink-0[\s\S]*Football Hub/);
 });
 
+test('chat header loads partner avatar and wallpaper settings live in App Settings', () => {
+  assert.match(html, /id="chatPartnerAvatar"/);
+  assert.match(html, /loadGoldenChatPartnerAvatar\(otherUid/);
+  assert.doesNotMatch(html, /chatThreadSubtitle[^>]*>[^<]*Messages charged to sender only/);
+  const chatHeader = html.slice(
+    html.indexOf('<div id="chatThreadPane"'),
+    html.indexOf('id="chatEscrowWarning"')
+  );
+  assert.doesNotMatch(chatHeader, /goldenChatWallpaperInput/);
+  const settings = html.slice(
+    html.indexOf('<section id="appSettingsSection"'),
+    html.indexOf('<section id="quizAdminSection"')
+  );
+  assert.match(settings, /id="goldenChatWallpaperInput"/);
+  assert.match(settings, /clearChatWallpaper/);
+});
+
 test('own text message menu exposes Edit while More owns Delete, Report, and Translate', () => {
   assert.match(html, /canEdit = own && message\.type === 'text'/);
   assert.match(html, /data-message-action="edit"[\s\S]*>Edit</);

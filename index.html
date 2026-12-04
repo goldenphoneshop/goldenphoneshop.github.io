@@ -708,15 +708,16 @@
                             <button type="button" onclick="scrollToGoldenChatConversations()" class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-darkBorder text-gray-300 hover:text-gold md:hidden" aria-label="Back to conversations">
                                 <i class="fa-solid fa-arrow-up" aria-hidden="true"></i>
                             </button>
-                            <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full gold-gradient-bg text-black"><i class="fa-solid fa-user"></i></span>
+                            <span class="relative flex h-10 w-10 flex-shrink-0 items-center justify-center overflow-hidden rounded-full border border-gold/40 gold-gradient-bg text-black">
+                                <img id="chatPartnerAvatar" alt="" class="hidden h-full w-full object-cover">
+                                <span id="chatPartnerAvatarInitial" class="text-sm font-extrabold"><i class="fa-solid fa-user"></i></span>
+                            </span>
                             <div class="min-w-0">
                                 <h2 id="chatThreadTitle" class="truncate text-sm font-bold text-white">Choose a conversation</h2>
-                                <p id="chatThreadSubtitle" class="text-[10px] text-gray-400">Private member chat · coins per sent message</p>
+                                <p id="chatThreadSubtitle" class="hidden text-[10px] text-gray-400">Private member chat</p>
                             </div>
                         </div>
                         <div class="flex flex-shrink-0 items-center gap-1">
-                            <input id="goldenChatWallpaperInput" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" onchange="setChatWallpaper(event)">
-                            <button type="button" onclick="document.getElementById('goldenChatWallpaperInput').click()" title="Change chat wallpaper" class="h-9 w-9 rounded-lg border border-darkBorder text-gray-300 hover:text-gold" aria-label="Change chat wallpaper"><i class="fa-solid fa-image"></i></button>
                             <button type="button" onclick="openChatContactsModal()" title="Find followers and following" class="flex h-9 items-center gap-1.5 rounded-lg border border-gold/40 px-2 text-[10px] font-semibold text-gold hover:bg-gold/10 sm:px-3" aria-label="Find followers and following to start a conversation">
                                 <i class="fa-solid fa-user-plus" aria-hidden="true"></i><span class="hidden sm:inline">New chat</span>
                             </button>
@@ -1174,6 +1175,20 @@
                     <input id="allowMediaDownloadsToggle" type="checkbox" class="h-5 w-5 flex-shrink-0 accent-yellow-500" onchange="saveMediaDownloadPreference(this.checked)">
                 </label>
                 <p id="mediaDownloadSettingStatus" class="hidden max-w-lg text-xs" role="status" aria-live="polite"></p>
+                <section class="mt-6 max-w-lg rounded-xl border border-darkBorder bg-darkBg p-4">
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div class="min-w-0">
+                            <h3 class="text-sm font-bold text-white">Golden Chat wallpaper</h3>
+                            <p class="mt-1 text-[11px] text-gray-400">Choose a private wallpaper for chats on this device. It is stored only in this browser.</p>
+                        </div>
+                        <button type="button" onclick="clearChatWallpaper()" class="rounded-lg border border-darkBorder px-3 py-2 text-xs font-bold text-gray-300 hover:border-gold/40 hover:text-gold">Reset</button>
+                    </div>
+                    <label for="goldenChatWallpaperInput" class="mt-3 flex cursor-pointer items-center justify-center rounded-xl border border-gold/40 bg-gold/10 px-4 py-3 text-xs font-bold text-gold hover:bg-gold/20">
+                        <i class="fa-solid fa-image mr-2"></i> Choose chat wallpaper
+                    </label>
+                    <input id="goldenChatWallpaperInput" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" onchange="setChatWallpaper(event)">
+                    <p id="chatWallpaperSettingStatus" class="mt-2 text-[10px] text-gray-400" role="status" aria-live="polite"></p>
+                </section>
                 <section class="mt-6 max-w-lg border-t border-darkBorder pt-5">
                     <h3 class="text-sm font-bold text-white">Followers & following privacy</h3>
                     <p class="mt-1 text-[11px] text-gray-400">Lists are visible to verified members by default. Making a list private hides its members; its total count remains public, and you can always view your own lists. Only you can change these settings.</p>
@@ -4573,6 +4588,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     currentUser.followersPrivate === true;
                 document.getElementById('followingPrivateToggle').checked =
                     currentUser.followingPrivate === true;
+                applyChatWallpaper();
                 if (accountConnectionsUnsubscribe) accountConnectionsUnsubscribe();
                 accountConnectionsUnsubscribe = null;
                 if (currentUser.isAdmin) {
@@ -6564,6 +6580,40 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             return Number.isSafeInteger(count) && count > 0 ? count : 0;
         }
 
+        async function loadGoldenChatPartnerAvatar(uid, name = '') {
+            const image = document.getElementById('chatPartnerAvatar');
+            const initial = document.getElementById('chatPartnerAvatarInitial');
+            if (!image || !initial) return;
+            image.classList.add('hidden');
+            image.removeAttribute('src');
+            initial.textContent = (name.trim() || 'M').charAt(0).toUpperCase();
+            initial.classList.remove('hidden');
+            if (!uid) return;
+            const chatIdAtStart = activeGoldenChatId;
+            try {
+                const snapshot = await firebaseFirestore.collection('users').doc(uid).get();
+                if (activeGoldenChatId !== chatIdAtStart) return;
+                const profile = snapshot.exists ? snapshot.data() : {};
+                const photoPath = safeProfilePhotoPath(profile.profilePhotoPath, uid);
+                if (photoPath) {
+                    await loadProfilePhotoInto(image, photoPath, uid, true);
+                    if (activeGoldenChatId === chatIdAtStart &&
+                        !image.classList.contains('hidden')) {
+                        initial.classList.add('hidden');
+                    }
+                    return;
+                }
+                const photoURL = String(profile.photoURL || '').trim();
+                if (/^https:\/\//i.test(photoURL)) {
+                    image.src = photoURL;
+                    image.classList.remove('hidden');
+                    initial.classList.add('hidden');
+                }
+            } catch (error) {
+                console.error('Unable to load Golden Chat partner photo.', error);
+            }
+        }
+
         function updateGoldenChatUnreadBadges(chats, uid = currentUser?.uid, unavailable = false) {
             const total = unavailable
                 ? 0
@@ -6773,8 +6823,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const otherUid = chatData.participantIds.find(uid => uid !== currentUser?.uid);
             const other = chatData.participants?.[otherUid] || {};
             document.getElementById('chatThreadTitle').textContent = other.name || 'Marketplace member';
-            document.getElementById('chatThreadSubtitle').textContent =
-                `${other.role || 'Member'} · Messages charged to sender only`;
+            document.getElementById('chatThreadSubtitle').textContent = '';
+            loadGoldenChatPartnerAvatar(otherUid, other.name || '');
             applyChatWallpaper();
             document.getElementById('chatComposer').classList.remove('hidden');
             renderChatEscrowWarning(chatData);
@@ -7314,6 +7364,17 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             surface.style.backgroundSize = image ? "cover" : "";
             surface.style.backgroundPosition = image ? "center" : "";
             surface.style.backgroundRepeat = image ? "no-repeat" : "";
+            const status = document.getElementById('chatWallpaperSettingStatus');
+            if (status) status.textContent = image
+                ? 'A custom wallpaper is active for this device.'
+                : 'Using the default Golden Chat background.';
+        }
+
+        function clearChatWallpaper() {
+            if (!currentUser) return openAuthModal('signin');
+            localStorage.removeItem(chatWallpaperStorageKey());
+            applyChatWallpaper();
+            showToast('Chat wallpaper reset to default.', 'success');
         }
 
         function setChatWallpaper(event) {
