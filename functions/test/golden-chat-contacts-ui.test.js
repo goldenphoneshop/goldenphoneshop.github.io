@@ -81,6 +81,16 @@ test('feed uses a Groups pill and active chat exposes a close control', () => {
   assert.match(html, /syncGoldenChatLayoutState\(\);[\s\S]*renderGoldenChatListFromCurrent\(\)/);
 });
 
+test('group mirrors, chat profile links, and draggable AI launcher are wired', () => {
+  assert.match(html, /groupPostId/);
+  assert.match(html, /Join this group to comment or drop voice notes/);
+  assert.match(html, /openActiveChatPartnerProfile/);
+  assert.match(html, /aria-label="Open chat partner profile"/);
+  assert.match(html, /id="goldenAiLauncher"/);
+  assert.match(html, /initializeGoldenAiLauncherDrag/);
+  assert.match(html, /goldenEagle_aiButtonTop/);
+});
+
 test('own text message menu exposes Edit while More owns Delete, Report, and Translate', () => {
   assert.match(html, /canEdit = own && message\.type === 'text'/);
   assert.match(html, /data-message-action="edit"[\s\S]*>Edit</);

@@ -711,12 +711,14 @@
                             <button type="button" onclick="scrollToGoldenChatConversations()" class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-darkBorder text-gray-300 hover:text-gold md:hidden" aria-label="Back to conversations">
                                 <i class="fa-solid fa-arrow-up" aria-hidden="true"></i>
                             </button>
-                            <span class="relative flex h-10 w-10 flex-shrink-0 items-center justify-center overflow-hidden rounded-full border border-gold/40 gold-gradient-bg text-black">
+                            <button type="button" onclick="openActiveChatPartnerProfile()" class="relative flex h-10 w-10 flex-shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-gold/40 gold-gradient-bg text-black" aria-label="Open chat partner profile">
                                 <img id="chatPartnerAvatar" alt="" class="hidden h-full w-full object-cover">
                                 <span id="chatPartnerAvatarInitial" class="text-sm font-extrabold"><i class="fa-solid fa-user"></i></span>
-                            </span>
+                            </button>
                             <div class="min-w-0">
-                                <h2 id="chatThreadTitle" class="truncate text-sm font-bold text-white">Choose a conversation</h2>
+                                <button type="button" onclick="openActiveChatPartnerProfile()" class="block min-w-0 max-w-full cursor-pointer text-left" aria-label="Open chat partner profile">
+                                    <h2 id="chatThreadTitle" class="truncate text-sm font-bold text-white">Choose a conversation</h2>
+                                </button>
                                 <p id="chatThreadSubtitle" class="hidden text-[10px] text-gray-400">Private member chat</p>
                             </div>
                         </div>
@@ -1997,7 +1999,7 @@
     </div>
 
     <!-- AI FLOATING BUTTON TOGGLE -->
-    <button onclick="toggleAiDrawer()" class="fixed bottom-5 right-5 z-40 w-14 h-14 rounded-full gold-gradient-bg text-black font-bold flex items-center justify-center shadow-2xl gold-glow hover:scale-105 transition transform">
+    <button id="goldenAiLauncher" onclick="handleAiLauncherClick(event)" class="fixed bottom-5 right-5 z-40 w-14 h-14 touch-none select-none rounded-full gold-gradient-bg text-black font-bold flex items-center justify-center shadow-2xl gold-glow hover:scale-105 transition transform" aria-label="Open Golden Eagle AI Assistant">
         <span class="text-2xl">🦅</span>
     </button>
 
@@ -2331,6 +2333,7 @@
         let communityGroupMessagesUnsubscribe = null;
         let communityGroupPostsUnsubscribe = null;
         let communityGroupMembershipUnsubscribe = null;
+        const communityGroupApprovalCache = new Map();
 
         const categories = [
             'All',
@@ -2382,6 +2385,7 @@
                 document.getElementById('communityGroupPostStatus').textContent =
                     count ? `${count} media file${count === 1 ? '' : 's'} selected.` : '';
             });
+            initializeGoldenAiLauncherDrag();
             ['profileNameInput', 'profileLocationInput', 'profileGenderInput', 'profileAgeRangeInput', 'profileDescriptionInput']
                 .forEach(id => document.getElementById(id).addEventListener('input', updateProfileCompletionStatus));
             document.getElementById('profileGenderInput').addEventListener('change', updateProfileCompletionStatus);
@@ -3692,10 +3696,28 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     await ref.put(file, { contentType: file.type });
                     media.push({ path: ref.fullPath, type: file.type.startsWith('video/') ? 'video' : 'image' });
                 }
-                await firebaseFunctions.httpsCallable('createCommunityGroupPost')({
+                const created = await firebaseFunctions.httpsCallable('createCommunityGroupPost')({
                     groupId: selectedCommunityGroup.id,
                     text: document.getElementById('communityGroupPostText').value.trim(),
                     media
+                });
+                const urls = await Promise.all(media.map(item =>
+                    firebaseStorage.ref(item.path).getDownloadURL()));
+                const mirrorId = `group_${selectedCommunityGroup.id.slice(6)}_${created.data.postId}`;
+                await firebaseFirestore.collection('communityPosts').doc(mirrorId).set({
+                    id: mirrorId,
+                    authorId: currentUser.uid,
+                    ownerUid: currentUser.uid,
+                    ownerName: currentUser.name || 'Marketplace member',
+                    caption: document.getElementById('communityGroupPostText').value.trim(),
+                    imageUrls: urls.filter((_, index) => media[index].type === 'image'),
+                    videoUrl: urls.find((_, index) => media[index].type === 'video') || '',
+                    mediaOwnerUid: currentUser.uid,
+                    mediaOwnerName: currentUser.name || 'Marketplace member',
+                    groupId: selectedCommunityGroup.id,
+                    groupName: selectedCommunityGroup.name,
+                    groupPostId: created.data.postId,
+                    createdAt: firebase.firestore.FieldValue.serverTimestamp()
                 });
                 document.getElementById('communityGroupPostText').value = '';
                 input.value = '';
@@ -4289,9 +4311,15 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 ? `<button type="button" onclick="openCommunityAuthorProfile(this.dataset.uid)" data-uid="${escapeHtml(post.ownerUid)}" class="h-9 w-9 flex-shrink-0 overflow-hidden rounded-full border border-gold/40 bg-darkBg" aria-label="Open ${escapeHtml(author)} profile"><img data-community-author-photo="${escapeHtml(post.ownerUid)}" alt="${escapeHtml(author)} profile photo" class="hidden h-full w-full object-cover"><span class="flex h-full w-full items-center justify-center text-xs font-extrabold text-gold">${escapeHtml(author.charAt(0).toUpperCase())}</span></button>`
                 : '';
             const quickFollow = renderQuickFollowButton(post.ownerUid, post.ownerName);
-            const downloadable = currentUser && post.mediaOwnerUid === currentUser.uid
+            const downloadable = post.groupId || (currentUser && post.mediaOwnerUid === currentUser.uid
                 ? currentUser.allowMediaDownloads === true
-                : currentUser && communityDownloadPermissionCache.get(post.mediaOwnerUid) === true;
+                : currentUser && communityDownloadPermissionCache.get(post.mediaOwnerUid) === true);
+            const groupApproved = !post.groupId ||
+                communityGroupApprovalCache.get(post.groupId) === true;
+            if (post.groupId) loadCommunityGroupApproval(post.groupId);
+            const groupBadge = post.groupId
+                ? `<button type="button" onclick="openGroupFromCommunityPost(this.dataset.groupId)" data-group-id="${escapeHtml(post.groupId)}" class="mt-2 inline-flex items-center gap-1 rounded-full border border-blue-400/40 bg-blue-500/10 px-2 py-1 text-[10px] font-bold text-blue-200"><i class="fa-solid fa-user-group"></i> ${escapeHtml(post.groupName || 'Community Group')}</button>`
+                : '';
             const downloadButton = downloadable
                 ? `<button type="button" onclick="event.stopPropagation(); togglePostMenu('${escapeHtml(post.id)}', false); downloadCommunityPostMedia(this.dataset.postId)" data-post-id="${escapeHtml(post.id)}" class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-gray-200 hover:bg-gold/10 hover:text-gold"><i class="fa-solid fa-download w-4"></i>Download post</button>`
                 : '';
@@ -4318,18 +4346,19 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         <div class="flex flex-shrink-0 items-center gap-1"><span class="text-[10px] text-gray-500">${formatCommunityPostDate(post.createdAt)}</span>${postMenu}</div>
                     </div>
                     ${reshareNote}
+                    ${groupBadge}
                     ${media ? `<div class="space-y-2">${media}</div>` : '<p class="rounded-lg bg-darkBg p-4 text-xs text-gray-400">This media is unavailable.</p>'}
                     ${post.caption ? `<p class="mt-3 whitespace-pre-wrap break-words text-sm text-gray-200">${escapeHtml(post.caption)}</p>` : ''}
                     <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-darkBorder pt-3">
                         <button type="button" onclick="toggleCommunityPostLike(this)" data-community-post-like data-post-id="${escapeHtml(post.id)}" data-liked="false" data-like-count="" aria-pressed="false" title="Spend 1 Like credit. Tap Like again within 10 seconds to undo it; after that it is permanent." class="rounded-lg border border-darkBorder px-3 py-1.5 text-[10px] font-bold text-gray-200 hover:border-gold/50 hover:text-gold"><i class="fa-regular fa-thumbs-up mr-1"></i><span data-community-post-like-label>Like</span> · <span data-community-post-like-count>—</span></button>
-                        <button type="button" onclick="reshareCommunityPost(this.dataset.postId)" data-post-id="${escapeHtml(post.id)}" class="rounded-lg border border-gold/30 px-3 py-1.5 text-[10px] font-bold text-gold hover:bg-gold/10"><i class="fa-solid fa-retweet mr-1"></i>Reshare</button>
+                        <button type="button" onclick="${post.groupId ? 'shareCommunityGroupMirror(this.dataset.postId)' : 'reshareCommunityPost(this.dataset.postId)'}" data-post-id="${escapeHtml(post.id)}" class="rounded-lg border border-gold/30 px-3 py-1.5 text-[10px] font-bold text-gold hover:bg-gold/10"><i class="fa-solid ${post.groupId ? 'fa-share-nodes' : 'fa-retweet'} mr-1"></i>${post.groupId ? 'Share' : 'Reshare'}</button>
                         <button type="button" onclick="toggleCommunityComments(this, this.dataset.postId)" data-post-id="${escapeHtml(post.id)}" aria-expanded="${commentsOpen}" class="rounded-lg border border-darkBorder px-3 py-1.5 text-[10px] font-bold text-gray-200 hover:border-gold/50 hover:text-gold"><i class="fa-regular fa-comment mr-1"></i>Comments</button>
                     </div>
                     <section data-community-comment-panel data-post-id="${escapeHtml(post.id)}" class="${commentsOpen ? 'mt-3 border-t border-darkBorder pt-3' : 'hidden'}" aria-label="Comments">
                         <div data-community-comment-list data-post-id="${escapeHtml(post.id)}" class="max-h-60 space-y-2 overflow-y-auto" aria-live="polite">
                             ${commentsOpen ? '<p class="text-xs text-gray-500">Loading comments…</p>' : ''}
                         </div>
-                        <form class="mt-3 space-y-2" data-post-id="${escapeHtml(post.id)}" onsubmit="postCommunityComment(event, this.dataset.postId)">
+                        ${post.groupId && !groupApproved ? `<div class="mt-3 rounded-xl border border-blue-400/30 bg-blue-500/10 p-3 text-xs text-blue-100">Join this group to comment or drop voice notes. <button type="button" onclick="openGroupFromCommunityPost('${escapeHtml(post.groupId)}')" class="font-bold underline">View group</button></div>` : `<form class="mt-3 space-y-2" data-post-id="${escapeHtml(post.id)}" onsubmit="postCommunityComment(event, this.dataset.postId)">
                             <div data-community-reply-context class="hidden flex items-center justify-between gap-2 rounded-lg border border-gold/30 bg-gold/5 px-3 py-2 text-xs text-gold">
                                 <span data-community-reply-label></span>
                                 <button type="button" onclick="cancelCommunityCommentReply(this.form.dataset.postId)" class="text-gray-300 hover:text-white">Cancel reply</button>
@@ -4346,9 +4375,40 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                                 <button type="submit" class="rounded-lg gold-gradient-bg px-3 py-1.5 text-[10px] font-bold text-black">Post comment</button>
                             </div>
                             <audio data-community-voice-preview controls controlslist="nodownload" oncontextmenu="return false" preload="metadata" class="${voiceState?.blob ? 'mt-2 h-9 w-full' : 'hidden'}" ${voiceState?.url ? `src="${escapeHtml(voiceState.url)}"` : ''}></audio>
-                        </form>
+                        </form>`}
                     </section>
                 </article>`;
+        }
+
+        async function loadCommunityGroupApproval(groupId) {
+            if (!groupId || !currentUser ||
+                communityGroupApprovalCache.has(groupId)) return;
+            communityGroupApprovalCache.set(groupId, false);
+            try {
+                const snapshot = await firebaseFirestore.collection('communityGroups')
+                    .doc(groupId).collection('members').doc(currentUser.uid).get();
+                communityGroupApprovalCache.set(groupId,
+                    snapshot.exists && snapshot.data().status === 'approved');
+                if (typeof renderCommunityPosts === 'function') renderCommunityPosts();
+            } catch (error) {
+                console.error('Unable to check group comment permission.', error);
+            }
+        }
+
+        function openGroupFromCommunityPost(groupId) {
+            openCommunityGroupsPage();
+            if (groupId) openCommunityGroup(groupId);
+        }
+
+        async function shareCommunityGroupMirror(postId) {
+            const url = `${location.origin}${location.pathname}?post=${encodeURIComponent(postId)}`;
+            if (navigator.share) {
+                try { await navigator.share({ title: 'Golden Eagle Community Group Post', url }); }
+                catch (error) { if (error.name !== 'AbortError') showToast('Sharing failed.', 'error'); }
+            } else {
+                try { await navigator.clipboard.writeText(url); showToast('Group post link copied.', 'success'); }
+                catch (_) { showToast('Sharing is unavailable.', 'error'); }
+            }
         }
 
         function subscribeToCommunityPostLikes(postId) {
@@ -6986,6 +7046,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         function syncGoldenChatLayoutState() {
             const page = document.getElementById('chatPage');
             page.classList.toggle('chat-conversation-open', Boolean(activeGoldenChatId));
+        }
+
+        function openActiveChatPartnerProfile() {
+            const uid = activeGoldenChatData?.participantIds?.find(
+                participantId => participantId !== currentUser?.uid
+            );
+            if (!uid) return;
+            openMemberProfile(uid);
         }
 
         async function loadGoldenChatContacts(uid, revision) {
@@ -12536,6 +12604,76 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         /* ==========================================================================
            SMART & FAST GEMINI AI ASSISTANT INTEGRATION
            ========================================================================== */
+
+        let goldenAiLauncherDragged = false;
+
+        function initializeGoldenAiLauncherDrag() {
+            const button = document.getElementById('goldenAiLauncher');
+            if (!button) return;
+            const savedPosition = localStorage.getItem('goldenEagle_aiButtonTop');
+            const savedTop = Number(savedPosition);
+            if (savedPosition !== null && Number.isFinite(savedTop)) {
+                button.style.bottom = 'auto';
+                button.style.top = `${Math.max(8, Math.min(innerHeight - button.offsetHeight - 8, savedTop))}px`;
+            }
+            let gesture = null;
+            button.addEventListener('pointerdown', event => {
+                if (event.button !== 0) return;
+                gesture = {
+                    id: event.pointerId,
+                    startY: event.clientY,
+                    startTop: button.getBoundingClientRect().top,
+                    moved: false
+                };
+                try { button.setPointerCapture?.(event.pointerId); } catch (_) {}
+            });
+            button.addEventListener('pointermove', event => {
+                if (!gesture || gesture.id !== event.pointerId) return;
+                const delta = event.clientY - gesture.startY;
+                if (Math.abs(delta) < 5 && !gesture.moved) return;
+                gesture.moved = true;
+                goldenAiLauncherDragged = true;
+                const top = Math.max(8, Math.min(
+                    innerHeight - button.offsetHeight - 8,
+                    gesture.startTop + delta
+                ));
+                button.style.bottom = 'auto';
+                button.style.top = `${top}px`;
+                event.preventDefault();
+            });
+            const finish = event => {
+                if (!gesture || gesture.id !== event.pointerId) return;
+                if (gesture.moved) {
+                    localStorage.setItem('goldenEagle_aiButtonTop',
+                        String(Math.round(button.getBoundingClientRect().top)));
+                }
+                gesture = null;
+                try {
+                    if (button.hasPointerCapture?.(event.pointerId)) {
+                        button.releasePointerCapture?.(event.pointerId);
+                    }
+                } catch (_) {}
+                window.setTimeout(() => { goldenAiLauncherDragged = false; }, 0);
+            };
+            button.addEventListener('pointerup', finish);
+            button.addEventListener('pointercancel', finish);
+            window.addEventListener('resize', () => {
+                if (!button.style.top) return;
+                button.style.top = `${Math.max(8, Math.min(
+                    innerHeight - button.offsetHeight - 8,
+                    Number.parseFloat(button.style.top)
+                ))}px`;
+            });
+        }
+
+        function handleAiLauncherClick(event) {
+            if (goldenAiLauncherDragged) {
+                event.preventDefault();
+                event.stopPropagation();
+                return;
+            }
+            toggleAiDrawer();
+        }
 
         function toggleAiDrawer(forceOpen = false) {
             const drawer = document.getElementById('aiDrawer');

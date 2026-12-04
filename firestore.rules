@@ -540,6 +540,9 @@ service cloud.firestore {
           'videoUrl',
           'mediaOwnerUid',
           'mediaOwnerName',
+          'groupId',
+          'groupName',
+          'groupPostId',
           'repostOf',
           'repostOwnerUid',
           'createdAt'
@@ -551,13 +554,23 @@ service cloud.firestore {
         && data.ownerName.size() > 0
         && data.ownerName.size() <= 120
         && data.caption is string
-        && data.caption.size() <= 1000
+        && data.caption.size() <= 2000
         && data.imageUrls is list
         && data.videoUrl is string
         && data.videoUrl.size() <= 2048
         && data.mediaOwnerUid is string
         && data.mediaOwnerName is string
         && data.mediaOwnerName.size() <= 120
+        && (!data.keys().hasAny(['groupId'])
+          || (data.groupId is string
+            && data.groupId.matches('^group_[a-f0-9]{32}$')
+            && data.groupName is string
+            && data.groupName.size() > 0
+            && data.groupName.size() <= 80
+            && data.groupPostId is string
+            && data.groupPostId.matches('^[A-Za-z0-9_-]{20}$')
+            && exists(/databases/$(database)/documents/communityGroups/$(data.groupId)/members/$(request.auth.uid))
+            && get(/databases/$(database)/documents/communityGroups/$(data.groupId)/members/$(request.auth.uid)).data.status == 'approved'))
         && data.createdAt is timestamp
         && (data.imageUrls.size() > 0 || data.videoUrl.size() > 0);
     }
@@ -589,6 +602,9 @@ service cloud.firestore {
       allow read: if true;
       allow create: if verifiedAccount()
         && exists(/databases/$(database)/documents/communityPosts/$(postId))
+        && (!get(/databases/$(database)/documents/communityPosts/$(postId)).data.keys().hasAny(['groupId'])
+          || (exists(/databases/$(database)/documents/communityGroups/$(get(/databases/$(database)/documents/communityPosts/$(postId)).data.groupId)/members/$(request.auth.uid))
+            && get(/databases/$(database)/documents/communityGroups/$(get(/databases/$(database)/documents/communityPosts/$(postId)).data.groupId)/members/$(request.auth.uid)).data.status == 'approved'))
         && request.resource.data.keys().hasOnly([
           'authorUid',
           'authorName',
