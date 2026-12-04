@@ -189,6 +189,27 @@
             height: 100%;
             min-height: 0;
         }
+        #chatPage {
+            overflow-x: hidden;
+        }
+        #chatPage #chatLayoutSection {
+            border-left: 0;
+            border-right: 0;
+            border-radius: 0;
+            box-shadow: none;
+        }
+        #chatPage #chatSidebar,
+        #chatPage #chatConversationSection,
+        #chatPage #chatContactsModal {
+            min-width: 0;
+            width: 100%;
+        }
+        #chatPage #chatConversationList,
+        #chatPage #chatContactsList {
+            overscroll-behavior: contain;
+            scroll-behavior: smooth;
+            -webkit-overflow-scrolling: touch;
+        }
         #chatPage.golden-chat-fullscreen #chatLayoutGrid {
             grid-template-columns: minmax(0, 1fr);
             grid-template-rows: minmax(0, 1fr);
@@ -207,7 +228,7 @@
         #chatPage:not(.chat-conversation-open) #chatSidebar {
             display: flex;
             flex-direction: column;
-            min-height: calc(100dvh - 2rem);
+            min-height: 65vh;
             min-width: 0;
         }
         #chatPage:not(.chat-conversation-open) #chatConversationSection {
@@ -230,7 +251,7 @@
         #chatPage.golden-chat-fullscreen.chat-contacts-open #chatLayoutGrid {
             grid-template-columns: minmax(0, 1fr);
             grid-template-rows: minmax(0, 1fr);
-            height: 75dvh;
+            height: max(65vh, calc(100dvh - 2rem));
             min-height: 0;
         }
         #chatPage.golden-chat-fullscreen.chat-contacts-open #chatLayoutGrid {
@@ -308,9 +329,6 @@
                                 <i class="fa-solid fa-shield-halved"></i> TEAM EMPLOYMENT VERIFIED
                             </span>
                         </div>
-                        <a href="./football.html" class="ml-1 hidden rounded-full border border-gold/50 bg-gold/10 px-3 py-2 text-[10px] font-extrabold text-gold hover:bg-gold/20 sm:inline-flex">
-                            <i class="fa-solid fa-futbol mr-1"></i> Football Hub
-                        </a>
                     </div>
                 </div>
             </div>
@@ -342,6 +360,10 @@
                     <i class="fa-solid fa-circle-plus text-sm"></i>
                     <span id="desktopPostActionLabel">Create post</span>
                 </button>
+
+                <a href="./football.html" class="inline-flex h-10 flex-shrink-0 items-center gap-1.5 rounded-lg border border-gold/50 bg-gold/10 px-2.5 text-[10px] font-extrabold text-gold transition hover:bg-gold/20 sm:px-3 sm:text-xs" aria-label="Open Football Hub">
+                    <i class="fa-solid fa-futbol"></i><span>Football Hub</span>
+                </a>
 
                 <!-- Auth Navigation Section -->
                 <div id="authNavSection">
@@ -612,8 +634,8 @@
     </div>
 
     <!-- GOLDEN CHAT -->
-    <main id="chatPage" class="hidden max-w-7xl mx-auto px-3 sm:px-6 py-4 flex-1 w-full">
-        <section id="chatLayoutSection" class="min-h-[65vh] overflow-hidden rounded-2xl border border-darkBorder bg-darkCard shadow-xl">
+    <main id="chatPage" class="hidden flex-1 w-full max-w-none">
+        <section id="chatLayoutSection" class="min-h-[65vh] overflow-hidden bg-darkCard">
             <div id="chatLayoutGrid" class="grid min-h-[65vh] grid-cols-1 md:grid-cols-[260px_minmax(0,1fr)]">
                 <aside id="chatSidebar" class="border-b border-darkBorder md:border-b-0 md:border-r">
                     <div class="flex items-center justify-between border-b border-darkBorder p-4">

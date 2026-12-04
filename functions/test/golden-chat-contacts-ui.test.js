@@ -20,6 +20,19 @@ test('Golden Chat layout uses full-width idle, contacts, and active states', () 
   assert.match(html, /closeChatContactsModal\(\);[\s\S]*syncGoldenChatLayoutState\(\)/);
   assert.match(html, /id="chatConversationList"/);
   assert.match(html, /id="chatThreadPane"/);
+  assert.match(html, /#chatPage #chatLayoutSection[\s\S]*border-left: 0[\s\S]*border-right: 0/);
+  assert.match(html, /<main id="chatPage" class="hidden flex-1 w-full max-w-none">/);
+  assert.match(html, /scroll-behavior: smooth/);
+});
+
+test('Football Hub is in the always-visible header action row', () => {
+  const headerActions = html.slice(
+    html.indexOf('<!-- Action Navigation Buttons -->'),
+    html.indexOf('<!-- Auth Navigation Section -->')
+  );
+  assert.match(headerActions, /href="\.\/football\.html"/);
+  assert.match(headerActions, /Football Hub/);
+  assert.match(html, /inline-flex h-10 flex-shrink-0[\s\S]*Football Hub/);
 });
 
 test('own text message menu exposes Edit while More owns Delete, Report, and Translate', () => {
