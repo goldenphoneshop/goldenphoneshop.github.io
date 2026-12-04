@@ -18,6 +18,9 @@ test("pickup checkout profile state carries phone aliases for prefill", () => {
   assert.match(html, /phonenumber: typeof profile\.phonenumber === 'string'/);
   assert.match(html, /currentUser\?\.phonenumber/);
   assert.match(html, /id="escrowPickupPhone"/);
+  assert.match(html, /cancelPickupOrderFromProfile/);
+  assert.match(html, /\['awaiting_pickup', 'ready_for_pickup'\]\.includes\(order\.orderStatus\)/);
+  assert.match(html, /cancelPickupOrder/);
 });
 
 test("vendor KYC interfaces include status, evidence, and admin review controls", () => {

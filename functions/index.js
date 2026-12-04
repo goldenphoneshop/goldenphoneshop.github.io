@@ -4541,12 +4541,16 @@ async function expirePickupTransferOrder(orderId, nowMs = Date.now()) {
   });
 }
 
-async function cancelPickupTransferInTransaction(transaction, orderRef, order, reason) {
+async function restorePickupTransferStockInTransaction(transaction, orderRef, order) {
   const items = Array.isArray(order.items) && order.items.length
     ? order.items
     : [{ productId: order.productId, quantity: 1 }];
   const productRefs = items.map(item => db.collection("products").doc(item.productId));
   const productSnapshots = await Promise.all(productRefs.map(ref => transaction.get(ref)));
+  const redemptionRef = order.voucherCode
+    ? voucherPairRef("voucherRedemptions", order.voucherCode, order.buyerUid)
+    : null;
+  const redemption = redemptionRef ? await transaction.get(redemptionRef) : null;
   items.forEach((item, index) => {
     const product = productSnapshots[index];
     if (!product.exists || product.data().ownerUid !== order.vendorUid) {
@@ -4559,14 +4563,14 @@ async function cancelPickupTransferInTransaction(transaction, orderRef, order, r
     }
     transaction.update(productRefs[index], { stock: restored });
   });
-  if (order.voucherCode) {
-    const redemptionRef = voucherPairRef("voucherRedemptions", order.voucherCode, order.buyerUid);
-    const redemption = await transaction.get(redemptionRef);
-    if (redemption.exists && redemption.data().txRef === orderRef.id &&
-        redemption.data().status === "RESERVED") {
-      transaction.update(redemptionRef, { status: "RELEASED" });
-    }
+  if (redemption?.exists && redemption.data().txRef === orderRef.id &&
+      redemption.data().status === "RESERVED") {
+    transaction.update(redemptionRef, { status: "RELEASED" });
   }
+}
+
+async function cancelPickupTransferInTransaction(transaction, orderRef, order, reason) {
+  await restorePickupTransferStockInTransaction(transaction, orderRef, order);
   transaction.update(orderRef, {
     status: "CANCELLED",
     orderStatus: "cancelled",
@@ -4582,6 +4586,126 @@ async function cancelPickupTransferInTransaction(transaction, orderRef, order, r
     });
   }
 }
+
+exports.cancelPickupOrder = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  const orderId = String(request.data?.orderId || "");
+  const reason = String(request.data?.reason || "").trim();
+  if (!/^pickup-[A-Za-z0-9_-]{1,80}$/i.test(orderId) || reason.length > 500) {
+    throw new HttpsError("invalid-argument", "Choose a valid pickup order and cancellation reason.");
+  }
+  const orderRef = db.collection("escrowOrders").doc(orderId);
+  const result = await db.runTransaction(async transaction => {
+    const orderSnapshot = await transaction.get(orderRef);
+    if (!orderSnapshot.exists) {
+      throw new HttpsError("not-found", "Pickup order not found.");
+    }
+    const order = orderSnapshot.data();
+    const buyerUid = order.buyerUid || order.buyerId;
+    if (order.paymentMethod !== "pickup_transfer" || buyerUid !== auth.uid) {
+      throw new HttpsError("permission-denied", "Only the buyer can cancel this pickup order.");
+    }
+    if (!["awaiting_pickup", "ready_for_pickup"].includes(order.orderStatus) ||
+        ["completed", "picked_up", "released"].includes(order.orderStatus) ||
+        order.status === "RELEASED") {
+      throw new HttpsError("failed-precondition",
+        "This pickup order has already been completed or handed over.");
+    }
+    const paymentStatus = order.paymentStatus;
+    if (!["pending_pickup_transfer", "paid_transfer"].includes(paymentStatus)) {
+      throw new HttpsError("failed-precondition",
+        "This pickup order is not in a cancellable payment state.");
+    }
+    const refundAmountKobo = paymentStatus === "paid_transfer"
+      ? escrowAmountKobo(order.totalPaid)
+      : 0;
+    const vendorNetKobo = paymentStatus === "paid_transfer"
+      ? escrowAmountKobo(order.vendorNetNGN, true)
+      : 0;
+    const walletRef = paymentStatus === "paid_transfer"
+      ? db.collection("cashWallets").doc(order.vendorUid)
+      : null;
+    const wallet = walletRef ? await transaction.get(walletRef) : null;
+    await restorePickupTransferStockInTransaction(transaction, orderRef, order);
+    const codeRef = typeof order.pickupCode === "string"
+      ? db.collection("pickupTransferCodes").doc(order.pickupCode)
+      : null;
+    if (codeRef) {
+      transaction.update(codeRef, {
+        status: "CANCELLED",
+        cancelledBy: auth.uid,
+        cancelledAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp()
+      });
+    }
+    const cancellationBase = {
+      status: "CANCELLED",
+      orderStatus: "cancelled",
+      cancelledBy: "buyer",
+      cancelledByUid: auth.uid,
+      cancellationReason: reason || "Cancelled by buyer before pickup handover",
+      stockRestoredAt: FieldValue.serverTimestamp(),
+      cancelledAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp()
+    };
+    if (paymentStatus === "pending_pickup_transfer") {
+      transaction.update(orderRef, {
+        ...cancellationBase,
+        paymentStatus: "cancelled_by_buyer"
+      });
+      return {
+        status: "cancelled_by_buyer",
+        refunded: false,
+        refundAmountNGN: 0
+      };
+    }
+    let reversalKobo = 0;
+    let reversalStatus = "recorded_without_wallet_credit";
+    if (order.testUnactivatedVendor !== true &&
+        wallet.exists && wallet.data().status === "ACTIVE" &&
+        Number.isSafeInteger(wallet.data().balanceKobo) &&
+        wallet.data().balanceKobo >= vendorNetKobo && vendorNetKobo > 0) {
+      reversalKobo = vendorNetKobo;
+      const balanceAfterKobo = wallet.data().balanceKobo - reversalKobo;
+      transaction.update(walletRef, {
+        balanceKobo: balanceAfterKobo,
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      transaction.create(db.collection("walletLedger").doc(`pickup-cancel-${orderId}`), {
+        uid: order.vendorUid,
+        type: "PICKUP_TRANSFER_REVERSAL",
+        amountKobo: -reversalKobo,
+        balanceAfterKobo,
+        buyerId: buyerUid,
+        buyerName: order.buyerName || "",
+        orderId,
+        pickupCode: order.pickupCode || null,
+        createdAt: FieldValue.serverTimestamp()
+      });
+      reversalStatus = "reversed";
+    } else if (order.testUnactivatedVendor === true) {
+      reversalStatus = "recorded_without_wallet_credit";
+    } else {
+      reversalStatus = "manual_reconciliation_required";
+    }
+    transaction.update(orderRef, {
+      ...cancellationBase,
+      paymentStatus: "refund_pending",
+      refundAmountNGN: refundAmountKobo / 100,
+      refundRequestedAt: FieldValue.serverTimestamp(),
+      vendorWalletReversalStatus: reversalStatus,
+      vendorWalletReversalKobo: reversalKobo,
+      vendorWalletOutstandingKobo: Math.max(0, vendorNetKobo - reversalKobo)
+    });
+    return {
+      status: "refund_pending",
+      refunded: false,
+      refundAmountNGN: refundAmountKobo / 100,
+      vendorWalletReversalStatus: reversalStatus
+    };
+  });
+  return result;
+});
 
 async function cancelPickupTransferAccountFailure(orderId) {
   const orderRef = db.collection("escrowOrders").doc(orderId);

@@ -659,6 +659,7 @@ service cloud.firestore {
     match /escrowOrders/{orderId} {
       allow read: if verifiedAccount()
         && (request.auth.uid == resource.data.buyerUid
+          || request.auth.uid == resource.data.buyerId
           || request.auth.uid == resource.data.vendorUid
           || ownerAdmin());
       allow write: if false;

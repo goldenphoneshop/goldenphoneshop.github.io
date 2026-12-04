@@ -1045,6 +1045,76 @@ test("pickup transfer checkout reserves stock and cancels unpaid orders atomical
   assert.equal(documents.get(`escrowOrders/${checkout.txRef}`).paymentStatus, "cancelled_unpaid");
 });
 
+test("buyer can cancel unpaid pickup orders and void the pickup code", async () => {
+  const { documents, functions } = setup(async () => ({
+    ok: true, json: async () => ({
+      status: "success",
+      data: { account_number: "1234567890", bank_name: "Flutterwave Test Bank" }
+    })
+  }));
+  documents.set("users/buyer", {
+    role: "Buyer", name: "Ada Buyer", phoneNumber: "08012345678"
+  });
+  documents.set("users/vendor", { role: "Vendor" });
+  documents.set("cashWallets/vendor", { status: "ACTIVE", balanceKobo: 0 });
+  documents.set("products/product1", {
+    ownerUid: "vendor", title: "Phone", stock: 1, price: 7500
+  });
+  const checkout = await functions.initiateEscrowCheckout(request("buyer", {
+    productId: "product1", expectedPrice: 7500, checkoutEmail: "buyer@example.test",
+    paymentMethod: "PICKUP_TRANSFER",
+    fulfillment: { method: "pickup", stationId: "ikeja" }
+  }));
+  const result = await functions.cancelPickupOrder(request("buyer", {
+    orderId: checkout.txRef, reason: "Changed my mind"
+  }));
+  assert.equal(result.status, "cancelled_by_buyer");
+  assert.equal(result.refundAmountNGN, 0);
+  const order = documents.get(`escrowOrders/${checkout.txRef}`);
+  assert.equal(order.orderStatus, "cancelled");
+  assert.equal(order.paymentStatus, "cancelled_by_buyer");
+  assert.equal(order.cancelledBy, "buyer");
+  assert.equal(order.cancellationReason, "Changed my mind");
+  assert.equal(documents.get("products/product1").stock, 1);
+  assert.equal(
+    documents.get(`pickupTransferCodes/${checkout.pickupCode}`).status,
+    "CANCELLED"
+  );
+});
+
+test("paid pickup cancellation restores stock and reverses available vendor credit", async () => {
+  const { documents, functions } = setup();
+  const orderId = "pickup-12345678-1234-1234-1234-123456789abc";
+  documents.set(`escrowOrders/${orderId}`, {
+    buyerUid: "buyer", vendorUid: "vendor", paymentMethod: "pickup_transfer",
+    paymentStatus: "paid_transfer", orderStatus: "ready_for_pickup",
+    status: "READY_FOR_PICKUP", pickupCode: "GE-PU-ABCDEF1234",
+    items: [{ productId: "product1", quantity: 1, productTitle: "Phone" }],
+    totalPaid: 8062.5, vendorNetNGN: 7500
+  });
+  documents.set("products/product1", {
+    ownerUid: "vendor", title: "Phone", stock: 0, price: 7500
+  });
+  documents.set("cashWallets/vendor", {
+    status: "ACTIVE", balanceKobo: 800000
+  });
+  documents.set("pickupTransferCodes/GE-PU-ABCDEF1234", {
+    orderId, status: "VERIFIED"
+  });
+  const result = await functions.cancelPickupOrder(request("buyer", { orderId }));
+  assert.equal(result.status, "refund_pending");
+  assert.equal(result.refundAmountNGN, 8062.5);
+  assert.equal(result.vendorWalletReversalStatus, "reversed");
+  assert.equal(documents.get("products/product1").stock, 1);
+  assert.equal(documents.get("cashWallets/vendor").balanceKobo, 50000);
+  const order = documents.get(`escrowOrders/${orderId}`);
+  assert.equal(order.orderStatus, "cancelled");
+  assert.equal(order.paymentStatus, "refund_pending");
+  assert.equal(order.vendorWalletReversalKobo, 750000);
+  assert.equal(documents.get("walletLedger/pickup-cancel-" + orderId).type,
+    "PICKUP_TRANSFER_REVERSAL");
+});
+
 test("temporary pickup wallet bypass is restricted to the test vendor email", async () => {
   const { documents, functions } = setup(async () => ({
     ok: true,
