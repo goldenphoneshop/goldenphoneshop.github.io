@@ -134,7 +134,7 @@ test("daily check-in credits both roles once per West Africa day, including conc
   const state = setup();
   for (const [uid, role] of [["buyer", "Buyer"], ["vendor", "Vendor"]]) {
     state.documents.set(`users/${uid}`, { role });
-    state.documents.set(`quizWallets/${uid}`, { coins: 2.5 });
+    state.documents.set(`quizWallets/${uid}`, { coins: 2.5, hates: 1 });
     const request = { auth: auth(uid), data: {} };
     const results = await Promise.all([
       state.functions.claimDailyCheckIn(request),
@@ -142,10 +142,12 @@ test("daily check-in credits both roles once per West Africa day, including conc
     ]);
     assert.equal(results.filter(result => result.awarded).length, 1);
     assert.equal(state.documents.get(`quizWallets/${uid}`).coins, 7.5);
+    assert.equal(state.documents.get(`quizWallets/${uid}`).hates, 6);
     assert.equal(results[0].day, new Date(Date.now() + 3600000).toISOString().slice(0, 10));
     state.documents.get(`quizWallets/${uid}`).dailyCheckInDay = "2000-01-01";
     await state.functions.claimDailyCheckIn(request);
     assert.equal(state.documents.get(`quizWallets/${uid}`).coins, 12.5);
+    assert.equal(state.documents.get(`quizWallets/${uid}`).hates, 11);
   }
   await assert.rejects(state.functions.claimDailyCheckIn({ auth: auth("buyer", false), data: {} }),
     error => error.code === "permission-denied");

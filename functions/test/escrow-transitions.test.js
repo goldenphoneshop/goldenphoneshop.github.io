@@ -166,6 +166,11 @@ function setup(fetchMock, mailSendMock) {
         sendMail: mailSendMock || (async () => ({ accepted: ["buyer@example.test"] }))
       }) };
     },
+    getAuth: () => ({
+      getUser: async uid => ({
+        email: documents.get(`users/${uid}`)?.email || `${uid}@example.test`
+      })
+    }),
     fetch: fetchMock,
     logger: { error() {}, warn() {}, info() {} }
   };
@@ -1040,6 +1045,44 @@ test("pickup transfer checkout reserves stock and cancels unpaid orders atomical
   assert.equal(documents.get(`escrowOrders/${checkout.txRef}`).paymentStatus, "cancelled_unpaid");
 });
 
+test("temporary pickup wallet bypass is restricted to the test vendor email", async () => {
+  const { documents, functions } = setup(async () => ({
+    ok: true,
+    json: async () => ({
+      status: "success",
+      data: { account_number: "1234567890", bank_name: "Flutterwave Test Bank" }
+    })
+  }));
+  documents.set("users/buyer", {
+    role: "Buyer", name: "Ada Buyer", phoneNumber: "08012345678"
+  });
+  documents.set("users/test-vendor", {
+    role: "Vendor", email: "employmentteamr303@gmail.com"
+  });
+  documents.set("products/product1", {
+    ownerUid: "test-vendor", title: "Phone", stock: 1, price: 7500
+  });
+  const checkout = await functions.initiateEscrowCheckout(request("buyer", {
+    productId: "product1", expectedPrice: 7500, checkoutEmail: "buyer@example.test",
+    paymentMethod: "PICKUP_TRANSFER",
+    fulfillment: { method: "pickup", stationId: "ikeja" }
+  }));
+  const order = documents.get(`escrowOrders/${checkout.txRef}`);
+  assert.equal(order.testPickupWalletBypass, true);
+  assert.equal(order.vendorEmail, "employmentteamr303@gmail.com");
+  assert.equal(documents.has("cashWallets/test-vendor"), false);
+
+  documents.set("users/other-vendor", { role: "Vendor", email: "other@example.test" });
+  documents.set("products/product2", {
+    ownerUid: "other-vendor", title: "Other phone", stock: 1, price: 7500
+  });
+  await assert.rejects(() => functions.initiateEscrowCheckout(request("buyer", {
+    productId: "product2", expectedPrice: 7500, checkoutEmail: "buyer@example.test",
+    paymentMethod: "PICKUP_TRANSFER",
+    fulfillment: { method: "pickup", stationId: "ikeja" }
+  })), /activate a Golden Eagle Wallet/);
+});
+
 test("vendor verification requires matching bank identity and is admin-reviewed", async () => {
   const { documents, functions } = setup();
   documents.set("users/vendor", {
@@ -1258,6 +1301,45 @@ test("pickup webhook verifies the exact transfer and credits the vendor wallet o
   await functions.flutterwaveWebhook(event, duplicate);
   assert.equal(duplicate.code, 200);
   assert.equal(documents.get("cashWallets/vendor").balanceKobo, 850000);
+});
+
+test("pickup webhook records test vendor split without requiring an active wallet", async () => {
+  const txRef = "pickup-12345678123412341234123456789abc";
+  const { documents, functions } = setup(async url => {
+    assert.match(url, /\/transactions\/789\/verify$/);
+    return { ok: true, json: async () => ({
+      status: "success",
+      data: { id: 789, status: "successful", tx_ref: txRef,
+        amount: 8062.5, currency: "NGN" }
+    }) };
+  });
+  documents.set(`escrowOrders/${txRef}`, {
+    vendorUid: "test-vendor", buyerUid: "buyer", buyerName: "Ada Buyer",
+    pickupCode: "GE-PU-ABCDEF1234", paymentMethod: "pickup_transfer",
+    paymentStatus: "pending_pickup_transfer", orderStatus: "awaiting_pickup",
+    pickupExpiresAtMs: Date.now() + 60000, totalPaid: 8062.5,
+    platformFee: 562.5, testPickupWalletBypass: true
+  });
+  documents.set("pickupTransferCodes/GE-PU-ABCDEF1234", {
+    orderId: txRef, status: "ACTIVE"
+  });
+  const response = () => ({
+    code: null, status(code) { this.code = code; return this; }, send() {}
+  });
+  const event = {
+    method: "POST",
+    get: () => "test-webhook-hash",
+    body: { event: "charge.completed", data: { id: 789, tx_ref: txRef } }
+  };
+  const result = response();
+  await functions.flutterwaveWebhook(event, result);
+  assert.equal(result.code, 200);
+  const order = documents.get(`escrowOrders/${txRef}`);
+  assert.equal(order.paymentStatus, "paid_transfer");
+  assert.equal(order.testUnactivatedVendor, true);
+  assert.equal(order.vendorWalletCreditStatus, "recorded_without_wallet_credit");
+  assert.equal(documents.has("cashWallets/test-vendor"), false);
+  assert.equal(documents.has("walletLedger/pickup-789"), false);
 });
 
 test("expired stock is released once and missed successful payment is recovered", async () => {

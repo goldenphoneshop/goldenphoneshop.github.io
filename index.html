@@ -2568,7 +2568,7 @@ function initializeFirebaseAuth() {
             firebaseFunctions.httpsCallable('claimDailyCheckIn')()
                 .then(result => {
                     if (currentUser?.uid === user.uid && result.data?.awarded) {
-                        showToast('Daily check-in: 5 Golden Coins added.', 'success');
+                        showToast('Daily check-in: 5 Golden Coins and 5 Hates added.', 'success');
                     }
                 })
                 .catch(error => {

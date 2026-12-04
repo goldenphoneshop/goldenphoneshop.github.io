@@ -84,6 +84,7 @@ const FOOTBALL_VIP_PLANS = {
 const OWNER_ADMIN_UID = "LROHsLUXfEPnC6bDmSvy3vcRnNE3";
 const PERMANENT_VERIFIED_DEALER_UID = "71ZtsYMKKtMsOSdHhBHAbjHzcqc2";
 const PERMANENT_VERIFIED_DEALER_EMAIL = "employmentteamr303@gmail.com";
+const PICKUP_TEST_VENDOR_EMAIL = "employmentteamr303@gmail.com";
 const FIRST_SANCTION_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
 const FOOTBALL_LIST_LIVE_CACHE_MS = 3 * 60 * 1000;
 const FOOTBALL_LIST_CACHE_MS = 15 * 60 * 1000;
@@ -126,6 +127,21 @@ function normalizeNigerianPhone(value) {
   if (/^0(?:70|80|81|90|91)\d{8}$/.test(digits)) return digits;
   if (/^234(?:70|80|81|90|91)\d{8}$/.test(digits)) return `+${digits}`;
   return "";
+}
+
+async function isPickupWalletTestVendor(vendorUid, vendorProfile = null) {
+  if (String(vendorProfile?.email || "").trim().toLowerCase() === PICKUP_TEST_VENDOR_EMAIL) {
+    return true;
+  }
+  try {
+    const account = await getAuth().getUser(vendorUid);
+    return String(account.email || "").trim().toLowerCase() === PICKUP_TEST_VENDOR_EMAIL;
+  } catch (error) {
+    logger.warn("Unable to resolve pickup wallet test vendor identity.", {
+      vendorUid, code: error?.code || "unknown"
+    });
+    return false;
+  }
 }
 
 function isOwnerAdmin(auth) {
@@ -2425,16 +2441,28 @@ exports.claimDailyCheckIn = onCall(async request => {
         (typeof data.coins !== "number" || data.coins < 0 || !Number.isSafeInteger(data.coins * 2))) {
       throw new HttpsError("failed-precondition", "Your coin balance needs reconciliation.");
     }
-    const coins = normalizedWallet(data).coins;
+    if (wallet.exists && data.hates !== undefined &&
+        (!Number.isSafeInteger(data.hates) || data.hates < 0)) {
+      throw new HttpsError("failed-precondition", "Your Hate balance needs reconciliation.");
+    }
+    const normalized = normalizedWallet(data);
+    const coins = normalized.coins;
+    const hates = normalized.hates;
     if (typeof data.dailyCheckInDay === "string" && data.dailyCheckInDay >= day) {
-      return { awarded: false, coinsRemaining: coins, day };
+      return { awarded: false, coinsRemaining: coins, hatesRemaining: hates, day };
     }
-    if (!Number.isSafeInteger((coins + 5) * 2)) {
-      throw new HttpsError("failed-precondition", "Your coin balance needs reconciliation.");
+    if (!Number.isSafeInteger((coins + 5) * 2) ||
+        !Number.isSafeInteger(hates + 5)) {
+      throw new HttpsError("failed-precondition", "Your daily wallet balance needs reconciliation.");
     }
-    transaction.set(walletRef, { coins: coins + 5, dailyCheckInDay: day,
+    transaction.set(walletRef, { coins: coins + 5, hates: hates + 5, dailyCheckInDay: day,
       dailyCheckInAt: FieldValue.serverTimestamp() }, { merge: true });
-    return { awarded: true, coinsRemaining: coins + 5, day };
+    return {
+      awarded: true,
+      coinsRemaining: coins + 5,
+      hatesRemaining: hates + 5,
+      day
+    };
   });
 });
 
@@ -4404,15 +4432,20 @@ async function fulfillPickupTransferWebhook(payment, transactionId, txRef) {
       transaction.get(walletRef),
       transaction.get(codeRef)
     ]);
-    if (!wallet.exists || wallet.data().status !== "ACTIVE") {
+    const testUnactivatedVendor = order.testPickupWalletBypass === true;
+    if ((!wallet.exists || wallet.data().status !== "ACTIVE") &&
+        !testUnactivatedVendor) {
       throw new HttpsError("failed-precondition", "The vendor wallet needs reconciliation.");
     }
     if (!code.exists || code.data().orderId !== txRef ||
         code.data().status !== "ACTIVE") {
       throw new HttpsError("failed-precondition", "The pickup code mapping needs reconciliation.");
     }
-    const balanceAfterKobo = walletBalance(wallet) + vendorNetKobo;
-    if (!Number.isSafeInteger(balanceAfterKobo)) {
+    const balanceAfterKobo = testUnactivatedVendor &&
+      (!wallet.exists || wallet.data().status !== "ACTIVE")
+      ? null
+      : walletBalance(wallet) + vendorNetKobo;
+    if (balanceAfterKobo !== null && !Number.isSafeInteger(balanceAfterKobo)) {
       throw new HttpsError("failed-precondition", "The vendor wallet balance is invalid.");
     }
     if (order.voucherCode) {
@@ -4424,9 +4457,11 @@ async function fulfillPickupTransferWebhook(payment, transactionId, txRef) {
       }
       transaction.update(redemptionRef, { status: "CONSUMED" });
     }
-    transaction.update(walletRef, {
-      balanceKobo: balanceAfterKobo, updatedAt: FieldValue.serverTimestamp()
-    });
+    if (balanceAfterKobo !== null) {
+      transaction.update(walletRef, {
+        balanceKobo: balanceAfterKobo, updatedAt: FieldValue.serverTimestamp()
+      });
+    }
     transaction.update(orderRef, {
       status: "READY_FOR_PICKUP",
       orderStatus: "ready_for_pickup",
@@ -4435,6 +4470,10 @@ async function fulfillPickupTransferWebhook(payment, transactionId, txRef) {
       providerAmount: Number(payment.amount),
       platformFeeNGN: platformFeeKobo / 100,
       vendorNetNGN: vendorNetKobo / 100,
+      ...(testUnactivatedVendor ? {
+        testUnactivatedVendor: true,
+        vendorWalletCreditStatus: "recorded_without_wallet_credit"
+      } : {}),
       pickupTransferVerifiedAt: FieldValue.serverTimestamp(),
       paidAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp()
@@ -4451,20 +4490,22 @@ async function fulfillPickupTransferWebhook(payment, transactionId, txRef) {
       amountKobo, platformFeeKobo, vendorNetKobo,
       createdAt: FieldValue.serverTimestamp()
     });
-    transaction.create(db.collection("walletLedger").doc(`pickup-${transactionId}`), {
-      uid: order.vendorUid,
-      type: "PICKUP_TRANSFER_CREDIT",
-      amountKobo: vendorNetKobo,
-      balanceAfterKobo,
-      buyerId: order.buyerUid,
-      buyerName: order.buyerName || "",
-      orderId: txRef,
-      pickupCode: order.pickupCode,
-      providerTransactionId: transactionId,
-      txRef,
-      platformFeeKobo,
-      createdAt: FieldValue.serverTimestamp()
-    });
+    if (balanceAfterKobo !== null) {
+      transaction.create(db.collection("walletLedger").doc(`pickup-${transactionId}`), {
+        uid: order.vendorUid,
+        type: "PICKUP_TRANSFER_CREDIT",
+        amountKobo: vendorNetKobo,
+        balanceAfterKobo,
+        buyerId: order.buyerUid,
+        buyerName: order.buyerName || "",
+        orderId: txRef,
+        pickupCode: order.pickupCode,
+        providerTransactionId: transactionId,
+        txRef,
+        platformFeeKobo,
+        createdAt: FieldValue.serverTimestamp()
+      });
+    }
     return {
       kind: "pickup_transfer",
       duplicate: false,
@@ -5714,8 +5755,12 @@ async function initiateMultiItemEscrowCheckout(request, auth, secret, redirectUr
   if (!vendor.exists || vendor.data().role !== "Vendor") {
     throw new HttpsError("failed-precondition", "This cart does not have an eligible vendor.");
   }
+  const testPickupWalletBypass = usePickupTransfer &&
+    (!vendorWallet.exists || vendorWallet.data().status !== "ACTIVE") &&
+    await isPickupWalletTestVendor(vendorUid, vendor.data());
   if (usePickupTransfer &&
-      (!vendorWallet.exists || vendorWallet.data().status !== "ACTIVE")) {
+      (!vendorWallet.exists || vendorWallet.data().status !== "ACTIVE") &&
+      !testPickupWalletBypass) {
     throw new HttpsError("failed-precondition",
       "This vendor must activate a Golden Eagle Wallet before pickup transfers are available.");
   }
@@ -5805,7 +5850,14 @@ async function initiateMultiItemEscrowCheckout(request, auth, secret, redirectUr
       currency: "NGN",
       email,
       buyerEmail: email,
-      ...(usePickupTransfer ? { buyerName, buyerPhone } : {}),
+      ...(usePickupTransfer ? {
+        buyerName,
+        buyerPhone,
+        ...(testPickupWalletBypass ? {
+          testPickupWalletBypass: true,
+          vendorEmail: PICKUP_TEST_VENDOR_EMAIL
+        } : {})
+      } : {}),
       status: "PENDING",
       paymentMethod: usePickupTransfer ? "pickup_transfer"
         : useCashWallet ? "CASH_WALLET" : "FLUTTERWAVE",
@@ -5952,8 +6004,12 @@ exports.initiateEscrowCheckout = onCall(
     if (!vendor.exists || vendor.data()?.role !== "Vendor") {
       throw new HttpsError("failed-precondition", "This listing does not have an eligible vendor.");
     }
+    const testPickupWalletBypass = usePickupTransfer &&
+      (!vendorWallet.exists || vendorWallet.data().status !== "ACTIVE") &&
+      await isPickupWalletTestVendor(listing.ownerUid, vendor.data());
     if (usePickupTransfer &&
-        (!vendorWallet.exists || vendorWallet.data().status !== "ACTIVE")) {
+        (!vendorWallet.exists || vendorWallet.data().status !== "ACTIVE") &&
+        !testPickupWalletBypass) {
       throw new HttpsError("failed-precondition",
         "This vendor must activate a Golden Eagle Wallet before pickup transfers are available.");
     }
@@ -6065,7 +6121,14 @@ exports.initiateEscrowCheckout = onCall(
         currency: "NGN",
         email,
         buyerEmail: email,
-        ...(usePickupTransfer ? { buyerName, buyerPhone } : {}),
+        ...(usePickupTransfer ? {
+          buyerName,
+          buyerPhone,
+          ...(testPickupWalletBypass ? {
+            testPickupWalletBypass: true,
+            vendorEmail: PICKUP_TEST_VENDOR_EMAIL
+          } : {})
+        } : {}),
         status: "PENDING",
         paymentMethod: usePickupTransfer ? "pickup_transfer"
           : useCashWallet ? "CASH_WALLET" : "FLUTTERWAVE",
