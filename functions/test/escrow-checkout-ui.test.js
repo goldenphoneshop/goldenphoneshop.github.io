@@ -13,6 +13,13 @@ function extract(start, end) {
   return html.slice(first, last);
 }
 
+test("pickup checkout profile state carries phone aliases for prefill", () => {
+  assert.match(html, /phoneNumber: typeof profile\.phoneNumber === 'string'/);
+  assert.match(html, /phonenumber: typeof profile\.phonenumber === 'string'/);
+  assert.match(html, /currentUser\?\.phonenumber/);
+  assert.match(html, /id="escrowPickupPhone"/);
+});
+
 test("vendor KYC interfaces include status, evidence, and admin review controls", () => {
   assert.match(html, /id="vendorVerificationSettings"/);
   assert.match(html, /id="vendorVerificationModal"/);

@@ -6,7 +6,7 @@ const vm = require("node:vm");
 const crypto = require("node:crypto");
 const { calculateEscrowFee } = require("../escrow-fee");
 
-function setup(fetchMock) {
+function setup(fetchMock, mailSendMock) {
   const documents = new Map();
   const bindings = new WeakMap();
   class HttpsError extends Error {
@@ -26,7 +26,11 @@ function setup(fetchMock) {
             const actual = filter.field.split(".").reduce((value, part) => value?.[part], data);
             return filter.operator === "in" ? filter.value.includes(actual) : actual === filter.value;
           }))
-          .map(([key, value]) => ({ id: key.slice(name.length + 1), data: () => value }))
+          .map(([key, value]) => ({
+            id: key.slice(name.length + 1),
+            data: () => value,
+            ref: db.collection(name).doc(key.slice(name.length + 1))
+          }))
           .sort((a, b) => a.id.localeCompare(b.id))
           .filter(doc => !after || doc.id > after).slice(0, maximum);
         return { empty: docs.length === 0, docs };
@@ -68,6 +72,10 @@ function setup(fetchMock) {
         async create(value) {
           assert.equal(documents.has(this.key), false);
           documents.set(this.key, value);
+        },
+        async update(value) {
+          assert.equal(documents.has(this.key), true);
+          documents.set(this.key, { ...documents.get(this.key), ...value });
         },
         async set(value, options) {
           documents.set(this.key,
@@ -120,7 +128,7 @@ function setup(fetchMock) {
     db,
     HttpsError,
     exports: {},
-    FieldValue: { serverTimestamp: () => "time" },
+    FieldValue: { serverTimestamp: () => "time", delete: () => "__delete__" },
     FieldPath: { documentId: () => "__name__" },
     AggregateField: { count: () => ({ type: "count" }), sum: field => ({ type: "sum", field }) },
     FLW_SECRET_KEY: { value: () => "FLWSECK_TEST-test" },
@@ -152,6 +160,12 @@ function setup(fetchMock) {
       GCLOUD_PROJECT: "escrow-test", ESCROW_TEST_PROJECT_ID: "escrow-test",
       ESCROW_TEST_REDIRECT_URL: "https://escrow-test.example.test/"
     } },
+    require: name => {
+      assert.equal(name, "nodemailer");
+      return { createTransport: () => ({
+        sendMail: mailSendMock || (async () => ({ accepted: ["buyer@example.test"] }))
+      }) };
+    },
     fetch: fetchMock,
     logger: { error() {}, warn() {}, info() {} }
   };
@@ -1110,6 +1124,49 @@ test("pickup account failure restores reserved stock and cancels the order", asy
   assert.equal(order.paymentStatus, "cancelled_unpaid");
   assert.equal(order.orderStatus, "cancelled");
   assert.match(order.cancellationReason, /Dynamic bank account/);
+});
+
+test("pickup expiry scheduler emails once within 24 hours and marks the reminder", async () => {
+  const messages = [];
+  const { documents, functions, context } = setup(undefined, async message => {
+    messages.push(message);
+  });
+  Object.assign(context.process.env, {
+    SMTP_HOST: "smtp.test",
+    SMTP_PORT: "587",
+    SMTP_USER: "mailer",
+    SMTP_PASS: "secret",
+    PICKUP_EMAIL_FROM: "orders@golden-eagle.test"
+  });
+  const orderId = "pickup-12345678-1234-1234-1234-123456789abc";
+  const expiresAtMs = Date.now() + 12 * 60 * 60 * 1000;
+  documents.set(`escrowOrders/${orderId}`, {
+    buyerUid: "buyer",
+    buyerEmail: "buyer@example.test",
+    buyerName: "Ada Buyer",
+    pickupCode: "GE-PU-ABCDEF1234",
+    paymentMethod: "pickup_transfer",
+    paymentStatus: "pending_pickup_transfer",
+    orderStatus: "awaiting_pickup",
+    pickupExpiresAtMs: expiresAtMs,
+    pickupExpiresAt: new Date(expiresAtMs).toISOString(),
+    totalPaid: 8062.5,
+    items: [{ productTitle: "Phone", quantity: 1 }],
+    fulfillment: { method: "pickup", stationId: "ikeja" }
+  });
+  const first = await functions.remindUnpaidPickupTransfers();
+  assert.equal(first.reminded, 1);
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].to, "buyer@example.test");
+  assert.match(messages[0].text, /GE-PU-ABCDEF1234/);
+  assert.match(messages[0].text, /NGN 8,062\.50/);
+  assert.match(messages[0].text, /Computer Village Plaza/);
+  assert.match(messages[0].text, /bank transfer only/i);
+  assert.equal(documents.get(`escrowOrders/${orderId}`).expiryReminderSent, true);
+  assert.equal(documents.get(`escrowOrders/${orderId}`).expiryReminderSentAt, "time");
+  const duplicate = await functions.remindUnpaidPickupTransfers();
+  assert.equal(duplicate.reminded, 0);
+  assert.equal(messages.length, 1);
 });
 
 test("admin can inspect but cannot manually verify a pending pickup transfer", async () => {

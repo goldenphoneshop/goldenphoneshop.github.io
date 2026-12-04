@@ -3020,6 +3020,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 gender: typeof profile.gender === 'string' ? profile.gender : '',
                 ageRange: typeof profile.ageRange === 'string' ? profile.ageRange : '',
                 description: typeof profile.description === 'string' ? profile.description : '',
+                phoneNumber: typeof profile.phoneNumber === 'string' ? profile.phoneNumber : '',
+                phonenumber: typeof profile.phonenumber === 'string' ? profile.phonenumber : '',
+                phone: typeof profile.phone === 'string' ? profile.phone : '',
                 isVerified: profile.isVerified === true,
                 kycStatus: typeof profile.kycStatus === 'string' ? profile.kycStatus : 'unverified',
                 verifiedAt: profile.verifiedAt || null,
@@ -10854,6 +10857,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         : preferredPaymentMethod === 'PICKUP_TRANSFER' ? 'PICKUP_TRANSFER'
                             : 'FLUTTERWAVE';
             }
+            const pickupPhone = document.getElementById('escrowPickupPhone');
+            if (pickupPhone && preferredPaymentMethod === 'PICKUP_TRANSFER') {
+                pickupPhone.value = currentUser?.phoneNumber || currentUser?.phonenumber ||
+                    currentUser?.phone || firebaseAuth.currentUser?.phoneNumber || '';
+            }
             delete form.dataset.items;
             const voucherInput = document.getElementById('escrowVoucherCode');
             if (voucherInput) voucherInput.disabled = false;
@@ -10996,7 +11004,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (pickupPhone) {
                 pickupPhone.required = pickup && pickupPayment?.value === 'PICKUP_TRANSFER';
                 if (!pickupPhone.value && pickupPhone.required) {
-                    pickupPhone.value = currentUser?.phoneNumber || currentUser?.phone || '';
+                    pickupPhone.value = currentUser?.phoneNumber || currentUser?.phonenumber ||
+                        currentUser?.phone || firebaseAuth.currentUser?.phoneNumber || '';
                 }
             }
             for (const id of ['escrowDeliveryAddress', 'escrowDeliveryCity', 'escrowDeliveryState', 'escrowDeliveryPhone']) {

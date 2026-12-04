@@ -4638,6 +4638,130 @@ exports.expireUnpaidPickupTransfers = onSchedule(
   }
 );
 
+async function sendPickupExpiryEmail({ to, subject, text }) {
+  const nodemailer = require("nodemailer");
+  const host = process.env.SMTP_HOST;
+  const port = Number(process.env.SMTP_PORT || 587);
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
+  const from = process.env.PICKUP_EMAIL_FROM || process.env.FOOTBALL_EMAIL_FROM;
+  if (!host || !user || !pass || !from) {
+    throw new Error("Pickup reminder SMTP configuration is incomplete.");
+  }
+  const transport = nodemailer.createTransport({
+    host, port, secure: port === 465, auth: { user, pass }
+  });
+  await transport.sendMail({ from, to, subject, text });
+}
+
+function pickupExpiryReminderText(order, expiresAtMs) {
+  const station = escrowFulfillment.stations.find(item =>
+    item.id === order.fulfillment?.stationId);
+  const stationAddress = station?.label ||
+    order.fulfillment?.stationName || "Your selected pickup station";
+  const items = Array.isArray(order.items) && order.items.length
+    ? order.items.map(item =>
+      `${item.productTitle || item.productId} x${item.quantity || 1}`).join(", ")
+    : `${order.productTitle || "Marketplace order"} x1`;
+  return [
+    `Hello ${order.buyerName || "buyer"},`,
+    "",
+    "This is a reminder that your Golden Eagle pickup order expires within 24 hours.",
+    `Pickup code: ${order.pickupCode}`,
+    `Order: ${order.productTitle || items}`,
+    `Items: ${items}`,
+    `Exact transfer amount: NGN ${Number(order.totalPaid).toLocaleString("en-NG", {
+      minimumFractionDigits: 2, maximumFractionDigits: 2
+    })}`,
+    `Pickup station: ${stationAddress}`,
+    `Expiration: ${new Date(expiresAtMs).toISOString()}`,
+    "",
+    "This pickup accepts bank transfer only. No cash is accepted.",
+    "Transfer the exact amount to the temporary account shown in your order before the deadline. " +
+      "Unpaid orders are cancelled automatically after expiration.",
+    "",
+    "Golden Eagle Marketplace"
+  ].join("\n");
+}
+
+async function sendPickupExpiryReminder(document, nowMs) {
+  const order = document.data();
+  const expiresAtMs = Number(order.pickupExpiresAtMs);
+  if (order.expiryReminderSent === true ||
+      order.paymentStatus !== "pending_pickup_transfer" ||
+      order.orderStatus !== "awaiting_pickup" ||
+      !Number.isSafeInteger(expiresAtMs) ||
+      expiresAtMs <= nowMs ||
+      expiresAtMs > nowMs + 24 * 60 * 60 * 1000) {
+    return false;
+  }
+  const buyerEmail = String(order.buyerEmail || order.email || "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerEmail) ||
+      !order.pickupCode || !Number.isFinite(Number(order.totalPaid))) {
+    logger.warn("Pickup expiry reminder needs reconciliation.", {
+      orderId: document.id,
+      hasEmail: Boolean(buyerEmail),
+      pickupCode: Boolean(order.pickupCode)
+    });
+    return false;
+  }
+  const claimed = await db.runTransaction(async transaction => {
+    const latest = await transaction.get(document.ref);
+    if (!latest.exists || latest.data().expiryReminderSent === true ||
+        latest.data().expiryReminderClaimedAtMs > Date.now() - 15 * 60 * 1000) {
+      return false;
+    }
+    transaction.update(document.ref, { expiryReminderClaimedAtMs: Date.now() });
+    return true;
+  });
+  if (!claimed) return false;
+  try {
+    await sendPickupExpiryEmail({
+      to: buyerEmail,
+      subject: `Pickup transfer expires soon — ${order.pickupCode}`,
+      text: pickupExpiryReminderText(order, expiresAtMs)
+    });
+    await document.ref.update({
+      expiryReminderSent: true,
+      expiryReminderSentAt: FieldValue.serverTimestamp(),
+      expiryReminderClaimedAtMs: FieldValue.delete()
+    });
+    return true;
+  } catch (error) {
+    await document.ref.update({
+      expiryReminderClaimedAtMs: FieldValue.delete(),
+      expiryReminderLastError: String(error.message || "Email delivery failed.").slice(0, 300)
+    });
+    logger.error("Pickup expiry reminder delivery failed.", {
+      orderId: document.id, message: error.message
+    });
+    return false;
+  }
+}
+
+exports.remindUnpaidPickupTransfers = onSchedule(
+  { schedule: "every 1 hours", timeZone: "Africa/Lagos", timeoutSeconds: 540 },
+  async () => {
+    const nowMs = Date.now();
+    let cursor = null;
+    let reminded = 0;
+    while (true) {
+      let query = db.collection("escrowOrders")
+        .where("paymentStatus", "==", "pending_pickup_transfer")
+        .orderBy(FieldPath.documentId()).limit(100);
+      if (cursor) query = query.startAfter(cursor);
+      const batch = await query.get();
+      if (batch.empty) break;
+      for (const document of batch.docs) {
+        if (await sendPickupExpiryReminder(document, nowMs)) reminded += 1;
+      }
+      cursor = batch.docs[batch.docs.length - 1];
+      if (batch.docs.length < 100) break;
+    }
+    return { reminded };
+  }
+);
+
 exports.checkPickupTransferExpiry = onCall(async request => {
   const auth = requireVerifiedUser(request);
   const orderId = request.data?.orderId;
@@ -5680,6 +5804,7 @@ async function initiateMultiItemEscrowCheckout(request, auth, secret, redirectUr
       totalPaid: totalKobo / 100,
       currency: "NGN",
       email,
+      buyerEmail: email,
       ...(usePickupTransfer ? { buyerName, buyerPhone } : {}),
       status: "PENDING",
       paymentMethod: usePickupTransfer ? "pickup_transfer"
@@ -5939,6 +6064,7 @@ exports.initiateEscrowCheckout = onCall(
         totalPaid: totalKobo / 100,
         currency: "NGN",
         email,
+        buyerEmail: email,
         ...(usePickupTransfer ? { buyerName, buyerPhone } : {}),
         status: "PENDING",
         paymentMethod: usePickupTransfer ? "pickup_transfer"
