@@ -73,6 +73,14 @@ test('Community Groups integrates directory, approval, admin controls, chat and 
   ]) assert.match(backend, new RegExp(`exports\\.${name}`));
 });
 
+test('feed uses a Groups pill and active chat exposes a close control', () => {
+  assert.doesNotMatch(html, /id="productCountBadge"/);
+  assert.match(html, /onclick="openCommunityGroupsPage\(\)"[^>]*>[\s\S]*Groups/);
+  assert.match(html, /onclick="closeActiveGoldenChat\(\)"[^>]*aria-label="Close active chat"/);
+  assert.match(html, /function closeActiveGoldenChat\(\)/);
+  assert.match(html, /syncGoldenChatLayoutState\(\);[\s\S]*renderGoldenChatListFromCurrent\(\)/);
+});
+
 test('own text message menu exposes Edit while More owns Delete, Report, and Translate', () => {
   assert.match(html, /canEdit = own && message\.type === 'text'/);
   assert.match(html, /data-message-action="edit"[\s\S]*>Edit</);

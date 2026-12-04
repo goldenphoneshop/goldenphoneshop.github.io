@@ -503,9 +503,9 @@
                     <button type="button" onclick="openMemberSearch()" class="rounded-xl border border-gold/40 bg-gold/10 px-4 py-2 text-xs font-bold text-gold hover:bg-gold/20">
                         <i class="fa-solid fa-users mr-1"></i> Find members
                     </button>
-                    <span id="productCountBadge" class="text-xs text-gray-400 bg-darkCard px-3 py-1 rounded-full border border-darkBorder">
-                        Loading products...
-                    </span>
+                    <button type="button" onclick="openCommunityGroupsPage()" class="rounded-xl border border-blue-400/40 bg-blue-500/10 px-4 py-2 text-xs font-bold text-blue-200 hover:bg-blue-500/20">
+                        <i class="fa-solid fa-user-group mr-1"></i> Groups
+                    </button>
                 </div>
             </div>
 
@@ -721,6 +721,9 @@
                             </div>
                         </div>
                         <div class="flex flex-shrink-0 items-center gap-1">
+                            <button type="button" onclick="closeActiveGoldenChat()" title="Close chat" class="flex h-9 w-9 items-center justify-center rounded-lg border border-darkBorder text-gray-300 hover:border-red-400/40 hover:text-red-300" aria-label="Close active chat">
+                                <i class="fa-solid fa-xmark text-base"></i>
+                            </button>
                             <button type="button" onclick="openChatContactsModal()" title="Find followers and following" class="flex h-9 items-center gap-1.5 rounded-lg border border-gold/40 px-2 text-[10px] font-semibold text-gold hover:bg-gold/10 sm:px-3" aria-label="Find followers and following to start a conversation">
                                 <i class="fa-solid fa-user-plus" aria-hidden="true"></i><span class="hidden sm:inline">New chat</span>
                             </button>
@@ -6896,6 +6899,55 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             });
         }
 
+        function closeActiveGoldenChat() {
+            if (!activeGoldenChatId) return;
+            if (chatSending) {
+                showToast('Wait for the current message to finish before closing this conversation.', 'info');
+                return;
+            }
+            if (chatVoiceRecorder?.state === 'recording') {
+                showToast('Stop recording the voice note before closing this conversation.', 'info');
+                return;
+            }
+            if (chatSendRetry?.chatId === activeGoldenChatId) {
+                showToast('Retry or resolve the pending message before closing this conversation.', 'info');
+                return;
+            }
+            const hasDraft = document.getElementById('chatMessageInput').value.trim() ||
+                pendingChatFiles.length || pendingChatVoiceBlob || goldenChatReplyTarget;
+            if (hasDraft && !window.confirm('Discard the unsent message or media and close this conversation?')) return;
+            if (hasDraft) clearUnsentGoldenChatDraft();
+            goldenChatOpenRevision++;
+            if (goldenChatMessagesUnsubscribe) goldenChatMessagesUnsubscribe();
+            if (goldenChatCallHistoryUnsubscribe) goldenChatCallHistoryUnsubscribe();
+            if (goldenChatProductUnsubscribe) goldenChatProductUnsubscribe();
+            if (goldenChatCallHistoryTimer) clearTimeout(goldenChatCallHistoryTimer);
+            goldenChatMessagesUnsubscribe = null;
+            goldenChatCallHistoryUnsubscribe = null;
+            goldenChatProductUnsubscribe = null;
+            goldenChatMessageSnapshot = null;
+            goldenChatCallHistory = [];
+            goldenChatCallHistoryError = false;
+            goldenChatCallHistoryTimer = null;
+            activeGoldenChatId = null;
+            activeGoldenChatData = null;
+            activeGoldenChatLatestMessageId = null;
+            releaseGoldenChatMediaUrls();
+            resetGoldenChatReply();
+            closeChatContactsModal();
+            document.getElementById('chatComposer').classList.add('hidden');
+            document.getElementById('chatThreadTitle').textContent = 'Choose a conversation';
+            document.getElementById('chatThreadSubtitle').textContent = '';
+            document.getElementById('chatMessages').replaceChildren();
+            document.getElementById('chatEscrowWarning').classList.add('hidden');
+            syncGoldenChatLayoutState();
+            renderGoldenChatListFromCurrent();
+            requestAnimationFrame(() => document.getElementById('chatSidebar').scrollIntoView({
+                behavior: 'smooth',
+                block: 'start'
+            }));
+        }
+
         function toggleChatWalletDetails() {
             const details = document.getElementById('chatWalletDetails');
             const button = document.getElementById('chatWalletToggle');
@@ -10014,7 +10066,6 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         function renderProducts() {
             const grid = document.getElementById('productGrid');
             const empty = document.getElementById('emptyState');
-            const countBadge = document.getElementById('productCountBadge');
 
             const sourceProducts = selectedProductFeed === 'following'
                 ? products.filter(product => product.ownerUid && followedVendorIds.has(product.ownerUid) &&
@@ -10070,10 +10121,6 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     .every(term => searchableText.includes(term));
                 return matchesCat && matchesQuery;
             });
-
-            countBadge.innerText = selectedProductFeed === 'following'
-                ? `Following FYP · ${filtered.length} listings`
-                : `Showing ${filtered.length} listings`;
 
             if (filtered.length === 0) {
                 grid.innerHTML = '';
