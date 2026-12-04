@@ -50,6 +50,27 @@ test('chat header loads partner avatar and wallpaper settings live in App Settin
   );
   assert.match(settings, /id="goldenChatWallpaperInput"/);
   assert.match(settings, /clearChatWallpaper/);
+  assert.match(settings, /data-chat-wallpaper="midnight-gold"/);
+  assert.match(settings, /data-chat-wallpaper="emerald-peace"/);
+  assert.match(settings, /data-chat-wallpaper="royal-blue"/);
+  assert.match(html, /setSystemChatWallpaper/);
+});
+
+test('Community Groups integrates directory, approval, admin controls, chat and posts', () => {
+  assert.match(html, /id="communityGroupsPage"/);
+  assert.match(html, /Community Peace & Respect Rule/);
+  assert.match(html, /id="communityGroupAdminPanel"/);
+  assert.match(html, /requestCommunityGroupJoin/);
+  assert.match(html, /sendCommunityGroupMessage/);
+  assert.match(html, /publishCommunityGroupPost/);
+  assert.match(html, /addCommunityGroupComment/);
+  assert.match(html, /toggleCommunityGroupPostLike/);
+  const backend = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
+  for (const name of [
+    'createCommunityGroup', 'requestCommunityGroupJoin', 'reviewCommunityGroupMember',
+    'manageCommunityGroup', 'sendCommunityGroupMessage', 'createCommunityGroupPost',
+    'addCommunityGroupComment', 'toggleCommunityGroupPostLike', 'deleteCommunityGroupContent'
+  ]) assert.match(backend, new RegExp(`exports\\.${name}`));
 });
 
 test('own text message menu exposes Edit while More owns Delete, Report, and Translate', () => {

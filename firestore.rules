@@ -873,6 +873,47 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    function approvedGroupMember(groupId) {
+      return verifiedAccount()
+        && exists(/databases/$(database)/documents/communityGroups/$(groupId)/members/$(request.auth.uid))
+        && get(/databases/$(database)/documents/communityGroups/$(groupId)/members/$(request.auth.uid)).data.status == 'approved';
+    }
+
+    function groupAdmin(groupId) {
+      return approvedGroupMember(groupId)
+        && get(/databases/$(database)/documents/communityGroups/$(groupId)/members/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    match /communityGroups/{groupId} {
+      allow read: if true;
+      allow write: if false;
+
+      match /members/{uid} {
+        allow read: if groupAdmin(groupId) || (verifiedAccount() && request.auth.uid == uid);
+        allow write: if false;
+      }
+
+      match /messages/{messageId} {
+        allow read: if approvedGroupMember(groupId);
+        allow write: if false;
+      }
+
+      match /posts/{postId} {
+        allow read: if true;
+        allow write: if false;
+
+        match /comments/{commentId} {
+          allow read: if true;
+          allow write: if false;
+        }
+
+        match /likes/{uid} {
+          allow read: if true;
+          allow write: if false;
+        }
+      }
+    }
+
     match /quizQuestionCycles/{userId} {
       allow read, write: if false;
 

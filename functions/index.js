@@ -4924,6 +4924,311 @@ exports.reviewVendorVerification = onCall(async request => {
   });
 });
 
+function validGroupId(groupId) {
+  return typeof groupId === "string" && /^group_[a-f0-9]{32}$/.test(groupId);
+}
+
+function groupRef(groupId) {
+  return db.collection("communityGroups").doc(groupId);
+}
+
+async function requireGroupMember(groupId, uid, requireAdmin = false) {
+  if (!validGroupId(groupId)) throw new HttpsError("invalid-argument", "Choose a valid group.");
+  const [group, membership] = await Promise.all([
+    groupRef(groupId).get(),
+    groupRef(groupId).collection("members").doc(uid).get()
+  ]);
+  if (!group.exists || !membership.exists ||
+      membership.data().status !== "approved") {
+    throw new HttpsError("permission-denied", "Join approval is required for this group.");
+  }
+  if (requireAdmin && membership.data().role !== "admin") {
+    throw new HttpsError("permission-denied", "Group administrator access is required.");
+  }
+  return { group, membership };
+}
+
+exports.createCommunityGroup = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  const profile = await db.collection("users").doc(auth.uid).get();
+  if (!profile.exists) throw new HttpsError("failed-precondition", "Complete your profile first.");
+  const name = String(request.data?.name || "").trim().replace(/\s+/g, " ");
+  const description = String(request.data?.description || "").trim();
+  const type = request.data?.type === "vendor" ? "vendor" : "general";
+  const category = String(request.data?.category || "").trim().slice(0, 80);
+  if (!name || name.length > 80 || !description || description.length > 500 ||
+      (type === "vendor" && profile.data().role !== "Vendor")) {
+    throw new HttpsError("invalid-argument",
+      "Enter a valid group name and description. Vendor groups require a Vendor account.");
+  }
+  const groupId = `group_${crypto.randomBytes(16).toString("hex")}`;
+  const ref = groupRef(groupId);
+  await ref.set({
+    groupId, name, description, type, category,
+    creatorUid: auth.uid,
+    creatorName: String(profile.data().name || "Marketplace member").slice(0, 120),
+    locked: false,
+    membersCount: 1,
+    pendingCount: 0,
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp()
+  });
+  await ref.collection("members").doc(auth.uid).set({
+    uid: auth.uid,
+    name: String(profile.data().name || "Marketplace member").slice(0, 120),
+    role: "admin", status: "approved",
+    joinedAt: FieldValue.serverTimestamp()
+  });
+  return { groupId };
+});
+
+exports.requestCommunityGroupJoin = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  const groupId = String(request.data?.groupId || "");
+  const [group, membership, profile] = await Promise.all([
+    groupRef(groupId).get(),
+    groupRef(groupId).collection("members").doc(auth.uid).get(),
+    db.collection("users").doc(auth.uid).get()
+  ]);
+  if (!validGroupId(groupId) || !group.exists || !profile.exists) {
+    throw new HttpsError("not-found", "This community group is unavailable.");
+  }
+  if (membership.exists) {
+    return { status: membership.data().status, alreadyRequested: true };
+  }
+  await groupRef(groupId).collection("members").doc(auth.uid).set({
+    uid: auth.uid,
+    name: String(profile.data().name || "Marketplace member").slice(0, 120),
+    role: "member", status: "pending",
+    requestedAt: FieldValue.serverTimestamp()
+  });
+  await groupRef(groupId).set({
+    pendingCount: FieldValue.increment(1),
+    updatedAt: FieldValue.serverTimestamp()
+  }, { merge: true });
+  return { status: "pending", alreadyRequested: false };
+});
+
+exports.reviewCommunityGroupMember = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  const groupId = String(request.data?.groupId || "");
+  const uid = String(request.data?.uid || "");
+  const decision = request.data?.decision;
+  if (!validGroupId(groupId) || !/^[A-Za-z0-9_-]{1,128}$/.test(uid) ||
+      !["approve", "reject"].includes(decision)) {
+    throw new HttpsError("invalid-argument", "Choose a valid member review.");
+  }
+  await requireGroupMember(groupId, auth.uid, true);
+  const ref = groupRef(groupId);
+  const memberRef = ref.collection("members").doc(uid);
+  await db.runTransaction(async transaction => {
+    const member = await transaction.get(memberRef);
+    if (!member.exists || member.data().status !== "pending") {
+      throw new HttpsError("failed-precondition", "Only pending requests can be reviewed.");
+    }
+    const group = await transaction.get(ref);
+    if (decision === "approve") {
+      transaction.update(memberRef, {
+        status: "approved", approvedAt: FieldValue.serverTimestamp(),
+        approvedBy: auth.uid
+      });
+      transaction.update(ref, {
+        pendingCount: Math.max(0, Number(group.data().pendingCount) - 1),
+        membersCount: Number(group.data().membersCount) + 1,
+        updatedAt: FieldValue.serverTimestamp()
+      });
+    } else {
+      transaction.update(memberRef, {
+        status: "rejected", rejectedAt: FieldValue.serverTimestamp(),
+        rejectedBy: auth.uid
+      });
+      transaction.update(ref, {
+        pendingCount: Math.max(0, Number(group.data().pendingCount) - 1),
+        updatedAt: FieldValue.serverTimestamp()
+      });
+    }
+  });
+  return { status: decision === "approve" ? "approved" : "rejected" };
+});
+
+exports.manageCommunityGroup = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  const groupId = String(request.data?.groupId || "");
+  const action = request.data?.action;
+  const targetUid = String(request.data?.uid || "");
+  const { group } = await requireGroupMember(groupId, auth.uid, true);
+  if (!["lock", "unlock", "promote", "demote", "remove"].includes(action) ||
+      (["promote", "demote", "remove"].includes(action) &&
+        !/^[A-Za-z0-9_-]{1,128}$/.test(targetUid))) {
+    throw new HttpsError("invalid-argument", "Choose a valid group action.");
+  }
+  if (action === "lock" || action === "unlock") {
+    await groupRef(groupId).update({
+      locked: action === "lock",
+      lockedBy: auth.uid,
+      lockedAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp()
+    });
+    return { action };
+  }
+  if (targetUid === auth.uid && action === "demote") {
+    throw new HttpsError("failed-precondition", "You cannot demote your own admin role.");
+  }
+  if (targetUid === group.data().creatorUid && action !== "promote") {
+    throw new HttpsError("failed-precondition", "The group creator cannot be removed or demoted.");
+  }
+  const targetRef = groupRef(groupId).collection("members").doc(targetUid);
+  const target = await targetRef.get();
+  if (!target.exists || target.data().status !== "approved") {
+    throw new HttpsError("not-found", "Approved group member not found.");
+  }
+  if (action === "remove") {
+    await targetRef.delete();
+    await groupRef(groupId).update({
+      membersCount: Math.max(0, Number(group.data().membersCount) - 1),
+      updatedAt: FieldValue.serverTimestamp()
+    });
+  } else {
+    await targetRef.update({
+      role: action === "promote" ? "admin" : "member",
+      updatedAt: FieldValue.serverTimestamp()
+    });
+  }
+  return { action, uid: targetUid };
+});
+
+exports.sendCommunityGroupMessage = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  const groupId = String(request.data?.groupId || "");
+  const text = String(request.data?.text || "").trim();
+  if (!text || text.length > 2000) {
+    throw new HttpsError("invalid-argument", "Enter group message text up to 2,000 characters.");
+  }
+  const { group } = await requireGroupMember(groupId, auth.uid);
+  if (group.data().locked === true) {
+    throw new HttpsError("failed-precondition", "This group chat is locked by an administrator.");
+  }
+  const profile = await db.collection("users").doc(auth.uid).get();
+  const messageRef = groupRef(groupId).collection("messages").doc();
+  await messageRef.set({
+    senderUid: auth.uid,
+    senderName: String(profile.data()?.name || "Marketplace member").slice(0, 120),
+    text, createdAt: FieldValue.serverTimestamp()
+  });
+  await groupRef(groupId).set({
+    lastMessage: text.slice(0, 180),
+    lastMessageAt: FieldValue.serverTimestamp()
+  }, { merge: true });
+  return { messageId: messageRef.id };
+});
+
+exports.createCommunityGroupPost = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  const groupId = String(request.data?.groupId || "");
+  const text = String(request.data?.text || "").trim().slice(0, 2000);
+  const media = Array.isArray(request.data?.media) ? request.data.media.slice(0, 10) : [];
+  if (!media.length || media.some(item =>
+    !item || !["image", "video"].includes(item.type) ||
+    typeof item.path !== "string" ||
+    !new RegExp(`^community-group-media/${groupId}/${auth.uid}/[A-Za-z0-9_.-]+$`).test(item.path))) {
+    throw new HttpsError("invalid-argument", "Choose valid group photos or videos.");
+  }
+  const { group } = await requireGroupMember(groupId, auth.uid);
+  const profile = await db.collection("users").doc(auth.uid).get();
+  const postRef = groupRef(groupId).collection("posts").doc();
+  await postRef.set({
+    groupId, ownerUid: auth.uid,
+    ownerName: String(profile.data()?.name || "Marketplace member").slice(0, 120),
+    groupName: group.data().name,
+    text, media, likesCount: 0, commentsCount: 0,
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return { postId: postRef.id };
+});
+
+exports.addCommunityGroupComment = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  const groupId = String(request.data?.groupId || "");
+  const postId = String(request.data?.postId || "");
+  const text = String(request.data?.text || "").trim().slice(0, 1000);
+  const voicePath = String(request.data?.voicePath || "");
+  if (!validGroupId(groupId) || !/^[A-Za-z0-9_-]{20}$/.test(postId) ||
+      (!text && !voicePath) ||
+      (voicePath && !new RegExp(
+        `^community-group-media/${groupId}/${auth.uid}/voice_[A-Za-z0-9_-]+\\.(webm|mp4)$`
+      ).test(voicePath))) {
+    throw new HttpsError("invalid-argument", "Enter a valid group comment.");
+  }
+  await requireGroupMember(groupId, auth.uid);
+  const profile = await db.collection("users").doc(auth.uid).get();
+  const postRef = groupRef(groupId).collection("posts").doc(postId);
+  const post = await postRef.get();
+  if (!post.exists) throw new HttpsError("not-found", "Group post not found.");
+  const commentRef = postRef.collection("comments").doc();
+  await commentRef.set({
+    authorUid: auth.uid,
+    authorName: String(profile.data()?.name || "Marketplace member").slice(0, 120),
+    text, voicePath: voicePath || "",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  await postRef.update({ commentsCount: FieldValue.increment(1) });
+  return { commentId: commentRef.id };
+});
+
+exports.toggleCommunityGroupPostLike = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  const groupId = String(request.data?.groupId || "");
+  const postId = String(request.data?.postId || "");
+  if (!validGroupId(groupId) || !/^[A-Za-z0-9_-]{20}$/.test(postId)) {
+    throw new HttpsError("invalid-argument", "Choose a valid group post.");
+  }
+  const postRef = groupRef(groupId).collection("posts").doc(postId);
+  const likeRef = postRef.collection("likes").doc(auth.uid);
+  return db.runTransaction(async transaction => {
+    const [post, like] = await Promise.all([
+      transaction.get(postRef), transaction.get(likeRef)
+    ]);
+    if (!post.exists) throw new HttpsError("not-found", "Group post not found.");
+    if (like.exists) {
+      transaction.delete(likeRef);
+      transaction.update(postRef, {
+        likesCount: Math.max(0, Number(post.data().likesCount) - 1)
+      });
+      return { liked: false };
+    }
+    transaction.create(likeRef, {
+      uid: auth.uid, createdAt: FieldValue.serverTimestamp()
+    });
+    transaction.update(postRef, {
+      likesCount: Number(post.data().likesCount) + 1
+    });
+    return { liked: true };
+  });
+});
+
+exports.deleteCommunityGroupContent = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  const groupId = String(request.data?.groupId || "");
+  const type = request.data?.type;
+  const id = String(request.data?.id || "");
+  await requireGroupMember(groupId, auth.uid, true);
+  const postId = String(request.data?.postId || "");
+  const ref = type === "post"
+    ? groupRef(groupId).collection("posts").doc(id)
+    : type === "comment"
+      ? groupRef(groupId).collection("posts").doc(postId).collection("comments").doc(id)
+      : groupRef(groupId).collection("messages").doc(id);
+  if (!["post", "message", "comment"].includes(type) ||
+      !/^[A-Za-z0-9_-]{20}$/.test(id) ||
+      (type === "comment" && !/^[A-Za-z0-9_-]{20}$/.test(postId))) {
+    throw new HttpsError("invalid-argument", "Choose valid group content.");
+  }
+  const snapshot = await ref.get();
+  if (!snapshot.exists) return { deleted: true, alreadyDeleted: true };
+  await ref.delete();
+  return { deleted: true, alreadyDeleted: false };
+});
+
 exports.getEscrowAdminMetrics = onCall(async request => {
   requireEscrowAdmin(request);
   const day = new Date(Date.now() + 60 * 60 * 1000).toISOString().slice(0, 10);

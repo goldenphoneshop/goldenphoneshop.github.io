@@ -676,6 +676,9 @@
                             <h2 class="text-[10px] font-bold uppercase tracking-wider text-gray-500">Conversations</h2>
                             <span id="chatUnreadTotalBadge" class="hidden rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-extrabold text-white" aria-live="polite"></span>
                         </div>
+                        <button type="button" onclick="openCommunityGroupsPage()" class="flex items-center gap-1.5 rounded-lg border border-blue-400/40 bg-blue-500/10 px-2 py-2 text-[10px] font-bold text-blue-200 transition hover:bg-blue-500/20" aria-label="Open Community Groups">
+                            <i class="fa-solid fa-users" aria-hidden="true"></i><span>Groups</span>
+                        </button>
                         <button type="button" onclick="openChatContactsModal()" class="flex items-center gap-1.5 rounded-lg border border-gold/40 bg-gold/10 px-3 py-2 text-[10px] font-bold text-gold transition hover:bg-gold/20" aria-label="Find followers and following to start a conversation">
                             <i class="fa-solid fa-user-plus" aria-hidden="true"></i><span>Find people</span>
                         </button>
@@ -794,6 +797,61 @@
                     </form>
                 </div>
             </div>
+        </section>
+    </main>
+    <main id="communityGroupsPage" class="hidden w-full flex-1 bg-darkBg">
+        <section class="mx-auto w-full max-w-7xl p-3 sm:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <p class="text-[10px] font-bold uppercase tracking-wider text-gold">Golden Chat community</p>
+                    <h1 class="text-2xl font-extrabold text-white">Community Groups</h1>
+                    <p class="mt-1 max-w-2xl text-xs text-gray-400">General communities and vendor groups with admin-approved membership, moderated chat, and public group posts.</p>
+                </div>
+                <div class="flex gap-2">
+                    <button type="button" onclick="openChatPage()" class="rounded-lg border border-darkBorder px-3 py-2 text-xs font-bold text-gray-200">Back to Chat</button>
+                    <button type="button" onclick="openCreateCommunityGroup()" class="rounded-lg gold-gradient-bg px-3 py-2 text-xs font-bold text-black">Create group</button>
+                </div>
+            </div>
+            <div class="mt-4 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-100">
+                ⚠️ Community Peace & Respect Rule: Please remain respectful and keep the peace in this group. Any form of violence, harassment, hate speech, or abuse will result in the group being banned to keep our community peaceful and united.
+            </div>
+            <div id="communityGroupDirectory" class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3"></div>
+            <section id="communityGroupDetail" class="mt-4 hidden overflow-hidden rounded-2xl border border-darkBorder bg-darkCard">
+                <header class="flex flex-wrap items-start justify-between gap-3 border-b border-darkBorder p-4">
+                    <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-2"><h2 id="communityGroupTitle" class="text-lg font-extrabold text-white"></h2><span id="communityGroupLockBadge" class="rounded-full border border-darkBorder px-2 py-1 text-[9px] font-bold text-gray-300"></span></div>
+                        <p id="communityGroupDescription" class="mt-1 text-xs text-gray-400"></p>
+                        <p id="communityGroupVendorNotice" class="mt-2 hidden text-xs font-bold text-red-300">Fraud, scams, fake/counterfeit items, or payment manipulation may lead to permanent account restriction.</p>
+                    </div>
+                    <button type="button" onclick="closeCommunityGroupDetail()" class="rounded-lg border border-darkBorder px-3 py-2 text-xs text-gray-300" aria-label="Close group"><i class="fa-solid fa-xmark"></i></button>
+                </header>
+                <div id="communityGroupMembershipStatus" class="border-b border-darkBorder p-3 text-xs text-gray-300"></div>
+                <div id="communityGroupAdminPanel" class="hidden space-y-3 border-b border-darkBorder bg-blue-500/5 p-3">
+                    <div class="flex flex-wrap gap-2">
+                        <button id="communityGroupLockButton" type="button" onclick="manageCommunityGroup('lock')" class="rounded-lg border border-gold/40 px-3 py-2 text-xs font-bold text-gold">Lock group chat</button>
+                        <button type="button" onclick="loadCommunityGroupMembers()" class="rounded-lg border border-blue-400/40 px-3 py-2 text-xs font-bold text-blue-200">Refresh members</button>
+                    </div>
+                    <div id="communityGroupMembers" class="space-y-2"></div>
+                </div>
+                <div class="grid min-h-[420px] grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(320px,0.8fr)]">
+                    <section class="flex min-h-0 flex-col border-b border-darkBorder md:border-b-0 md:border-r">
+                        <h3 class="border-b border-darkBorder px-4 py-3 text-sm font-bold text-white">Group chat</h3>
+                        <div id="communityGroupMessages" class="min-h-[260px] flex-1 space-y-2 overflow-y-auto p-3" aria-live="polite"></div>
+                        <form id="communityGroupMessageForm" class="border-t border-darkBorder p-3" onsubmit="sendCommunityGroupMessage(event)">
+                            <div class="flex gap-2"><input id="communityGroupMessageInput" maxlength="2000" placeholder="Message the group…" class="min-w-0 flex-1 rounded-lg border border-darkBorder bg-darkBg px-3 py-2 text-sm text-white"><button type="submit" class="rounded-lg gold-gradient-bg px-4 py-2 text-xs font-bold text-black">Send</button></div>
+                        </form>
+                    </section>
+                    <section class="min-w-0">
+                        <div class="flex items-center justify-between gap-2 border-b border-darkBorder px-4 py-3"><h3 class="text-sm font-bold text-white">Group posts</h3><button type="button" onclick="document.getElementById('communityGroupPostMedia').click()" class="rounded-lg border border-gold/40 px-3 py-2 text-[10px] font-bold text-gold">Add photos / videos</button></div>
+                        <div class="border-b border-darkBorder p-3">
+                            <textarea id="communityGroupPostText" maxlength="2000" rows="2" placeholder="Post an update for the group…" class="w-full resize-y rounded-lg border border-darkBorder bg-darkBg p-2 text-sm text-white"></textarea>
+                            <input id="communityGroupPostMedia" type="file" accept="image/*,video/*" multiple class="hidden">
+                            <div class="mt-2 flex items-center justify-between gap-2"><p id="communityGroupPostStatus" class="min-w-0 text-[10px] text-gray-400"></p><button type="button" onclick="publishCommunityGroupPost()" class="rounded-lg gold-gradient-bg px-3 py-2 text-xs font-bold text-black">Publish</button></div>
+                        </div>
+                        <div id="communityGroupPosts" class="max-h-[70vh] space-y-3 overflow-y-auto p-3"></div>
+                    </section>
+                </div>
+            </section>
         </section>
     </main>
     <div id="chatMessageMenu" class="fixed z-[95] hidden w-[min(360px,calc(100vw-24px))] rounded-2xl border border-darkBorder bg-darkCard p-2 shadow-2xl" role="menu" aria-label="Message actions"></div>
@@ -1187,6 +1245,20 @@
                         <i class="fa-solid fa-image mr-2"></i> Choose chat wallpaper
                     </label>
                     <input id="goldenChatWallpaperInput" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" onchange="setChatWallpaper(event)">
+                    <div class="mt-3 grid grid-cols-3 gap-2" aria-label="Built-in chat wallpapers">
+                        <button type="button" onclick="setSystemChatWallpaper('midnight-gold')" data-chat-wallpaper="midnight-gold" class="group overflow-hidden rounded-xl border border-darkBorder text-left">
+                            <span class="block h-16" style="background:radial-gradient(circle at 20% 15%,#fbbf2440,transparent 35%),linear-gradient(145deg,#070b14,#18233a 55%,#7c4a071f)"></span>
+                            <span class="block bg-darkCard px-2 py-1.5 text-[9px] font-bold text-gray-200">Midnight Gold</span>
+                        </button>
+                        <button type="button" onclick="setSystemChatWallpaper('emerald-peace')" data-chat-wallpaper="emerald-peace" class="group overflow-hidden rounded-xl border border-darkBorder text-left">
+                            <span class="block h-16" style="background:radial-gradient(circle at 80% 20%,#34d39935,transparent 32%),linear-gradient(135deg,#07140f,#12352c 55%,#0b1829)"></span>
+                            <span class="block bg-darkCard px-2 py-1.5 text-[9px] font-bold text-gray-200">Emerald Peace</span>
+                        </button>
+                        <button type="button" onclick="setSystemChatWallpaper('royal-blue')" data-chat-wallpaper="royal-blue" class="group overflow-hidden rounded-xl border border-darkBorder text-left">
+                            <span class="block h-16" style="background:radial-gradient(circle at 50% 5%,#60a5fa40,transparent 38%),linear-gradient(145deg,#080d20,#172554 52%,#30134f)"></span>
+                            <span class="block bg-darkCard px-2 py-1.5 text-[9px] font-bold text-gray-200">Royal Blue</span>
+                        </button>
+                    </div>
                     <p id="chatWallpaperSettingStatus" class="mt-2 text-[10px] text-gray-400" role="status" aria-live="polite"></p>
                 </section>
                 <section class="mt-6 max-w-lg border-t border-darkBorder pt-5">
@@ -2250,6 +2322,12 @@
         let discardProductVoiceRecording = false;
         let productVoiceTimer = null;
         const MAX_PRODUCT_VOICE_BYTES = 25 * 1024 * 1024;
+        let selectedCommunityGroup = null;
+        let selectedCommunityGroupMembership = null;
+        let communityGroupsUnsubscribe = null;
+        let communityGroupMessagesUnsubscribe = null;
+        let communityGroupPostsUnsubscribe = null;
+        let communityGroupMembershipUnsubscribe = null;
 
         const categories = [
             'All',
@@ -2283,9 +2361,24 @@
             renderCategoryTabs();
             renderProducts();
             renderCart();
+            if (new URLSearchParams(location.search).get('groups') === '1') {
+                window.setTimeout(openCommunityGroupsPage, 0);
+            } else if (new URLSearchParams(location.search).get('group')) {
+                const groupId = new URLSearchParams(location.search).get('group');
+                window.setTimeout(async () => {
+                    openCommunityGroupsPage();
+                    try { await openCommunityGroup(groupId); }
+                    catch (error) { console.error('Unable to open shared group.', error); }
+                }, 0);
+            }
             document.getElementById('profilePhotoInput').addEventListener('change', previewProfilePhoto);
             document.getElementById('postMediaFiles').addEventListener('change', handleProductMediaSelection);
             document.getElementById('communityPostFiles').addEventListener('change', handleCommunityMediaSelection);
+            document.getElementById('communityGroupPostMedia').addEventListener('change', () => {
+                const count = document.getElementById('communityGroupPostMedia').files.length;
+                document.getElementById('communityGroupPostStatus').textContent =
+                    count ? `${count} media file${count === 1 ? '' : 's'} selected.` : '';
+            });
             ['profileNameInput', 'profileLocationInput', 'profileGenderInput', 'profileAgeRangeInput', 'profileDescriptionInput']
                 .forEach(id => document.getElementById(id).addEventListener('input', updateProfileCompletionStatus));
             document.getElementById('profileGenderInput').addEventListener('change', updateProfileCompletionStatus);
@@ -2301,6 +2394,7 @@
                     clearTimeout(verifiedDealerBadgeExpiryTimer);
                     verifiedDealerBadgeExpiryTimer = null;
                 }
+                unsubscribeCommunityGroupDetail();
             });
             window.addEventListener('pageshow', () => {
                 subscribeToVerifiedDealerBadges();
@@ -3065,6 +3159,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             accountConnectionsUnsubscribe = null;
             viewedProfileUid = null;
             document.getElementById('chatPage').classList.add('hidden');
+            document.getElementById('communityGroupsPage').classList.add('hidden');
             document.getElementById('accountPage').classList.add('hidden');
             document.getElementById('marketplaceMain').classList.remove('hidden');
             document.getElementById('communityPostsPage').classList.add('hidden');
@@ -3263,6 +3358,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             closeChatContactsModal();
             stopGoldenChatSubscriptions();
             document.getElementById('chatPage').classList.add('hidden');
+            document.getElementById('communityGroupsPage').classList.add('hidden');
             document.getElementById('accountPage').classList.add('hidden');
             document.getElementById('marketplaceMain').classList.add('hidden');
             document.getElementById('communityPostsPage').classList.remove('hidden');
@@ -3272,6 +3368,440 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.body.classList.remove('recently-viewing');
             renderCommunityPosts();
             window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function unsubscribeCommunityGroupDetail() {
+            if (communityGroupMessagesUnsubscribe) communityGroupMessagesUnsubscribe();
+            if (communityGroupPostsUnsubscribe) communityGroupPostsUnsubscribe();
+            if (communityGroupMembershipUnsubscribe) communityGroupMembershipUnsubscribe();
+            communityGroupMessagesUnsubscribe = null;
+            communityGroupPostsUnsubscribe = null;
+            communityGroupMembershipUnsubscribe = null;
+        }
+
+        function openCommunityGroupsPage() {
+            toggleSideMenu(false);
+            setGoldenChatFullscreen(false);
+            closeChatContactsModal();
+            stopGoldenChatSubscriptions();
+            ['marketplaceMain', 'communityPostsPage', 'recentlyViewedPage', 'accountPage', 'chatPage']
+                .forEach(id => document.getElementById(id).classList.add('hidden'));
+            document.getElementById('communityGroupsPage').classList.remove('hidden');
+            document.getElementById('marketplaceFooter').classList.add('hidden');
+            subscribeCommunityGroups();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function subscribeCommunityGroups() {
+            if (communityGroupsUnsubscribe) return;
+            const directory = document.getElementById('communityGroupDirectory');
+            directory.textContent = 'Loading community groups…';
+            communityGroupsUnsubscribe = firebaseFirestore.collection('communityGroups')
+                .orderBy('createdAt', 'desc').limit(100)
+                .onSnapshot(snapshot => renderCommunityGroups(snapshot.docs), error => {
+                    console.error('Unable to load community groups.', error);
+                    directory.textContent = 'Community groups could not load.';
+                });
+        }
+
+        function renderCommunityGroups(docs) {
+            const directory = document.getElementById('communityGroupDirectory');
+            if (!docs.length) {
+                directory.innerHTML = '<div class="col-span-full rounded-xl border border-dashed border-darkBorder p-6 text-center text-sm text-gray-400">No groups yet. Create the first peaceful community.</div>';
+                return;
+            }
+            directory.innerHTML = docs.map(doc => {
+                const group = doc.data();
+                return `<article class="min-w-0 rounded-xl border border-darkBorder bg-darkCard p-4">
+                    <div class="flex items-start justify-between gap-2"><div class="min-w-0"><h2 class="truncate text-sm font-extrabold text-white">${escapeHtml(group.name)}</h2><p class="mt-1 text-[10px] uppercase text-gold">${escapeHtml(group.type === 'vendor' ? 'Vendor group' : 'General community')} · ${escapeHtml(group.category || 'Open topic')}</p></div><span class="rounded-full border border-darkBorder px-2 py-1 text-[9px] text-gray-400">${group.locked ? 'Locked' : 'Open chat'}</span></div>
+                    <p class="mt-3 line-clamp-3 text-xs leading-relaxed text-gray-300">${escapeHtml(group.description)}</p>
+                    <p class="mt-3 text-[10px] text-gray-500">${Number(group.membersCount) || 0} approved members</p>
+                    <button type="button" data-group-id="${escapeHtml(doc.id)}" onclick="openCommunityGroup(this.dataset.groupId)" class="mt-3 w-full rounded-lg border border-gold/40 px-3 py-2 text-xs font-bold text-gold hover:bg-gold/10">View group</button>
+                </article>`;
+            }).join('');
+        }
+
+        async function openCreateCommunityGroup() {
+            if (!currentUser) {
+                openAuthModal('signin');
+                return;
+            }
+            const name = window.prompt('Group name (up to 80 characters):');
+            if (name === null) return;
+            const description = window.prompt('Describe the group purpose and rules:');
+            if (description === null) return;
+            const type = currentUser.role === 'Vendor' &&
+                window.confirm('Make this a Vendor product group? Select Cancel for a general community group.')
+                ? 'vendor' : 'general';
+            const category = window.prompt('Topic/category (optional):', '') || '';
+            try {
+                const result = await firebaseFunctions.httpsCallable('createCommunityGroup')({
+                    name: name.trim(), description: description.trim(), type, category
+                });
+                await openCommunityGroup(result.data.groupId);
+                showToast('Community group created.', 'success');
+            } catch (error) {
+                showToast(error.message || 'The group could not be created.', 'error');
+            }
+        }
+
+        async function openCommunityGroup(groupId) {
+            const detail = document.getElementById('communityGroupDetail');
+            const snapshot = await firebaseFirestore.collection('communityGroups').doc(groupId).get();
+            if (!snapshot.exists) return showToast('This group is no longer available.', 'error');
+            selectedCommunityGroup = { id: snapshot.id, ...snapshot.data() };
+            selectedCommunityGroupMembership = null;
+            detail.classList.remove('hidden');
+            document.getElementById('communityGroupTitle').textContent = selectedCommunityGroup.name;
+            document.getElementById('communityGroupDescription').textContent = selectedCommunityGroup.description;
+            document.getElementById('communityGroupVendorNotice').classList.toggle('hidden',
+                selectedCommunityGroup.type !== 'vendor');
+            document.getElementById('communityGroupLockBadge').textContent =
+                selectedCommunityGroup.locked ? 'Chat locked' : 'Chat open';
+            document.getElementById('communityGroupMessages').textContent = 'Join this group to read its chat.';
+            document.getElementById('communityGroupPosts').textContent = 'Loading group posts…';
+            document.getElementById('communityGroupAdminPanel').classList.add('hidden');
+            document.getElementById('communityGroupMessageForm').classList.add('hidden');
+            await refreshCommunityGroupMembership();
+            subscribeCommunityGroupPosts();
+            detail.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        function closeCommunityGroupDetail() {
+            unsubscribeCommunityGroupDetail();
+            selectedCommunityGroup = null;
+            selectedCommunityGroupMembership = null;
+            document.getElementById('communityGroupDetail').classList.add('hidden');
+        }
+
+        async function refreshCommunityGroupMembership() {
+            if (!selectedCommunityGroup || !currentUser) {
+                document.getElementById('communityGroupMembershipStatus').innerHTML =
+                    '<span>Sign in, then request to join this community.</span>';
+                return;
+            }
+            const memberRef = firebaseFirestore.collection('communityGroups')
+                .doc(selectedCommunityGroup.id).collection('members').doc(currentUser.uid);
+            const snapshot = await memberRef.get();
+            selectedCommunityGroupMembership = snapshot.exists ? snapshot.data() : null;
+            renderCommunityGroupMembership();
+            if (selectedCommunityGroupMembership?.status === 'approved') {
+                subscribeCommunityGroupMessages();
+                if (selectedCommunityGroupMembership.role === 'admin') loadCommunityGroupMembers();
+            }
+        }
+
+        function renderCommunityGroupMembership() {
+            const status = document.getElementById('communityGroupMembershipStatus');
+            const admin = selectedCommunityGroupMembership?.status === 'approved' &&
+                selectedCommunityGroupMembership.role === 'admin';
+            const approved = selectedCommunityGroupMembership?.status === 'approved';
+            document.getElementById('communityGroupAdminPanel').classList.toggle('hidden', !admin);
+            document.getElementById('communityGroupMessageForm').classList.toggle('hidden', !approved ||
+                selectedCommunityGroup?.locked === true);
+            document.getElementById('communityGroupLockButton').textContent =
+                selectedCommunityGroup?.locked ? 'Unlock group chat' : 'Lock group chat';
+            if (approved) {
+                status.textContent = admin
+                    ? 'Approved member · Group administrator'
+                    : 'Approved member · Group chat and comments are available.';
+                return;
+            }
+            if (selectedCommunityGroupMembership?.status === 'pending') {
+                status.textContent = 'Your join request is pending administrator approval.';
+                return;
+            }
+            status.innerHTML = '<button type="button" onclick="requestCommunityGroupJoin()" class="rounded-lg gold-gradient-bg px-3 py-2 text-xs font-bold text-black">Request to join</button>';
+        }
+
+        async function requestCommunityGroupJoin() {
+            if (!currentUser) return openAuthModal('signin');
+            try {
+                const result = await firebaseFunctions.httpsCallable('requestCommunityGroupJoin')({
+                    groupId: selectedCommunityGroup.id
+                });
+                showToast(result.data.alreadyRequested
+                    ? 'Your membership request is already recorded.'
+                    : 'Join request sent to the group administrators.', 'success');
+                await refreshCommunityGroupMembership();
+            } catch (error) {
+                showToast(error.message || 'Join request could not be sent.', 'error');
+            }
+        }
+
+        function subscribeCommunityGroupMessages() {
+            if (!selectedCommunityGroup || communityGroupMessagesUnsubscribe) return;
+            communityGroupMessagesUnsubscribe = firebaseFirestore.collection('communityGroups')
+                .doc(selectedCommunityGroup.id).collection('messages')
+                .orderBy('createdAt', 'asc').limitToLast(100)
+                .onSnapshot(snapshot => {
+                    const target = document.getElementById('communityGroupMessages');
+                    target.innerHTML = snapshot.docs.map(doc => {
+                        const message = doc.data();
+                        const own = message.senderUid === currentUser?.uid;
+                        return `<article class="max-w-[90%] rounded-xl border px-3 py-2 text-xs ${own ? 'ml-auto border-gold/30 bg-gold/10' : 'border-darkBorder bg-darkBg'}"><div class="flex items-start justify-between gap-2"><p class="font-bold text-gold">${escapeHtml(message.senderName || 'Member')}</p>${selectedCommunityGroupMembership?.role === 'admin' ? `<button type="button" onclick="deleteCommunityGroupContent('message','${doc.id}')" class="text-[10px] text-red-300">Remove</button>` : ''}</div><p class="mt-1 whitespace-pre-wrap break-words text-gray-200">${escapeHtml(message.text || '')}</p></article>`;
+                    }).join('') || '<p class="text-xs text-gray-500">No group messages yet.</p>';
+                    target.scrollTop = target.scrollHeight;
+                }, error => {
+                    console.error('Unable to load group chat.', error);
+                    document.getElementById('communityGroupMessages').textContent =
+                        'Group messages could not load.';
+                });
+        }
+
+        async function sendCommunityGroupMessage(event) {
+            event.preventDefault();
+            if (!selectedCommunityGroup) return;
+            const input = document.getElementById('communityGroupMessageInput');
+            const text = input.value.trim();
+            if (!text) return;
+            try {
+                await firebaseFunctions.httpsCallable('sendCommunityGroupMessage')({
+                    groupId: selectedCommunityGroup.id, text
+                });
+                input.value = '';
+            } catch (error) {
+                showToast(error.message || 'Group message could not be sent.', 'error');
+            }
+        }
+
+        async function loadCommunityGroupMembers() {
+            if (!selectedCommunityGroup) return;
+            const target = document.getElementById('communityGroupMembers');
+            target.textContent = 'Loading members…';
+            try {
+                const snapshot = await firebaseFirestore.collection('communityGroups')
+                    .doc(selectedCommunityGroup.id).collection('members').get();
+                const approved = snapshot.docs.filter(doc => doc.data().status === 'approved');
+                const pending = snapshot.docs.filter(doc => doc.data().status === 'pending');
+                target.innerHTML = [
+                    ...pending.map(doc => {
+                        const member = doc.data();
+                        return `<div class="rounded-lg border border-gold/30 bg-gold/5 p-2 text-xs"><strong class="text-white">${escapeHtml(member.name)}</strong><span class="ml-2 text-yellow-200">Pending</span><div class="mt-2 flex gap-2"><button onclick="reviewCommunityGroupMember('${doc.id}','approve')" class="rounded bg-green-600 px-2 py-1 font-bold text-white">Approve</button><button onclick="reviewCommunityGroupMember('${doc.id}','reject')" class="rounded bg-red-600 px-2 py-1 font-bold text-white">Reject</button></div></div>`;
+                    }),
+                    ...approved.map(doc => {
+                        const member = doc.data();
+                        const own = doc.id === currentUser?.uid;
+                        return `<div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-darkBorder bg-darkBg p-2 text-xs"><span class="font-bold text-white">${escapeHtml(member.name)} · <span class="text-gold">${escapeHtml(member.role)}</span></span>${own ? '' : `<span class="flex gap-2"><button onclick="manageCommunityGroupMember('${doc.id}','${member.role === 'admin' ? 'demote' : 'promote'}')" class="rounded border border-blue-400/40 px-2 py-1 text-blue-200">${member.role === 'admin' ? 'Demote' : 'Promote'}</button><button onclick="manageCommunityGroupMember('${doc.id}','remove')" class="rounded border border-red-400/40 px-2 py-1 text-red-300">Remove</button></span>`}</div>`;
+                    })
+                ].join('') || '<p class="text-xs text-gray-400">No members.</p>';
+            } catch (error) {
+                target.textContent = error.message || 'Members could not load.';
+            }
+        }
+
+        async function reviewCommunityGroupMember(uid, decision) {
+            try {
+                await firebaseFunctions.httpsCallable('reviewCommunityGroupMember')({
+                    groupId: selectedCommunityGroup.id, uid, decision
+                });
+                await loadCommunityGroupMembers();
+            } catch (error) { showToast(error.message || 'Member review failed.', 'error'); }
+        }
+
+        async function manageCommunityGroupMember(uid, action) {
+            try {
+                await firebaseFunctions.httpsCallable('manageCommunityGroup')({
+                    groupId: selectedCommunityGroup.id, uid, action
+                });
+                await loadCommunityGroupMembers();
+            } catch (error) { showToast(error.message || 'Group action failed.', 'error'); }
+        }
+
+        async function manageCommunityGroup(action) {
+            const resolved = action === 'lock'
+                ? (selectedCommunityGroup.locked ? 'unlock' : 'lock') : action;
+            try {
+                await firebaseFunctions.httpsCallable('manageCommunityGroup')({
+                    groupId: selectedCommunityGroup.id, action: resolved
+                });
+                selectedCommunityGroup.locked = resolved === 'lock';
+                renderCommunityGroupMembership();
+                document.getElementById('communityGroupLockBadge').textContent =
+                    selectedCommunityGroup.locked ? 'Chat locked' : 'Chat open';
+            } catch (error) { showToast(error.message || 'Group chat setting failed.', 'error'); }
+        }
+
+        function subscribeCommunityGroupPosts() {
+            if (!selectedCommunityGroup) return;
+            if (communityGroupPostsUnsubscribe) communityGroupPostsUnsubscribe();
+            communityGroupPostsUnsubscribe = firebaseFirestore.collection('communityGroups')
+                .doc(selectedCommunityGroup.id).collection('posts')
+                .orderBy('createdAt', 'desc').limit(50)
+                .onSnapshot(snapshot => renderCommunityGroupPosts(snapshot.docs),
+                    error => { console.error('Unable to load group posts.', error); });
+        }
+
+        function renderCommunityGroupPosts(docs) {
+            const target = document.getElementById('communityGroupPosts');
+            target.innerHTML = docs.map(doc => {
+                const post = doc.data();
+                const first = post.media?.[0];
+                const media = first?.path
+                    ? `<div data-group-post-media="${doc.id}" class="mt-2 min-h-36 overflow-hidden rounded-lg bg-darkBg"></div>` : '';
+                return `<article class="rounded-xl border border-darkBorder bg-darkBg p-3" data-group-post="${doc.id}">
+                    <p class="text-xs font-bold text-white">${escapeHtml(post.ownerName || 'Member')}</p>
+                    <p class="mt-2 whitespace-pre-wrap text-xs text-gray-300">${escapeHtml(post.text || '')}</p>${media}
+                    <div class="mt-2 flex flex-wrap gap-2"><button onclick="likeCommunityGroupPost('${doc.id}',this)" class="rounded border border-gold/30 px-2 py-1 text-[10px] font-bold text-gold">Like · ${Number(post.likesCount) || 0}</button><button onclick="shareCommunityGroupPost('${doc.id}')" class="rounded border border-darkBorder px-2 py-1 text-[10px] text-gray-300">Share</button><button onclick="downloadCommunityGroupPost('${doc.id}')" class="rounded border border-darkBorder px-2 py-1 text-[10px] text-gray-300">Download</button><button onclick="openCommunityGroupComment('${doc.id}')" class="rounded border border-blue-400/30 px-2 py-1 text-[10px] text-blue-200">Comments · ${Number(post.commentsCount) || 0}</button>${selectedCommunityGroupMembership?.role === 'admin' ? `<button onclick="deleteCommunityGroupContent('post','${doc.id}')" class="rounded border border-red-400/30 px-2 py-1 text-[10px] text-red-300">Delete</button>` : ''}</div>
+                    <div id="groupComments_${doc.id}" class="mt-2 space-y-2"></div>
+                </article>`;
+            }).join('') || '<p class="text-xs text-gray-500">No posts in this group yet.</p>';
+            docs.forEach(doc => loadCommunityGroupPostMedia(doc.id, doc.data().media || []));
+        }
+
+        async function loadCommunityGroupPostMedia(postId, media) {
+            const target = document.querySelector(`[data-group-post-media="${CSS.escape(postId)}"]`);
+            if (!target) return;
+            target.replaceChildren();
+            for (const item of media) {
+                try {
+                    const url = await firebaseStorage.ref(item.path).getDownloadURL();
+                    const element = document.createElement(item.type === 'video' ? 'video' : 'img');
+                    element.src = url;
+                    element.className = 'mb-2 max-h-96 w-full object-contain';
+                    if (item.type === 'video') { element.controls = true; element.playsInline = true; }
+                    else element.alt = 'Group post media';
+                    target.appendChild(element);
+                } catch (error) { console.error('Unable to load group media.', error); }
+            }
+        }
+
+        async function publishCommunityGroupPost() {
+            if (selectedCommunityGroupMembership?.status !== 'approved') {
+                return showToast('Only approved group members can publish posts.', 'error');
+            }
+            const input = document.getElementById('communityGroupPostMedia');
+            const files = [...input.files];
+            if (!files.length || files.length > 10) return showToast('Choose between 1 and 10 photos/videos.', 'error');
+            const status = document.getElementById('communityGroupPostStatus');
+            const uploaded = [];
+            try {
+                const media = [];
+                for (const file of files) {
+                    if ((!file.type.startsWith('image/') && !file.type.startsWith('video/')) ||
+                        file.size <= 0 || (file.type.startsWith('image/') && file.size > 5 * 1024 * 1024) ||
+                        (file.type.startsWith('video/') && file.size > 50 * 1024 * 1024)) {
+                        throw new Error('Use images up to 5 MB or videos up to 50 MB.');
+                    }
+                    const extension = (file.name.split('.').pop() || 'bin').replace(/[^A-Za-z0-9]/g, '').slice(0, 8);
+                    const ref = firebaseStorage.ref(`community-group-media/${selectedCommunityGroup.id}/${currentUser.uid}/${Date.now()}_${crypto.randomUUID().replace(/-/g,'')}.${extension}`);
+                    uploaded.push(ref);
+                    await ref.put(file, { contentType: file.type });
+                    media.push({ path: ref.fullPath, type: file.type.startsWith('video/') ? 'video' : 'image' });
+                }
+                await firebaseFunctions.httpsCallable('createCommunityGroupPost')({
+                    groupId: selectedCommunityGroup.id,
+                    text: document.getElementById('communityGroupPostText').value.trim(),
+                    media
+                });
+                document.getElementById('communityGroupPostText').value = '';
+                input.value = '';
+                status.textContent = 'Group post published.';
+            } catch (error) {
+                uploaded.forEach(ref => ref.delete().catch(() => {}));
+                status.textContent = error.message || 'Group post could not be published.';
+            }
+        }
+
+        async function likeCommunityGroupPost(postId, button) {
+            if (!currentUser) return openAuthModal('signin');
+            button.disabled = true;
+            try {
+                await firebaseFunctions.httpsCallable('toggleCommunityGroupPostLike')({
+                    groupId: selectedCommunityGroup.id, postId
+                });
+            } catch (error) { showToast(error.message || 'Like could not be saved.', 'error'); }
+            finally { button.disabled = false; }
+        }
+
+        async function shareCommunityGroupPost(postId) {
+            const url = `${location.origin}${location.pathname}?group=${encodeURIComponent(selectedCommunityGroup.id)}&post=${encodeURIComponent(postId)}`;
+            if (navigator.share) {
+                try { await navigator.share({ title: selectedCommunityGroup.name, url }); } catch (_) {}
+            } else {
+                try { await navigator.clipboard.writeText(url); showToast('Group post link copied.', 'success'); }
+                catch (_) { showToast('Sharing is unavailable.', 'error'); }
+            }
+        }
+
+        async function downloadCommunityGroupPost(postId) {
+            try {
+                const post = await firebaseFirestore.collection('communityGroups').doc(selectedCommunityGroup.id)
+                    .collection('posts').doc(postId).get();
+                const first = post.data()?.media?.[0];
+                if (!first) return showToast('No downloadable media was found.', 'error');
+                const url = await firebaseStorage.ref(first.path).getDownloadURL();
+                const link = document.createElement('a');
+                link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+                link.download = `${selectedCommunityGroup.name}-${postId}`; link.click();
+            } catch (error) { showToast('The group post could not be downloaded.', 'error'); }
+        }
+
+        async function openCommunityGroupComment(postId) {
+            const target = document.getElementById(`groupComments_${postId}`);
+            if (!target) return;
+            const snapshot = await firebaseFirestore.collection('communityGroups').doc(selectedCommunityGroup.id)
+                .collection('posts').doc(postId).collection('comments').orderBy('createdAt', 'asc').get();
+            target.innerHTML = snapshot.docs.map(doc => {
+                const comment = doc.data();
+                return `<div class="rounded-lg border border-darkBorder p-2"><div class="flex items-start justify-between gap-2"><p class="text-[10px] font-bold text-gold">${escapeHtml(comment.authorName)}</p>${selectedCommunityGroupMembership?.role === 'admin' ? `<button onclick="deleteCommunityGroupComment('${postId}','${doc.id}')" class="text-[9px] text-red-300">Remove</button>` : ''}</div>${comment.text ? `<p class="text-xs text-gray-300">${escapeHtml(comment.text)}</p>` : ''}${comment.voicePath ? `<audio data-group-comment-voice="${escapeHtml(comment.voicePath)}" controls class="mt-2 w-full"></audio>` : ''}</div>`;
+            }).join('');
+            target.querySelectorAll('[data-group-comment-voice]').forEach(async audio => {
+                try { audio.src = await firebaseStorage.ref(audio.dataset.groupCommentVoice).getDownloadURL(); }
+                catch (error) { console.error('Unable to load group voice note.', error); }
+            });
+            if (selectedCommunityGroupMembership?.status === 'approved' &&
+                !target.querySelector('form')) {
+                const form = document.createElement('form');
+                form.className = 'space-y-2';
+                form.innerHTML = `<textarea maxlength="1000" rows="2" placeholder="Write a comment…" class="w-full rounded-lg border border-darkBorder bg-darkCard p-2 text-xs text-white"></textarea><label class="block text-[10px] text-gray-400">Optional voice note <input type="file" accept="audio/webm,audio/mp4" class="block w-full text-[10px]"></label><button type="submit" class="rounded gold-gradient-bg px-3 py-1.5 text-[10px] font-bold text-black">Add comment</button>`;
+                form.onsubmit = event => submitCommunityGroupComment(event, postId, form);
+                target.appendChild(form);
+            }
+        }
+
+        async function submitCommunityGroupComment(event, postId, form) {
+            event.preventDefault();
+            const textarea = form.querySelector('textarea');
+            const voiceFile = form.querySelector('input[type=file]').files[0];
+            let voicePath = '';
+            let voiceRef = null;
+            try {
+                if (voiceFile) {
+                    if (voiceFile.size <= 0 || voiceFile.size > 25 * 1024 * 1024) throw new Error('Voice notes must be 25 MB or smaller.');
+                    const extension = voiceFile.type === 'audio/mp4' ? 'mp4' : 'webm';
+                    voiceRef = firebaseStorage.ref(`community-group-media/${selectedCommunityGroup.id}/${currentUser.uid}/voice_${crypto.randomUUID().replace(/-/g,'')}.${extension}`);
+                    await voiceRef.put(voiceFile, { contentType: voiceFile.type });
+                    voicePath = voiceRef.fullPath;
+                }
+                await firebaseFunctions.httpsCallable('addCommunityGroupComment')({
+                    groupId: selectedCommunityGroup.id, postId,
+                    text: textarea.value.trim(), voicePath
+                });
+                await openCommunityGroupComment(postId);
+            } catch (error) {
+                if (voiceRef) await voiceRef.delete().catch(() => {});
+                showToast(error.message || 'Comment could not be added.', 'error');
+            }
+        }
+
+        async function deleteCommunityGroupContent(type, id) {
+            if (!confirm(`Delete this group ${type}?`)) return;
+            try {
+                await firebaseFunctions.httpsCallable('deleteCommunityGroupContent')({
+                    groupId: selectedCommunityGroup.id, type, id
+                });
+            } catch (error) { showToast(error.message || 'Group content could not be removed.', 'error'); }
+        }
+
+        async function deleteCommunityGroupComment(postId, id) {
+            if (!confirm('Delete this group comment?')) return;
+            try {
+                await firebaseFunctions.httpsCallable('deleteCommunityGroupContent')({
+                    groupId: selectedCommunityGroup.id, type: 'comment', postId, id
+                });
+                await openCommunityGroupComment(postId);
+            } catch (error) { showToast(error.message || 'Comment could not be removed.', 'error'); }
         }
 
         function openAccountPage(section = 'profile') {
@@ -3290,6 +3820,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('marketplaceMain').classList.add('hidden');
             document.getElementById('communityPostsPage').classList.add('hidden');
             document.getElementById('chatPage').classList.add('hidden');
+            document.getElementById('communityGroupsPage').classList.add('hidden');
             document.getElementById('marketplaceFooter').classList.add('hidden');
             document.getElementById('accountPage').classList.remove('hidden');
             viewedProfileUid = null;
@@ -6534,6 +7065,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('communityPostsPage').classList.add('hidden');
             document.getElementById('recentlyViewedPage').classList.add('hidden');
             document.getElementById('accountPage').classList.add('hidden');
+            document.getElementById('communityGroupsPage').classList.add('hidden');
             document.getElementById('marketplaceFooter').classList.add('hidden');
             document.getElementById('chatPage').classList.remove('hidden');
             syncGoldenChatLayoutState();
@@ -7358,16 +7890,33 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const surface = document.getElementById('chatMessages');
             if (!surface) return;
             const image = currentUser ? localStorage.getItem(chatWallpaperStorageKey()) : "";
-            surface.style.backgroundImage = image
-                ? `linear-gradient(rgba(11,15,25,.78),rgba(11,15,25,.78)),url("${image}")`
-                : "";
+            const presets = {
+                "system:midnight-gold": "radial-gradient(circle at 20% 15%,rgba(251,191,36,.25),transparent 35%),linear-gradient(145deg,#070b14,#18233a 55%,#7c4a071f)",
+                "system:emerald-peace": "radial-gradient(circle at 80% 20%,rgba(52,211,153,.22),transparent 32%),linear-gradient(135deg,#07140f,#12352c 55%,#0b1829)",
+                "system:royal-blue": "radial-gradient(circle at 50% 5%,rgba(96,165,250,.25),transparent 38%),linear-gradient(145deg,#080d20,#172554 52%,#30134f)"
+            };
+            surface.style.backgroundImage = presets[image]
+                ? presets[image]
+                : image ? `linear-gradient(rgba(11,15,25,.78),rgba(11,15,25,.78)),url("${image}")` : "";
             surface.style.backgroundSize = image ? "cover" : "";
             surface.style.backgroundPosition = image ? "center" : "";
             surface.style.backgroundRepeat = image ? "no-repeat" : "";
             const status = document.getElementById('chatWallpaperSettingStatus');
             if (status) status.textContent = image
-                ? 'A custom wallpaper is active for this device.'
+                ? presets[image] ? 'A built-in system wallpaper is active.' : 'A custom wallpaper is active for this device.'
                 : 'Using the default Golden Chat background.';
+            document.querySelectorAll('[data-chat-wallpaper]').forEach(button =>
+                button.classList.toggle('ring-2', image === `system:${button.dataset.chatWallpaper}`));
+            document.querySelectorAll('[data-chat-wallpaper]').forEach(button =>
+                button.classList.toggle('ring-gold', image === `system:${button.dataset.chatWallpaper}`));
+        }
+
+        function setSystemChatWallpaper(name) {
+            if (!currentUser) return openAuthModal('signin');
+            if (!['midnight-gold', 'emerald-peace', 'royal-blue'].includes(name)) return;
+            localStorage.setItem(chatWallpaperStorageKey(), `system:${name}`);
+            applyChatWallpaper();
+            showToast('Golden Chat wallpaper updated on this device.', 'success');
         }
 
         function clearChatWallpaper() {
