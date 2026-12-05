@@ -1826,7 +1826,7 @@
         <div class="relative mx-auto flex h-full w-full max-w-3xl flex-col bg-black">
             <header class="absolute left-0 right-0 top-0 z-20 flex items-center justify-between bg-gradient-to-b from-black/90 via-black/45 to-transparent p-3 pb-8">
                 <button type="button" onclick="closeProductMediaPreview()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-lg text-white" aria-label="Back to Post New Product"><i class="fa-solid fa-arrow-left"></i></button>
-                <div class="flex items-center gap-2">
+                <div data-preview-actions class="flex items-center gap-2">
                     <button type="button" onclick="openProductPreviewMusic()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-gold" aria-label="Music and mute original sound"><i class="fa-solid fa-music"></i></button>
                     <button type="button" onclick="openProductCropEditor()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-white" aria-label="Crop and adjust image"><i class="fa-solid fa-crop-simple"></i></button>
                     <button type="button" onclick="openProductEmojiSheet()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-white" aria-label="Add emoji or sticker"><i class="fa-regular fa-face-smile"></i></button>
@@ -1835,7 +1835,7 @@
             <div id="productMediaPreviewStage" class="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-black">
                 <div id="productMediaOverlayLayer" class="pointer-events-none absolute inset-0 z-10"></div>
             </div>
-            <div class="border-t border-white/10 bg-[#111318] px-3 pb-3 pt-2">
+            <div data-preview-footer class="border-t border-white/10 bg-[#111318] px-3 pb-3 pt-2">
                 <div id="productPreviewThumbnailStrip" class="mb-2 flex max-w-full gap-2 overflow-x-auto pb-1" aria-label="Selected product media"></div>
                 <div class="flex items-center gap-2">
                     <button type="button" onclick="addMoreProductPreviewMedia()" class="grid h-8 w-8 flex-shrink-0 place-items-center rounded-full bg-white/10 text-sm text-white" aria-label="Add more media"><i class="fa-solid fa-plus"></i></button>
@@ -11099,7 +11099,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             showToast('Voice notes are available in product discussions after publishing.', 'info');
         }
 
-        function openProductMediaPreview(index) {
+        function openProductMediaPreview(index, reviewOnly = false) {
             const file = selectedProductMediaFiles[index];
             if (!file) return;
             if (productMediaPreviewUrl) URL.revokeObjectURL(productMediaPreviewUrl);
@@ -11123,6 +11123,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             renderProductMediaOverlays();
             renderProductPreviewThumbnails();
             const preview = document.getElementById('productMediaPreview');
+            preview.dataset.reviewOnly = reviewOnly ? 'true' : 'false';
+            preview.querySelector('[data-preview-actions]')?.classList.toggle('hidden', reviewOnly);
+            preview.querySelector('[data-preview-footer]')?.classList.toggle('hidden', reviewOnly);
             bindProductPreviewNavigation();
             preview.classList.remove('hidden');
             preview.classList.add('flex');
@@ -11793,7 +11796,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     media.className = 'h-28 w-full bg-black object-contain';
                     media.addEventListener('click', event => {
                         event.stopPropagation();
-                        openProductMediaPreview(index);
+                        openProductMediaPreview(index, true);
                     });
                     item.appendChild(media);
                 } else {
@@ -11802,7 +11805,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     media.alt = file.name;
                     media.className = 'h-28 w-full object-cover';
                     media.addEventListener('click', () =>
-                        openProductMediaPreview(index));
+                        openProductMediaPreview(index, true));
                     item.appendChild(media);
                 }
                 const remove = document.createElement('button');
