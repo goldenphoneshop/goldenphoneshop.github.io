@@ -956,6 +956,7 @@
                 </div>
                 <div class="flex gap-2">
                     <button type="button" onclick="openChatPage()" class="rounded-lg border border-darkBorder px-3 py-2 text-xs font-bold text-gray-200">Back to Chat</button>
+                    <button id="communityGroupBlockedButton" type="button" onclick="toggleBlockedCommunityGroups()" class="hidden rounded-lg border border-red-400/40 px-3 py-2 text-xs font-bold text-red-200">Blocked groups</button>
                     <button type="button" onclick="openCreateCommunityGroup()" class="rounded-lg gold-gradient-bg px-3 py-2 text-xs font-bold text-black">Create group</button>
                 </div>
             </div>
@@ -2761,6 +2762,8 @@
         let selectedCommunityGroup = null;
         let selectedCommunityGroupMembership = null;
         let communityGroupsUnsubscribe = null;
+        let communityGroupDocs = [];
+        let showBlockedCommunityGroups = false;
         let communityGroupMessagesUnsubscribe = null;
         let communityGroupPostsUnsubscribe = null;
         let communityGroupMembershipUnsubscribe = null;
@@ -2805,7 +2808,9 @@
             renderCategoryTabs();
             renderProducts();
             renderCart();
-            if (new URLSearchParams(location.search).get('groups') === '1') {
+            const groupPageMode = new URLSearchParams(location.search).get('groups');
+            if (groupPageMode === '1' || groupPageMode === 'blocked') {
+                showBlockedCommunityGroups = groupPageMode === 'blocked';
                 window.setTimeout(openCommunityGroupsPage, 0);
             } else if (new URLSearchParams(location.search).get('story') === 'create') {
                 window.setTimeout(openStoryComposer, 0);
@@ -2934,6 +2939,7 @@ function initializeFirebaseAuth() {
             followedVendorIds = new Set();
             currentUser = null;
             renderCommunityPosts();
+            if (communityGroupDocs.length) renderCommunityGroups(communityGroupDocs);
             refreshCommunityPostLikeSubscriptions();
             renderAuthNav();
             updateHeaderVerifiedBadge();
@@ -2997,6 +3003,7 @@ function initializeFirebaseAuth() {
         subscribeToGoldenChatUnread();
         goldenCalls.subscribe(user.uid);
         renderCommunityPosts();
+        if (communityGroupDocs.length) renderCommunityGroups(communityGroupDocs);
         refreshCommunityPostLikeSubscriptions();
         renderAuthNav();
         updateHeaderVerifiedBadge();
@@ -3875,10 +3882,73 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             directory.textContent = 'Loading community groups…';
             communityGroupsUnsubscribe = firebaseFirestore.collection('communityGroups')
                 .orderBy('createdAt', 'desc').limit(100)
-                .onSnapshot(snapshot => renderCommunityGroups(snapshot.docs), error => {
+                .onSnapshot(snapshot => {
+                    communityGroupDocs = snapshot.docs;
+                    renderCommunityGroups(communityGroupDocs);
+                }, error => {
                     console.error('Unable to load community groups.', error);
                     directory.textContent = 'Community groups could not load.';
                 });
+        }
+
+        function communityGroupPreferenceKey(kind) {
+            return `goldenEagle_${kind}Groups:${currentUser?.uid || 'guest'}`;
+        }
+
+        function communityGroupPreferenceIds(kind) {
+            try {
+                const values = JSON.parse(localStorage.getItem(communityGroupPreferenceKey(kind)) || '[]');
+                return new Set(Array.isArray(values)
+                    ? values.filter(value => typeof value === 'string')
+                    : []);
+            } catch (error) {
+                console.warn(`Unable to read ${kind} group preferences.`, error);
+                return new Set();
+            }
+        }
+
+        function saveCommunityGroupPreferenceIds(kind, ids) {
+            try {
+                localStorage.setItem(communityGroupPreferenceKey(kind), JSON.stringify([...ids]));
+            } catch (error) {
+                console.warn(`Unable to save ${kind} group preferences.`, error);
+                showToast('Your group preference could not be saved on this device.', 'error');
+            }
+        }
+
+        function isCommunityGroupBlocked(groupId) {
+            return communityGroupPreferenceIds('blocked').has(groupId);
+        }
+
+        function isCommunityGroupLocallyLeft(groupId) {
+            return communityGroupPreferenceIds('left').has(groupId);
+        }
+
+        function toggleBlockedCommunityGroups() {
+            showBlockedCommunityGroups = !showBlockedCommunityGroups;
+            renderCommunityGroups(communityGroupDocs);
+        }
+
+        function toggleCommunityGroupBlocked(groupId) {
+            if (!currentUser) {
+                openAuthModal('signin');
+                return;
+            }
+            const blocked = communityGroupPreferenceIds('blocked');
+            const nowBlocked = !blocked.has(groupId);
+            if (nowBlocked) blocked.add(groupId);
+            else blocked.delete(groupId);
+            saveCommunityGroupPreferenceIds('blocked', blocked);
+            if (selectedCommunityGroup?.id === groupId && nowBlocked) {
+                unsubscribeCommunityGroupDetail();
+            } else if (selectedCommunityGroup?.id === groupId) {
+                refreshCommunityGroupMembership();
+                subscribeCommunityGroupPosts();
+            }
+            renderCommunityGroups(communityGroupDocs);
+            renderCommunityGroupMembership();
+            renderCommunityPosts();
+            showToast(nowBlocked ? 'Group blocked on this device.' : 'Group unblocked.', 'success');
         }
 
         function safeCommunityGroupPhotoURL(group) {
@@ -3898,18 +3968,29 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         function renderCommunityGroups(docs) {
             const directory = document.getElementById('communityGroupDirectory');
-            if (!docs.length) {
-                directory.innerHTML = '<div class="col-span-full rounded-xl border border-dashed border-darkBorder p-6 text-center text-sm text-gray-400">No groups yet. Create the first peaceful community.</div>';
+            const blockedIds = communityGroupPreferenceIds('blocked');
+            const visibleDocs = docs.filter(doc => blockedIds.has(doc.id) === showBlockedCommunityGroups);
+            const blockedButton = document.getElementById('communityGroupBlockedButton');
+            blockedButton.textContent = showBlockedCommunityGroups
+                ? `Back to groups${blockedIds.size ? ` (${blockedIds.size} blocked)` : ''}`
+                : `Blocked groups${blockedIds.size ? ` (${blockedIds.size})` : ''}`;
+            blockedButton.classList.toggle('hidden', !blockedIds.size && !showBlockedCommunityGroups);
+            if (!visibleDocs.length) {
+                directory.innerHTML = `<div class="col-span-full rounded-xl border border-dashed border-darkBorder p-6 text-center text-sm text-gray-400">${showBlockedCommunityGroups ? 'You have not blocked any groups.' : 'No available groups yet. Create the first peaceful community.'}</div>`;
                 return;
             }
-            directory.innerHTML = docs.map(doc => {
+            directory.innerHTML = visibleDocs.map(doc => {
                 const group = doc.data();
+                const blocked = blockedIds.has(doc.id);
                 communityGroupPhotoCache.set(doc.id, group);
                 return `<article class="min-w-0 rounded-xl border border-darkBorder bg-darkCard p-4">
                     <div class="flex items-start gap-3">${renderCommunityGroupAvatar(group, 'h-12 w-12')}<div class="min-w-0 flex-1"><div class="flex items-start justify-between gap-2"><h2 class="truncate text-sm font-extrabold text-white">${escapeHtml(group.name)}</h2><span class="rounded-full border border-darkBorder px-2 py-1 text-[9px] text-gray-400">${group.locked ? 'Locked' : 'Open chat'}</span></div><p class="mt-1 text-[10px] uppercase text-gold">${escapeHtml(group.type === 'vendor' ? 'Vendor group' : 'General community')} · ${escapeHtml(group.category || 'Open topic')}</p></div></div>
                     <p class="mt-3 line-clamp-3 text-xs leading-relaxed text-gray-300">${escapeHtml(group.description)}</p>
                     <p class="mt-3 text-[10px] text-gray-500">${Number(group.membersCount) || 0} approved members</p>
-                    <button type="button" data-group-id="${escapeHtml(doc.id)}" onclick="openCommunityGroup(this.dataset.groupId)" class="mt-3 w-full rounded-lg border border-gold/40 px-3 py-2 text-xs font-bold text-gold hover:bg-gold/10">View group</button>
+                    <div class="mt-3 flex gap-2">
+                        ${blocked ? '' : `<button type="button" data-group-id="${escapeHtml(doc.id)}" onclick="openCommunityGroup(this.dataset.groupId)" class="min-w-0 flex-1 rounded-lg border border-gold/40 px-3 py-2 text-xs font-bold text-gold hover:bg-gold/10">View group</button>`}
+                        <button type="button" data-group-id="${escapeHtml(doc.id)}" onclick="toggleCommunityGroupBlocked(this.dataset.groupId)" class="rounded-lg border ${blocked ? 'border-blue-400/40 text-blue-200' : 'border-red-400/30 text-red-300'} px-3 py-2 text-xs font-bold">${blocked ? 'Unblock' : 'Block'}</button>
+                    </div>
                 </article>`;
             }).join('');
         }
@@ -4023,7 +4104,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('communityGroupPhotoButton').classList.add('hidden');
             document.getElementById('communityGroupMessageForm').classList.add('hidden');
             await refreshCommunityGroupMembership();
-            subscribeCommunityGroupPosts();
+            if (!isCommunityGroupBlocked(groupId)) subscribeCommunityGroupPosts();
             detail.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
 
@@ -4043,12 +4124,18 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     '<span>Sign in, then request to join this community.</span>';
                 return;
             }
+            if (isCommunityGroupLocallyLeft(selectedCommunityGroup.id)) {
+                selectedCommunityGroupMembership = null;
+                renderCommunityGroupMembership();
+                return;
+            }
             const memberRef = firebaseFirestore.collection('communityGroups')
                 .doc(selectedCommunityGroup.id).collection('members').doc(currentUser.uid);
             const snapshot = await memberRef.get();
             selectedCommunityGroupMembership = snapshot.exists ? snapshot.data() : null;
             renderCommunityGroupMembership();
-            if (selectedCommunityGroupMembership?.status === 'approved') {
+            if (!isCommunityGroupBlocked(selectedCommunityGroup.id) &&
+                selectedCommunityGroupMembership?.status === 'approved') {
                 subscribeCommunityGroupMessages();
                 if (selectedCommunityGroupMembership.role === 'admin') loadCommunityGroupMembers();
             }
@@ -4056,9 +4143,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         function renderCommunityGroupMembership() {
             const status = document.getElementById('communityGroupMembershipStatus');
-            const admin = selectedCommunityGroupMembership?.status === 'approved' &&
+            if (!selectedCommunityGroup) return;
+            const blocked = selectedCommunityGroup && isCommunityGroupBlocked(selectedCommunityGroup.id);
+            const admin = !blocked && selectedCommunityGroupMembership?.status === 'approved' &&
                 selectedCommunityGroupMembership.role === 'admin';
-            const approved = selectedCommunityGroupMembership?.status === 'approved';
+            const approved = !blocked &&
+                selectedCommunityGroupMembership?.status === 'approved';
             document.getElementById('communityGroupAdminPanel').classList.toggle('hidden', !admin);
             document.getElementById('communityGroupPhotoButton').classList.toggle('hidden', !admin);
             document.getElementById('communityGroupMessageForm').classList.toggle('hidden', !approved ||
@@ -4066,16 +4156,38 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('communityGroupLockButton').textContent =
                 selectedCommunityGroup?.locked ? 'Unlock group chat' : 'Lock group chat';
             if (approved) {
-                status.textContent = admin
-                    ? 'Approved member · Group administrator'
-                    : 'Approved member · Group chat and comments are available.';
+                status.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2">
+                    <span>${admin ? 'Approved member · Group administrator' : 'Approved member · Group chat and comments are available.'}</span>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" onclick="leaveSelectedCommunityGroup()" class="rounded-lg border border-red-400/40 px-3 py-1.5 text-[10px] font-bold text-red-200">Unjoin</button>
+                        <button type="button" onclick="toggleCommunityGroupBlocked(selectedCommunityGroup.id)" class="rounded-lg border border-darkBorder px-3 py-1.5 text-[10px] font-bold text-gray-300">${isCommunityGroupBlocked(selectedCommunityGroup.id) ? 'Unblock group' : 'Block group'}</button>
+                    </div>
+                </div>`;
+                return;
+            }
+            if (blocked) {
+                status.innerHTML = '<div class="flex flex-wrap items-center justify-between gap-2"><span>This group is blocked on this device.</span><button type="button" onclick="toggleCommunityGroupBlocked(selectedCommunityGroup.id)" class="rounded-lg border border-blue-400/40 px-3 py-1.5 text-[10px] font-bold text-blue-200">Unblock group</button></div>';
                 return;
             }
             if (selectedCommunityGroupMembership?.status === 'pending') {
-                status.textContent = 'Your join request is pending administrator approval.';
+                status.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2"><span>Your join request is pending administrator approval.</span><button type="button" onclick="toggleCommunityGroupBlocked(selectedCommunityGroup.id)" class="rounded-lg border border-darkBorder px-3 py-1.5 text-[10px] font-bold text-gray-300">${isCommunityGroupBlocked(selectedCommunityGroup.id) ? 'Unblock group' : 'Block group'}</button></div>`;
                 return;
             }
-            status.innerHTML = '<button type="button" onclick="requestCommunityGroupJoin()" class="rounded-lg gold-gradient-bg px-3 py-2 text-xs font-bold text-black">Request to join</button>';
+            status.innerHTML = `<div class="flex flex-wrap items-center gap-2"><button type="button" onclick="requestCommunityGroupJoin()" class="rounded-lg gold-gradient-bg px-3 py-2 text-xs font-bold text-black">${isCommunityGroupLocallyLeft(selectedCommunityGroup.id) ? 'Rejoin group' : 'Request to join'}</button><button type="button" onclick="toggleCommunityGroupBlocked(selectedCommunityGroup.id)" class="rounded-lg border border-darkBorder px-3 py-2 text-xs font-bold text-gray-300">${isCommunityGroupBlocked(selectedCommunityGroup.id) ? 'Unblock group' : 'Block group'}</button></div>`;
+        }
+
+        function leaveSelectedCommunityGroup() {
+            if (!selectedCommunityGroup || !currentUser) return;
+            const left = communityGroupPreferenceIds('left');
+            left.add(selectedCommunityGroup.id);
+            saveCommunityGroupPreferenceIds('left', left);
+            selectedCommunityGroupMembership = null;
+            unsubscribeCommunityGroupDetail();
+            document.getElementById('communityGroupMessageForm').classList.add('hidden');
+            document.getElementById('communityGroupMessages').textContent =
+                'You unjoined this group on this device. Rejoin whenever you are ready.';
+            renderCommunityGroupMembership();
+            showToast('Group unjoined on this device.', 'success');
         }
 
         async function changeCommunityGroupPhoto(event) {
@@ -4110,6 +4222,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         async function requestCommunityGroupJoin() {
             if (!currentUser) return openAuthModal('signin');
             try {
+                const left = communityGroupPreferenceIds('left');
+                left.delete(selectedCommunityGroup.id);
+                saveCommunityGroupPreferenceIds('left', left);
                 const result = await firebaseFunctions.httpsCallable('requestCommunityGroupJoin')({
                     groupId: selectedCommunityGroup.id
                 });
@@ -4978,8 +5093,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function renderCommunityPosts() {
+            const blockedGroups = communityGroupPreferenceIds('blocked');
             loadVendorVerificationProfiles(communityPosts.map(post => post.ownerUid));
-            renderCommunityPostCards(communityPosts, document.getElementById('communityPostGrid'),
+            renderCommunityPostCards(communityPosts.filter(post =>
+                !post.groupId || !blockedGroups.has(post.groupId)
+            ), document.getElementById('communityPostGrid'),
                 document.getElementById('communityPostEmpty'));
         }
 

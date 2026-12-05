@@ -144,7 +144,7 @@
       chooseMedia=$("chooseMedia"),addMoreMedia=$("addMoreMedia"),closeSeller=$("closeSeller"),
       buyerWarning=$("buyerWarning"),vendorWarning=$("vendorWarning");
     const escapeHtml=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[char]));
-    let currentUser=null,currentProfile=null,products=[],activeCategory="All",selectedFiles=[];
+    let currentUser=null,currentProfile=null,products=[],activeCategory="All",selectedFiles=[],communityGroupSnapshot=null;
     let activeStoryUnsubscribe=null,storyItems=[],storyIndex=0,storyTimer=null,storyPaused=false,storyElapsed=0;
     let marketMediaView="photos",marketMediaUrls=[],marketPreviewIndex=-1,marketPreviewUrl="",marketCropMode=0,marketStickerMode=0,marketCropRect={x:0,y:0,width:0,height:0};
     const marketMediaOverlays=new Map(),MARKET_EMOJIS=["😀","😃","😄","😁","😆","😅","😂","🤣","😊","😇","🙂","😉","😍","🥰","😘","😋","😛","😝","🤪","🤓","😎","🥳","😢","😭","😡","🤯","😱","🤗","🤔","😴","😷","🤠","👻","💩","👽","🤖","🎃"],MARKET_STICKERS=["NEW","SALE","HOT","WOW","BEST","50%","LIMITED","🔥 DEAL","PREMIUM","ORIGINAL"];let marketEmojiMode="emoji";
@@ -300,12 +300,22 @@
     function groupPhoto(group){
       return typeof group?.groupPhotoURL==="string"&&/^https:\/\//i.test(group.groupPhotoURL)?group.groupPhotoURL:"";
     }
+    function blockedCommunityGroupIds(){
+      try{
+        const values=JSON.parse(localStorage.getItem(`goldenEagle_blockedGroups:${currentUser?.uid||"guest"}`)||"[]");
+        return new Set(Array.isArray(values)?values.filter(value=>typeof value==="string"):[]);
+      }catch(error){
+        console.warn("Unable to read blocked group preferences.",error);return new Set();
+      }
+    }
     function renderCommunityGroups(snapshot){
+      communityGroupSnapshot=snapshot;
       const target=$("marketCommunityGroups");
-      target.innerHTML=snapshot.docs.map(doc=>{
+      const blocked=blockedCommunityGroupIds();
+      target.innerHTML=snapshot.docs.filter(doc=>!blocked.has(doc.id)).map(doc=>{
         const group=doc.data(),name=String(group.name||"Community Group"),photo=groupPhoto(group),initial=name.charAt(0).toUpperCase()||"G";
         return `<a class="group-card" href="./index.html?group=${encodeURIComponent(doc.id)}"><span class="group-avatar">${photo?`<img src="${escapeHtml(photo)}" alt="${escapeHtml(name)} profile picture" onerror="this.parentElement.textContent='${escapeHtml(initial)}'">`:`${escapeHtml(initial)}`}</span><span class="group-copy"><strong>${escapeHtml(name)}</strong><span>${escapeHtml(group.type==="vendor"?"Vendor group":"General community")}${group.category?` · ${escapeHtml(group.category)}`:""} · ${Number(group.membersCount)||0} members</span></span></a>`;
-      }).join("")||'<p class="muted">Create the first community group from Golden Chat.</p>';
+      }).join("")+(blocked.size?`<a class="group-card" href="./index.html?groups=blocked"><span class="group-copy"><strong>Manage blocked groups</strong><span>${blocked.size} hidden on this device · unblock from Community Groups</span></span></a>`:"")||'<p class="muted">Create the first community group from Golden Chat.</p>';
     }
     auth.onAuthStateChanged(async user=>{
       currentUser=user;
@@ -315,6 +325,7 @@
         currentProfile=profile.data()||null;
       }else currentProfile=null;
       renderRoleControls();renderProducts();
+      if(communityGroupSnapshot)renderCommunityGroups(communityGroupSnapshot);
     });
     accountButton.onclick=()=>currentUser?location.assign("./index.html"):location.assign("./index.html");
     walletButton.onclick=()=>currentUser?GoldenWallet.open():location.assign("./index.html");
