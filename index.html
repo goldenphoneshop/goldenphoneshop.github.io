@@ -1694,10 +1694,7 @@
 
             <form id="postProductForm" onsubmit="handleProductSubmit(event)" class="space-y-4">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                        <label class="block text-xs font-semibold text-gray-300 mb-1">Product Title *</label>
-                        <input type="text" id="postTitle" maxlength="160" required placeholder="e.g. iPhone 15 Pro Max 256GB / QUICK 861DW Station" class="w-full bg-darkBg border border-darkBorder rounded-xl px-3 py-2 text-sm text-gray-100 gold-border-glow">
-                    </div>
+                    <input type="hidden" id="postTitle" maxlength="160" required>
 
                     <div>
                         <label class="block text-xs font-semibold text-gray-300 mb-1">Category *</label>
@@ -1732,12 +1729,15 @@
                     <p id="postMediaHelp" class="mt-2 text-[11px] text-gray-400">Choose as many photos as you need (5 MB each) and one video (up to 1 minute / 50 MB). URLs are not accepted. Uploaded media is stored with your listing.</p>
                     <div id="postMediaPreview" class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3" aria-live="polite"></div>
                     <p id="postMediaStatus" class="mt-2 hidden text-xs text-gray-300" role="status" aria-live="polite"></p>
-                    <div id="productMusicPicker" class="mt-3"></div>
+                    <details id="productMusicDetails" class="mt-3 rounded-xl border border-darkBorder bg-darkBg/50 px-3 py-2">
+                        <summary class="cursor-pointer text-xs font-bold text-gray-300"><i class="fa-solid fa-music mr-1 text-gold"></i><span id="productMusicSummary">Add music or sound track (optional)</span></summary>
+                        <div id="productMusicPicker" class="mt-2"></div>
+                    </details>
                 </div>
 
                 <div>
                     <label class="block text-xs font-semibold text-gray-300 mb-1">Short Summary *</label>
-                    <input type="text" id="postShortDesc" maxlength="500" required placeholder="Original screen assembly with 6 months warranty..." class="w-full bg-darkBg border border-darkBorder rounded-xl px-3 py-2 text-sm text-gray-100 gold-border-glow">
+                    <input type="text" id="postShortDesc" maxlength="500" required placeholder="Original screen assembly with 6 months warranty..." oninput="document.getElementById('postTitle').value=this.value" class="w-full bg-darkBg border border-darkBorder rounded-xl px-3 py-2 text-sm text-gray-100 gold-border-glow">
                 </div>
 
                 <div>
@@ -6713,6 +6713,21 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 target.querySelector('[data-music-url]').value = '';
                 musicPickerSources.set(id, 'upload');
             });
+            if (id === 'productMusicPicker') {
+                const updateSummary = () => {
+                    const title = target.querySelector('[data-music-title]').value.trim();
+                    const file = target.querySelector('[data-music-file]').files[0];
+                    const mute = target.querySelector('[data-music-mute]').checked;
+                    document.getElementById('productMusicSummary').textContent =
+                        title ? `${title}${mute ? ' · original sound muted' : ''}`
+                            : file ? `${file.name}${mute ? ' · original sound muted' : ''}`
+                                : mute ? 'Original video sound will be muted'
+                                    : 'Add music or sound track (optional)';
+                };
+                target.addEventListener('input', updateSummary);
+                target.addEventListener('change', updateSummary);
+                updateSummary();
+            }
         }
 
         function validPostMusicUrl(value) {

@@ -84,16 +84,16 @@
       <p class="muted">Only approved Vendors can publish. Do not include phone numbers, bank details, or off-platform payment links.</p>
       <form id="sellerForm">
         <div class="form-grid">
-          <label class="field"><span>Product title</span><input class="form-control" id="title" maxlength="160" required></label>
+          <input id="title" type="hidden" maxlength="160" required>
           <label class="field"><span>Category</span><select class="form-control" id="category" required></select></label>
           <label class="field"><span>Price (₦)</span><input class="form-control" id="price" type="number" min="1" step="0.01" required></label>
           <label class="field"><span>Stock</span><input class="form-control" id="stock" type="number" min="0" step="1" value="1" required></label>
         </div>
-        <label class="field"><span>Short summary</span><textarea class="form-control" id="shortDesc" maxlength="500" required></textarea></label>
+        <label class="field"><span>Short summary</span><textarea class="form-control" id="shortDesc" maxlength="500" required oninput="document.getElementById('title').value=this.value"></textarea></label>
         <label class="field"><span>Full description</span><textarea class="form-control" id="fullDesc" maxlength="3000"></textarea></label>
         <div class="field"><span>Upload photos/video</span><div class="media-picker-bar"><button class="button" id="chooseMedia" type="button">Choose Files</button><button class="add-more-media" id="addMoreMedia" type="button" aria-label="Add more photos or video" title="Add more">+</button></div><input class="hidden" id="media" type="file" accept="image/*,video/*" multiple></div>
         <div id="sellerMediaPreview" class="media-preview-grid" aria-live="polite"></div>
-        <div id="marketProductMusicPicker"></div>
+        <details id="marketProductMusicDetails" class="music-picker" style="padding:.55rem .75rem"><summary style="cursor:pointer;font-size:.75rem;font-weight:800"><i class="fa-solid fa-music"></i> <span id="marketProductMusicSummary">Add music or sound track (optional)</span></summary><div id="marketProductMusicPicker" style="margin-top:.6rem"></div></details>
         <p class="status muted" id="sellerMediaStatus"></p>
         <label class="field"><span>Location</span><input class="form-control" id="location" maxlength="200" required></label>
         <p class="status" id="sellerStatus"></p>
@@ -132,6 +132,8 @@
     $("marketMusicCurated").onchange=event=>{const track=CURATED_MUSIC[Number(event.target.value)];if(!track)return;$("marketMusicTitle").value=track[0];$("marketMusicArtist").value=track[1];$("marketMusicUrl").value=track[2];$("marketMusicFile").value=""};
     $("marketMusicUrl").oninput=()=>{$("marketMusicCurated").value="";$("marketMusicFile").value=""};
     $("marketMusicFile").onchange=()=>{$("marketMusicCurated").value="";$("marketMusicUrl").value=""};
+    function updateMarketMusicSummary(){const title=$("marketMusicTitle").value.trim(),file=$("marketMusicFile").files[0],mute=$("marketMusicMute").checked;$("marketProductMusicSummary").textContent=title?`${title}${mute?" · original sound muted":""}`:file?`${file.name}${mute?" · original sound muted":""}`:mute?"Original video sound will be muted":"Add music or sound track (optional)"}
+    $("marketProductMusicPicker").addEventListener("input",updateMarketMusicSummary);$("marketProductMusicPicker").addEventListener("change",updateMarketMusicSummary);
     GoldenWallet.init({
       getUser:()=>currentUser,
       getFunctions:()=>functions,
