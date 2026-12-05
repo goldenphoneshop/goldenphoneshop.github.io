@@ -1753,8 +1753,8 @@
                 <div>
                     <label for="postMediaFiles" class="mb-1 block text-xs font-semibold text-gray-300">Upload product photos or a short video <span class="text-gold">*</span></label>
                     <div class="flex items-center gap-2 rounded-xl border border-darkBorder bg-darkBg p-2">
-                        <button type="button" onclick="openProductMediaSheet('main')" class="flex-1 rounded-lg bg-gold px-3 py-2 text-xs font-extrabold text-black">Choose Files</button>
-                        <button id="postMediaAddMore" type="button" onclick="openProductMediaSheet('main')" aria-label="Add more product photos or video" title="Add more" class="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-gold/60 bg-gold/10 text-xl font-bold text-gold">+</button>
+                        <button type="button" onclick="document.getElementById('postMediaFiles').click()" class="flex-1 rounded-lg bg-gold px-3 py-2 text-xs font-extrabold text-black">Choose Files</button>
+                        <button id="postMediaAddMore" type="button" onclick="document.getElementById('postMediaFiles').click()" aria-label="Add more product photos or video" title="Add more" class="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-gold/60 bg-gold/10 text-xl font-bold text-gold">+</button>
                     </div>
                     <input id="postMediaFiles" type="file" accept="image/*,video/*" multiple aria-describedby="postMediaHelp" class="hidden">
                     <input id="postMediaCamera" type="file" accept="image/*,video/*" capture="environment" class="hidden">
@@ -1834,6 +1834,7 @@
                 <div id="productMediaPreviewSticker" class="pointer-events-none absolute left-1/2 top-1/2 z-10 hidden -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/40 bg-gold/90 px-3 py-1 text-xs font-black text-black">NEW</div>
             </div>
             <div class="border-t border-white/10 bg-[#111318] p-3">
+                <div id="productPreviewThumbnailStrip" class="mb-3 flex max-w-full gap-2 overflow-x-auto pb-1" aria-label="Selected product media"></div>
                 <div class="flex items-center gap-2">
                     <button type="button" onclick="addMoreProductPreviewMedia()" class="grid h-10 w-10 flex-shrink-0 place-items-center rounded-full bg-white/10 text-xl text-white" aria-label="Add more media"><i class="fa-solid fa-plus"></i></button>
                     <input id="productPreviewTitle" maxlength="160" placeholder="Product Title" class="min-w-0 flex-1 rounded-xl border border-white/15 bg-black/40 px-4 py-2.5 text-sm text-white placeholder:text-gray-500">
@@ -2706,8 +2707,12 @@
             document.getElementById('profilePhotoInput').addEventListener('change', previewProfilePhoto);
             subscribeActiveStories();
             document.getElementById('postMediaFiles').addEventListener('change', async event => {
+                const previousCount = selectedProductMediaFiles.length;
                 await handleProductMediaSelection(event);
-                renderProductMediaSheet();
+                if (selectedProductMediaFiles.length) {
+                    openProductMediaPreview(Math.min(previousCount,
+                        selectedProductMediaFiles.length - 1));
+                }
             });
             document.getElementById('postMediaCamera').addEventListener('change', async event => {
                 await handleProductMediaSelection(event);
@@ -11047,6 +11052,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('productPreviewTitle').value =
                 document.getElementById('postTitle').value;
             document.getElementById('productMediaPreviewSticker').classList.add('hidden');
+            renderProductPreviewThumbnails();
             const preview = document.getElementById('productMediaPreview');
             preview.classList.remove('hidden');
             preview.classList.add('flex');
@@ -11061,7 +11067,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (media) media.pause();
             if (productMediaPreviewUrl) URL.revokeObjectURL(productMediaPreviewUrl);
             productMediaPreviewUrl = '';
-            openProductMediaSheet('main');
+            renderProductMediaSelection();
         }
 
         function cycleProductPreviewCrop() {
@@ -11101,6 +11107,57 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         function addMoreProductPreviewMedia() {
             document.getElementById('postMediaFiles').click();
+        }
+
+        function renderProductPreviewThumbnails() {
+            const strip = document.getElementById('productPreviewThumbnailStrip');
+            if (!strip) return;
+            strip.replaceChildren();
+            selectedProductMediaFiles.forEach((file, index) => {
+                const item = document.createElement('div');
+                item.className = `relative h-16 w-14 flex-shrink-0 overflow-hidden rounded-lg border-2 ${index === productMediaPreviewIndex ? 'border-gold' : 'border-white/10'}`;
+                const url = URL.createObjectURL(file);
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'h-full w-full';
+                const media = document.createElement(file.type.startsWith('video/') ? 'video' : 'img');
+                media.src = url;
+                media.className = 'h-full w-full object-cover';
+                if (file.type.startsWith('video/')) {
+                    media.muted = true;
+                    media.playsInline = true;
+                }
+                button.appendChild(media);
+                button.addEventListener('click', () => {
+                    URL.revokeObjectURL(url);
+                    openProductMediaPreview(index);
+                });
+                item.appendChild(button);
+                if (index === productMediaPreviewIndex) {
+                    const remove = document.createElement('button');
+                    remove.type = 'button';
+                    remove.className = 'absolute right-0 top-0 grid h-5 w-5 place-items-center rounded-full bg-red-600 text-[10px] text-white';
+                    remove.setAttribute('aria-label', `Delete ${file.name}`);
+                    remove.textContent = '×';
+                    remove.addEventListener('click', event => {
+                        event.stopPropagation();
+                        URL.revokeObjectURL(url);
+                        deleteProductPreviewMedia(index);
+                    });
+                    item.appendChild(remove);
+                }
+                strip.appendChild(item);
+            });
+        }
+
+        function deleteProductPreviewMedia(index) {
+            selectedProductMediaFiles.splice(index, 1);
+            if (!selectedProductMediaFiles.length) {
+                closeProductMediaPreview();
+                showToast('No product media selected.', 'info');
+                return;
+            }
+            openProductMediaPreview(Math.min(index, selectedProductMediaFiles.length - 1));
         }
 
         async function bakeProductPreviewImage(file) {
