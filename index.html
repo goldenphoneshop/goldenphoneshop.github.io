@@ -1827,11 +1827,11 @@
                 <div class="flex items-center gap-2">
                     <button type="button" onclick="openProductPreviewMusic()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-gold" aria-label="Music and mute original sound"><i class="fa-solid fa-music"></i></button>
                     <button type="button" onclick="cycleProductPreviewCrop()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-white" aria-label="Crop and adjust image"><i class="fa-solid fa-crop-simple"></i></button>
-                    <button type="button" onclick="cycleProductPreviewSticker()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-white" aria-label="Add sticker"><i class="fa-regular fa-face-smile"></i></button>
+                    <button type="button" onclick="openProductEmojiSheet()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-white" aria-label="Add emoji or sticker"><i class="fa-regular fa-face-smile"></i></button>
                 </div>
             </header>
             <div id="productMediaPreviewStage" class="relative min-h-0 flex-1 overflow-hidden bg-black">
-                <div id="productMediaPreviewSticker" class="pointer-events-none absolute left-1/2 top-1/2 z-10 hidden -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/40 bg-gold/90 px-3 py-1 text-xs font-black text-black">NEW</div>
+                <div id="productMediaOverlayLayer" class="pointer-events-none absolute inset-0 z-10"></div>
             </div>
             <div class="border-t border-white/10 bg-[#111318] p-3">
                 <div id="productPreviewThumbnailStrip" class="mb-3 flex max-w-full gap-2 overflow-x-auto pb-1" aria-label="Selected product media"></div>
@@ -1857,6 +1857,29 @@
                 <label class="mt-3 flex items-center justify-between rounded-xl bg-black/25 px-3 py-2 text-xs text-gray-300">Mute Original Video Sound <input id="productPreviewMuteToggle" type="checkbox" onchange="syncProductPreviewMute(this.checked)" class="accent-gold"></label>
                 <div id="productPreviewMusicRows" class="mt-3 max-h-[52vh] space-y-4 overflow-y-auto pb-3"></div>
             </div>
+        </section>
+    </div>
+    <div id="productEmojiSheet" class="fixed inset-0 z-[121] hidden items-end bg-black/70 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-labelledby="productEmojiHeading">
+        <section class="flex max-h-[88vh] w-full max-w-xl flex-col overflow-hidden rounded-t-2xl border border-white/15 bg-[#17191d] sm:rounded-2xl">
+            <header class="flex items-center gap-2 border-b border-white/10 p-3">
+                <button type="button" onclick="document.getElementById('productEmojiSearch').focus()" class="grid h-8 w-8 place-items-center rounded-full bg-white/10 text-white" aria-label="Search emoji"><i class="fa-solid fa-magnifying-glass"></i></button>
+                <input id="productEmojiSearch" type="search" placeholder="Search emojis" class="hidden min-w-0 flex-1 rounded-full border border-white/10 bg-black/35 px-3 py-2 text-xs text-white" oninput="renderProductEmojiSheet(this.value)">
+                <div class="flex rounded-full bg-black/35 p-1">
+                    <button type="button" onclick="setProductEmojiMode('emoji')" data-product-emoji-mode="emoji" class="rounded-full bg-white px-4 py-1.5 text-[10px] font-bold text-black">Emoji</button>
+                    <button type="button" onclick="setProductEmojiMode('sticker')" data-product-emoji-mode="sticker" class="rounded-full px-4 py-1.5 text-[10px] font-bold text-gray-400">Sticker</button>
+                </div>
+                <button type="button" onclick="closeProductEmojiSheet()" class="ml-auto grid h-8 w-8 place-items-center rounded-full bg-white/10 text-white" aria-label="Close Emoji and Stickers"><i class="fa-solid fa-xmark"></i></button>
+            </header>
+            <div id="productEmojiGrid" class="min-h-0 flex-1 overflow-y-auto p-3"></div>
+            <nav class="flex items-center justify-around border-t border-white/10 bg-black/20 px-2 py-2 text-lg" aria-label="Emoji categories">
+                <button type="button" onclick="setProductEmojiCategory('Recent')" data-product-emoji-category="Recent" class="grid h-8 w-8 place-items-center rounded-full bg-white/10">🕘</button>
+                <button type="button" onclick="setProductEmojiCategory('Smileys & People')" data-product-emoji-category="Smileys & People" class="grid h-8 w-8 place-items-center">😀</button>
+                <button type="button" onclick="setProductEmojiCategory('Animals & Nature')" data-product-emoji-category="Animals & Nature" class="grid h-8 w-8 place-items-center">🐻</button>
+                <button type="button" onclick="setProductEmojiCategory('Food & Drink')" data-product-emoji-category="Food & Drink" class="grid h-8 w-8 place-items-center">🍔</button>
+                <button type="button" onclick="setProductEmojiCategory('Activities')" data-product-emoji-category="Activities" class="grid h-8 w-8 place-items-center">⚽</button>
+                <button type="button" onclick="setProductEmojiCategory('Objects')" data-product-emoji-category="Objects" class="grid h-8 w-8 place-items-center">💡</button>
+                <button type="button" onclick="setProductEmojiCategory('Symbols')" data-product-emoji-category="Symbols" class="grid h-8 w-8 place-items-center">🔣</button>
+            </nav>
         </section>
     </div>
 
@@ -2565,6 +2588,13 @@
         let productMediaPreviewUrl = '';
         let productMediaCropMode = 0;
         let productMediaStickerMode = 0;
+        const productMediaOverlays = new Map();
+        let productEmojiMode = 'emoji';
+        let productEmojiCategory = 'Recent';
+        const PRODUCT_EMOJIS = Object.freeze([
+            '😀','😃','😄','😁','😆','😅','😂','🤣','😊','😇','🙂','🙃','😉','😌','😍','🥰','😘','😗','😙','😚','😋','😛','😝','😜','🤪','🤨','🧐','🤓','😎','🥳','😏','😒','😞','😔','😟','😕','🙁','😣','😖','😫','😩','🥺','😢','😭','😤','😠','😡','🤯','😳','🥵','🥶','😱','😨','😰','😥','😓','🤗','🤔','🤭','🤫','🤥','😶','😐','😑','😬','🙄','😯','😦','😧','😮','😲','🥱','😴','🤤','😪','😵','🤐','🥴','🤢','🤮','🤧','😷','🤒','🤕','🤑','🤠','😈','👿','👹','👺','🤡','👻','💩','👽','🤖','🎃'
+        ]);
+        const PRODUCT_STICKERS = Object.freeze(['NEW','SALE','HOT','WOW','BEST','50%','LIMITED','🔥 DEAL','BEST SELLER','PREMIUM','ORIGINAL','TOP PICK']);
         let activeProductDetailId = null;
         let expandedProductImageIndex = 0;
         let activeProductTitle = '';
@@ -11066,7 +11096,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             stage.prepend(media);
             document.getElementById('productPreviewTitle').value =
                 document.getElementById('postTitle').value;
-            document.getElementById('productMediaPreviewSticker').classList.add('hidden');
+            renderProductMediaOverlays();
             renderProductPreviewThumbnails();
             const preview = document.getElementById('productMediaPreview');
             preview.classList.remove('hidden');
@@ -11096,12 +11126,103 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 productMediaCropMode === 1 ? 'Fill crop' : 'Zoom crop', 'info');
         }
 
-        function cycleProductPreviewSticker() {
-            const sticker = document.getElementById('productMediaPreviewSticker');
-            const labels = ['NEW', 'SALE', 'HOT'];
-            productMediaStickerMode = (productMediaStickerMode + 1) % 4;
-            sticker.classList.toggle('hidden', productMediaStickerMode === 0);
-            if (productMediaStickerMode) sticker.textContent = labels[productMediaStickerMode - 1];
+        function getProductMediaOverlays(index = productMediaPreviewIndex) {
+            if (!productMediaOverlays.has(index)) productMediaOverlays.set(index, []);
+            return productMediaOverlays.get(index);
+        }
+
+        function openProductEmojiSheet() {
+            document.getElementById('productEmojiSearch').value = '';
+            document.getElementById('productEmojiSheet').classList.remove('hidden');
+            document.getElementById('productEmojiSheet').classList.add('flex');
+            renderProductEmojiSheet();
+        }
+
+        function closeProductEmojiSheet() {
+            const sheet = document.getElementById('productEmojiSheet');
+            sheet.classList.add('hidden');
+            sheet.classList.remove('flex');
+        }
+
+        function setProductEmojiMode(mode) {
+            productEmojiMode = mode === 'sticker' ? 'sticker' : 'emoji';
+            document.querySelectorAll('[data-product-emoji-mode]').forEach(button => {
+                const active = button.dataset.productEmojiMode === productEmojiMode;
+                button.classList.toggle('bg-white', active);
+                button.classList.toggle('text-black', active);
+                button.classList.toggle('text-gray-400', !active);
+            });
+            renderProductEmojiSheet(document.getElementById('productEmojiSearch').value);
+        }
+
+        function setProductEmojiCategory(category) {
+            productEmojiCategory = category;
+            document.querySelectorAll('[data-product-emoji-category]').forEach(button =>
+                button.classList.toggle('bg-white/10',
+                    button.dataset.productEmojiCategory === category));
+            renderProductEmojiSheet(document.getElementById('productEmojiSearch').value);
+        }
+
+        function renderProductEmojiSheet(query = '') {
+            const grid = document.getElementById('productEmojiGrid');
+            const search = query.trim().toLowerCase();
+            const values = productEmojiMode === 'emoji' ? PRODUCT_EMOJIS : PRODUCT_STICKERS;
+            const filtered = values.filter(value => !search || value.toLowerCase().includes(search));
+            grid.innerHTML = `<p class="mb-2 text-[10px] font-extrabold uppercase tracking-wider text-gray-500">${escapeHtml(productEmojiCategory)}</p><div class="grid grid-cols-8 gap-1">${filtered.map(value =>
+                `<button type="button" onclick="addProductOverlay(this.dataset.value)" data-value="${escapeHtml(value)}" class="${productEmojiMode === 'sticker' ? 'col-span-2 rounded-lg border border-white/10 bg-black/20 text-[10px] font-black text-gold' : 'grid h-9 place-items-center rounded-lg text-xl'} hover:bg-white/10">${escapeHtml(value)}</button>`
+            ).join('')}</div>`;
+        }
+
+        function addProductOverlay(value) {
+            const overlay = {
+                id: crypto.randomUUID(),
+                type: productEmojiMode,
+                value,
+                x: 50,
+                y: 50
+            };
+            getProductMediaOverlays().push(overlay);
+            closeProductEmojiSheet();
+            renderProductMediaOverlays();
+        }
+
+        function renderProductMediaOverlays() {
+            const layer = document.getElementById('productMediaOverlayLayer');
+            if (!layer) return;
+            layer.replaceChildren();
+            getProductMediaOverlays().forEach(overlay => {
+                const node = document.createElement('button');
+                node.type = 'button';
+                node.className = `pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 touch-none ${overlay.type === 'sticker' ? 'rounded-full border border-white/30 bg-gold/95 px-3 py-1 text-xs font-black text-black' : 'text-5xl drop-shadow-lg'}`;
+                node.style.left = `${overlay.x}%`;
+                node.style.top = `${overlay.y}%`;
+                node.textContent = overlay.value;
+                node.setAttribute('aria-label', `Move ${overlay.value}; double tap to remove`);
+                node.addEventListener('dblclick', event => {
+                    event.stopPropagation();
+                    const items = getProductMediaOverlays();
+                    items.splice(items.findIndex(item => item.id === overlay.id), 1);
+                    renderProductMediaOverlays();
+                });
+                let drag = null;
+                node.addEventListener('pointerdown', event => {
+                    drag = { pointerId: event.pointerId };
+                    node.setPointerCapture(event.pointerId);
+                });
+                node.addEventListener('pointermove', event => {
+                    if (!drag || event.pointerId !== drag.pointerId) return;
+                    const rect = layer.getBoundingClientRect();
+                    overlay.x = Math.max(4, Math.min(96,
+                        (event.clientX - rect.left) / rect.width * 100));
+                    overlay.y = Math.max(5, Math.min(95,
+                        (event.clientY - rect.top) / rect.height * 100));
+                    node.style.left = `${overlay.x}%`;
+                    node.style.top = `${overlay.y}%`;
+                });
+                node.addEventListener('pointerup', () => { drag = null; });
+                node.addEventListener('pointercancel', () => { drag = null; });
+                layer.appendChild(node);
+            });
         }
 
         function openProductPreviewMusic() {
@@ -11258,8 +11379,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         async function bakeProductPreviewImage(file) {
+            const overlays = getProductMediaOverlays(productMediaPreviewIndex);
             if (!file?.type?.startsWith('image/') ||
-                (productMediaCropMode === 0 && productMediaStickerMode === 0)) return file;
+                (productMediaCropMode === 0 && overlays.length === 0)) return file;
             const url = URL.createObjectURL(file);
             try {
                 const image = new Image();
@@ -11297,20 +11419,24 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     context.drawImage(image, sourceX, sourceY, sourceWidth, sourceHeight,
                         0, 0, canvas.width, canvas.height);
                 }
-                if (productMediaStickerMode) {
-                    const label = ['NEW', 'SALE', 'HOT'][productMediaStickerMode - 1];
-                    const fontSize = Math.max(28, Math.round(canvas.width * 0.055));
-                    context.font = `900 ${fontSize}px Inter, sans-serif`;
-                    const textWidth = context.measureText(label).width;
-                    context.fillStyle = '#ffd700';
-                    context.beginPath();
-                    context.roundRect(canvas.width / 2 - textWidth / 2 - 22,
-                        canvas.height / 2 - fontSize, textWidth + 44, fontSize + 28, 24);
-                    context.fill();
-                    context.fillStyle = '#111827';
+                overlays.forEach(overlay => {
+                    const x = canvas.width * overlay.x / 100;
+                    const y = canvas.height * overlay.y / 100;
+                    const fontSize = Math.max(30, Math.round(canvas.width * 0.07));
+                    context.font = `${overlay.type === 'sticker' ? '900 ' : ''}${fontSize}px ${overlay.type === 'sticker' ? 'Inter, sans-serif' : 'Apple Color Emoji, Segoe UI Emoji, sans-serif'}`;
                     context.textAlign = 'center';
-                    context.fillText(label, canvas.width / 2, canvas.height / 2);
-                }
+                    context.textBaseline = 'middle';
+                    if (overlay.type === 'sticker') {
+                        const width = context.measureText(overlay.value).width;
+                        context.fillStyle = '#ffd700';
+                        context.beginPath();
+                        context.roundRect(x - width / 2 - 20, y - fontSize / 2 - 10,
+                            width + 40, fontSize + 20, 24);
+                        context.fill();
+                        context.fillStyle = '#111827';
+                    }
+                    context.fillText(overlay.value, x, y);
+                });
                 const blob = await new Promise(resolve =>
                     canvas.toBlob(resolve, file.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.9));
                 return blob ? new File([blob], file.name, {
