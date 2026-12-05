@@ -157,6 +157,34 @@
             text-overflow: ellipsis;
             white-space: nowrap;
         }
+        .product-media-sheet {
+            background: #050608;
+            color: #f8fafc;
+        }
+        .product-media-sheet .sheet-tool {
+            aspect-ratio: 1.45 / 1;
+            min-width: 0;
+        }
+        .product-media-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 3px;
+        }
+        .product-media-tile {
+            position: relative;
+            aspect-ratio: 1;
+            overflow: hidden;
+            background: #111318;
+        }
+        .product-media-tile img,
+        .product-media-tile video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .product-media-tile video {
+            pointer-events: none;
+        }
         @media (max-width: 640px) {
             #storyViewerDialog {
                 width: 100vw;
@@ -170,6 +198,9 @@
             }
             .music-picker-grid {
                 grid-template-columns: 1fr;
+            }
+            .product-media-sheet {
+                padding: 0;
             }
         }
         .iti {
@@ -1722,10 +1753,11 @@
                 <div>
                     <label for="postMediaFiles" class="mb-1 block text-xs font-semibold text-gray-300">Upload product photos or a short video <span class="text-gold">*</span></label>
                     <div class="flex items-center gap-2 rounded-xl border border-darkBorder bg-darkBg p-2">
-                        <button type="button" onclick="document.getElementById('postMediaFiles').click()" class="flex-1 rounded-lg bg-gold px-3 py-2 text-xs font-extrabold text-black">Choose Files</button>
-                        <button id="postMediaAddMore" type="button" onclick="document.getElementById('postMediaFiles').click()" aria-label="Add more product photos or video" title="Add more" class="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-gold/60 bg-gold/10 text-xl font-bold text-gold">+</button>
+                        <button type="button" onclick="openProductMediaSheet('main')" class="flex-1 rounded-lg bg-gold px-3 py-2 text-xs font-extrabold text-black">Choose Files</button>
+                        <button id="postMediaAddMore" type="button" onclick="openProductMediaSheet('main')" aria-label="Add more product photos or video" title="Add more" class="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-gold/60 bg-gold/10 text-xl font-bold text-gold">+</button>
                     </div>
                     <input id="postMediaFiles" type="file" accept="image/*,video/*" multiple aria-describedby="postMediaHelp" class="hidden">
+                    <input id="postMediaCamera" type="file" accept="image/*,video/*" capture="environment" class="hidden">
                     <p id="postMediaHelp" class="mt-2 text-[11px] text-gray-400">Choose as many photos as you need (5 MB each) and one video (up to 1 minute / 50 MB). URLs are not accepted. Uploaded media is stored with your listing.</p>
                     <div id="postMediaPreview" class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3" aria-live="polite"></div>
                     <p id="postMediaStatus" class="mt-2 hidden text-xs text-gray-300" role="status" aria-live="polite"></p>
@@ -1761,6 +1793,30 @@
                     </button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <div id="productMediaSheet" class="fixed inset-0 z-[110] hidden product-media-sheet" role="dialog" aria-modal="true" aria-labelledby="productMediaSheetTitle">
+        <div class="mx-auto flex h-full w-full max-w-3xl flex-col">
+            <header class="flex items-center justify-between px-3 py-3">
+                <button type="button" onclick="closeProductMediaSheet()" class="grid h-9 w-9 place-items-center rounded-full bg-white/10 text-lg text-white" aria-label="Close media picker"><i class="fa-solid fa-xmark"></i></button>
+                <div class="flex rounded-full bg-[#17191e] p-1" role="tablist" aria-label="Media source">
+                    <button type="button" data-product-media-tab="photos" onclick="setProductMediaSheetTab('photos')" class="rounded-full bg-white px-5 py-1.5 text-xs font-bold text-black">Photos</button>
+                    <button type="button" data-product-media-tab="albums" onclick="setProductMediaSheetTab('albums')" class="rounded-full px-5 py-1.5 text-xs font-bold text-gray-400">Albums</button>
+                </div>
+                <span class="w-9"></span>
+            </header>
+            <section class="grid grid-cols-3 gap-2 px-3 pb-3">
+                <button type="button" onclick="openProductTextMedia()" class="sheet-tool flex flex-col items-center justify-center rounded-2xl bg-[#111318] text-white"><span class="text-lg font-semibold">AZ</span><span class="mt-1 text-[9px] font-bold uppercase">Text</span></button>
+                <button type="button" onclick="browseProductMediaFiles()" class="sheet-tool flex flex-col items-center justify-center rounded-2xl bg-[#111318] text-white"><i class="fa-regular fa-images text-lg"></i><span class="mt-1 text-[9px] font-bold">Layout</span></button>
+                <button type="button" onclick="openProductVoiceMedia()" class="sheet-tool flex flex-col items-center justify-center rounded-2xl bg-[#111318] text-white"><i class="fa-solid fa-microphone text-lg"></i><span class="mt-1 text-[9px] font-bold">Voice Note</span></button>
+            </section>
+            <p id="productMediaSheetHint" class="px-3 pb-2 text-[10px] text-gray-500">Tap Camera to capture now, or browse photos and videos from your device.</p>
+            <div id="productMediaSheetGrid" class="product-media-grid min-h-0 flex-1 overflow-y-auto pb-4" aria-live="polite"></div>
+            <footer class="flex items-center justify-between gap-3 border-t border-white/10 bg-black px-4 py-3">
+                <span id="productMediaSheetCount" class="text-xs text-gray-400">No media selected</span>
+                <button type="button" onclick="closeProductMediaSheet()" class="rounded-full bg-white px-5 py-2 text-xs font-extrabold text-black">Done</button>
+            </footer>
         </div>
     </div>
 
@@ -2457,6 +2513,8 @@
         let activeProductMedia = [];
         let activeProductMusicTrack = null;
         let activeProductImageIndex = 0;
+        let productMediaSheetView = 'photos';
+        let productMediaSheetUrls = [];
         let activeProductDetailId = null;
         let expandedProductImageIndex = 0;
         let activeProductTitle = '';
@@ -2613,7 +2671,15 @@
             }
             document.getElementById('profilePhotoInput').addEventListener('change', previewProfilePhoto);
             subscribeActiveStories();
-            document.getElementById('postMediaFiles').addEventListener('change', handleProductMediaSelection);
+            document.getElementById('postMediaFiles').addEventListener('change', async event => {
+                await handleProductMediaSelection(event);
+                renderProductMediaSheet();
+            });
+            document.getElementById('postMediaCamera').addEventListener('change', async event => {
+                await handleProductMediaSelection(event);
+                renderProductMediaSheet();
+                event.target.value = '';
+            });
             document.getElementById('communityPostFiles').addEventListener('change', handleCommunityMediaSelection);
             document.getElementById('communityGroupPostMedia').addEventListener('change', () => {
                 const count = document.getElementById('communityGroupPostMedia').files.length;
@@ -10817,7 +10883,109 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         function closePostModal() {
             document.getElementById('postModal').classList.add('hidden');
+            closeProductMediaSheet();
             clearProductMediaSelection();
+        }
+
+        function openProductMediaSheet() {
+            document.getElementById('productMediaSheet').classList.remove('hidden');
+            document.getElementById('productMediaSheet').classList.add('flex');
+            document.body.style.overflow = 'hidden';
+            setProductMediaSheetTab(productMediaSheetView);
+            renderProductMediaSheet();
+        }
+
+        function closeProductMediaSheet() {
+            const sheet = document.getElementById('productMediaSheet');
+            if (!sheet) return;
+            sheet.classList.add('hidden');
+            sheet.classList.remove('flex');
+            productMediaSheetUrls.forEach(url => URL.revokeObjectURL(url));
+            productMediaSheetUrls = [];
+            document.body.style.overflow = '';
+        }
+
+        function setProductMediaSheetTab(view) {
+            productMediaSheetView = view === 'albums' ? 'albums' : 'photos';
+            document.querySelectorAll('[data-product-media-tab]').forEach(button => {
+                const active = button.dataset.productMediaTab === productMediaSheetView;
+                button.classList.toggle('bg-white', active);
+                button.classList.toggle('text-black', active);
+                button.classList.toggle('text-gray-400', !active);
+            });
+            const hint = document.getElementById('productMediaSheetHint');
+            hint.textContent = productMediaSheetView === 'albums'
+                ? 'Tap Browse albums to open the device photo/video browser.'
+                : 'Tap Camera to capture now, or browse photos and videos from your device.';
+            renderProductMediaSheet();
+        }
+
+        function renderProductMediaSheet() {
+            const grid = document.getElementById('productMediaSheetGrid');
+            if (!grid) return;
+            productMediaSheetUrls.forEach(url => URL.revokeObjectURL(url));
+            productMediaSheetUrls = [];
+            grid.replaceChildren();
+            const camera = document.createElement('button');
+            camera.type = 'button';
+            camera.className = 'product-media-tile flex flex-col items-center justify-center gap-2 border-r border-b border-black text-white';
+            camera.innerHTML = '<i class="fa-solid fa-camera text-xl"></i><span class="text-[10px] font-bold">Camera</span>';
+            camera.addEventListener('click', () =>
+                document.getElementById('postMediaCamera').click());
+            grid.appendChild(camera);
+            if (productMediaSheetView === 'albums') {
+                const browse = document.createElement('button');
+                browse.type = 'button';
+                browse.className = 'product-media-tile col-span-3 flex flex-col items-center justify-center gap-2 text-white';
+                browse.innerHTML = '<i class="fa-regular fa-images text-2xl"></i><span class="text-xs font-bold">Browse device albums</span><span class="text-[9px] text-gray-500">Photos and videos</span>';
+                browse.addEventListener('click', browseProductMediaFiles);
+                grid.appendChild(browse);
+            } else {
+                selectedProductMediaFiles.forEach((file, index) => {
+                    const tile = document.createElement('button');
+                    tile.type = 'button';
+                    tile.className = 'product-media-tile border-r border-b border-black';
+                    const url = URL.createObjectURL(file);
+                    productMediaSheetUrls.push(url);
+                    const media = document.createElement(file.type.startsWith('video/') ? 'video' : 'img');
+                    media.src = url;
+                    if (file.type.startsWith('video/')) {
+                        media.muted = true;
+                        media.playsInline = true;
+                    }
+                    const badge = document.createElement('span');
+                    badge.className = 'absolute left-1.5 top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-gold px-1 text-[9px] font-black text-black';
+                    badge.textContent = index + 1;
+                    const label = document.createElement('span');
+                    label.className = 'absolute bottom-0 left-0 right-0 truncate bg-black/65 px-1 py-1 text-left text-[8px] text-white';
+                    label.textContent = file.type.startsWith('video/') ? 'VIDEO' : file.name;
+                    tile.append(media, badge, label);
+                    tile.addEventListener('click', browseProductMediaFiles);
+                    grid.appendChild(tile);
+                });
+                const browse = document.createElement('button');
+                browse.type = 'button';
+                browse.className = 'product-media-tile flex flex-col items-center justify-center gap-2 text-gray-300';
+                browse.innerHTML = '<i class="fa-solid fa-plus text-lg"></i><span class="text-[10px] font-bold">Browse</span>';
+                browse.addEventListener('click', browseProductMediaFiles);
+                grid.appendChild(browse);
+            }
+            document.getElementById('productMediaSheetCount').textContent =
+                selectedProductMediaFiles.length
+                    ? `${selectedProductMediaFiles.length} media file${selectedProductMediaFiles.length === 1 ? '' : 's'} selected`
+                    : 'No media selected';
+        }
+
+        function browseProductMediaFiles() {
+            document.getElementById('postMediaFiles').click();
+        }
+
+        function openProductTextMedia() {
+            showToast('Text is not a product media upload. Use Short Summary for listing text.', 'info');
+        }
+
+        function openProductVoiceMedia() {
+            showToast('Voice notes are available in product discussions after publishing.', 'info');
         }
 
         function clearProductMediaSelection() {
