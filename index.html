@@ -1724,9 +1724,11 @@
             </div>
 
             <form id="postProductForm" onsubmit="handleProductSubmit(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-gray-300 mb-1">Product Title *</label>
+                    <input type="text" id="postTitle" maxlength="160" required oninput="syncProductTitleFromForm(this.value)" placeholder="e.g. iPhone 15 Pro Max 256GB / QUICK 861DW Station" class="w-full bg-darkBg border border-darkBorder rounded-xl px-3 py-2 text-sm text-gray-100 gold-border-glow">
+                </div>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <input type="hidden" id="postTitle" maxlength="160" required>
-
                     <div>
                         <label class="block text-xs font-semibold text-gray-300 mb-1">Category *</label>
                         <select id="postCategory" required class="w-full bg-darkBg border border-darkBorder rounded-xl px-3 py-2 text-sm text-gray-100 gold-border-glow">
@@ -1769,7 +1771,7 @@
 
                 <div>
                     <label class="block text-xs font-semibold text-gray-300 mb-1">Short Summary *</label>
-                    <input type="text" id="postShortDesc" maxlength="500" required placeholder="Original screen assembly with 6 months warranty..." oninput="document.getElementById('postTitle').value=this.value" class="w-full bg-darkBg border border-darkBorder rounded-xl px-3 py-2 text-sm text-gray-100 gold-border-glow">
+                    <input type="text" id="postShortDesc" maxlength="500" required placeholder="Original screen assembly with 6 months warranty..." class="w-full bg-darkBg border border-darkBorder rounded-xl px-3 py-2 text-sm text-gray-100 gold-border-glow">
                 </div>
 
                 <div>
@@ -1837,7 +1839,7 @@
                 <div id="productPreviewThumbnailStrip" class="mb-2 flex max-w-full gap-2 overflow-x-auto pb-1" aria-label="Selected product media"></div>
                 <div class="flex items-center gap-2">
                     <button type="button" onclick="addMoreProductPreviewMedia()" class="grid h-8 w-8 flex-shrink-0 place-items-center rounded-full bg-white/10 text-sm text-white" aria-label="Add more media"><i class="fa-solid fa-plus"></i></button>
-                    <input id="productPreviewTitle" maxlength="160" placeholder="Product Title" class="min-w-0 flex-1 rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-sm text-white placeholder:text-gray-500">
+                    <input id="productPreviewTitle" maxlength="160" placeholder="Product Title" oninput="syncProductTitleFromPreview(this.value)" class="min-w-0 flex-1 rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-sm text-white placeholder:text-gray-500">
                     <button type="button" onclick="finishProductMediaPreview()" class="grid h-10 w-10 flex-shrink-0 place-items-center rounded-full bg-gold text-black" aria-label="Save preview and return to product form"><i class="fa-solid fa-check"></i></button>
                 </div>
             </div>
@@ -11121,6 +11123,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             renderProductMediaOverlays();
             renderProductPreviewThumbnails();
             const preview = document.getElementById('productMediaPreview');
+            bindProductPreviewNavigation();
             preview.classList.remove('hidden');
             preview.classList.add('flex');
             document.getElementById('productMediaSheet').classList.add('hidden');
@@ -11476,6 +11479,59 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('postMediaFiles').click();
         }
 
+        function syncProductTitleFromForm(value) {
+            const preview = document.getElementById('productPreviewTitle');
+            if (preview) preview.value = value;
+        }
+
+        function syncProductTitleFromPreview(value) {
+            const formTitle = document.getElementById('postTitle');
+            if (formTitle) formTitle.value = value;
+        }
+
+        function stepProductMediaPreview(direction) {
+            if (selectedProductMediaFiles.length < 2) return;
+            const next = (productMediaPreviewIndex + direction +
+                selectedProductMediaFiles.length) % selectedProductMediaFiles.length;
+            openProductMediaPreview(next);
+            const active = document.querySelector(
+                '#productPreviewThumbnailStrip [data-preview-index="' + next + '"]'
+            );
+            active?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        }
+
+        function bindProductPreviewNavigation() {
+            const stage = document.getElementById('productMediaPreviewStage');
+            if (!stage || stage.dataset.navigationBound === 'true') return;
+            stage.dataset.navigationBound = 'true';
+            let pointer = null;
+            let wheelLock = 0;
+            stage.addEventListener('pointerdown', event => {
+                if (event.target.closest('button, video')) return;
+                pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+                stage.setPointerCapture(event.pointerId);
+            });
+            stage.addEventListener('pointerup', event => {
+                if (!pointer || pointer.id !== event.pointerId) return;
+                const dx = event.clientX - pointer.x;
+                const dy = event.clientY - pointer.y;
+                pointer = null;
+                if (Math.abs(dx) >= 45 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+                    stepProductMediaPreview(dx < 0 ? 1 : -1);
+                }
+            });
+            stage.addEventListener('pointercancel', () => { pointer = null; });
+            stage.addEventListener('wheel', event => {
+                if (selectedProductMediaFiles.length < 2 ||
+                    Math.abs(event.deltaX) <= Math.abs(event.deltaY) * 0.7) return;
+                event.preventDefault();
+                const now = Date.now();
+                if (now - wheelLock < 400) return;
+                wheelLock = now;
+                stepProductMediaPreview(event.deltaX > 0 ? 1 : -1);
+            }, { passive: false });
+        }
+
         function renderProductPreviewThumbnails() {
             const strip = document.getElementById('productPreviewThumbnailStrip');
             if (!strip) return;
@@ -11487,6 +11543,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 const button = document.createElement('button');
                 button.type = 'button';
                 button.className = 'h-full w-full';
+                button.dataset.previewIndex = String(index);
                 const media = document.createElement(file.type.startsWith('video/') ? 'video' : 'img');
                 media.src = url;
                 media.className = 'h-full w-full object-cover';
