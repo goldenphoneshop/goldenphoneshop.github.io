@@ -62,6 +62,15 @@
   ],
   "fieldOverrides": [
     {
+      "collectionGroup": "stories",
+      "fieldPath": "expiresAt",
+      "ttl": false,
+      "indexes": [
+        { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" },
+        { "order": "DESCENDING", "queryScope": "COLLECTION_GROUP" }
+      ]
+    },
+    {
       "collectionGroup": "messages",
       "fieldPath": "expiresAtMs",
       "ttl": false,

@@ -65,6 +65,76 @@
         img, input, select, textarea {
             max-width: 100%;
         }
+        .story-avatar-ring {
+            position: relative !important;
+            cursor: pointer !important;
+            box-shadow: 0 0 0 2px #0b0f19, 0 0 0 4px #ffd700,
+                0 0 0 6px #22d3ee, 0 0 18px rgba(255, 215, 0, .45) !important;
+        }
+        .story-avatar-ring:after {
+            content: '▶';
+            position: absolute;
+            right: -5px;
+            bottom: -4px;
+            display: grid;
+            width: 17px;
+            height: 17px;
+            place-items: center;
+            border: 2px solid #0b0f19;
+            border-radius: 999px;
+            background: #ffd700;
+            color: #111827;
+            font-size: 7px;
+            font-weight: 900;
+            z-index: 3;
+        }
+        #storyViewerMedia {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: min(72vh, 720px);
+            background: #02040a;
+        }
+        #storyViewerMedia img,
+        #storyViewerMedia video {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+        .story-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+            gap: .75rem;
+        }
+        .story-grid-item {
+            position: relative;
+            min-height: 180px;
+            overflow: hidden;
+            border: 1px solid #1f2b47;
+            border-radius: .9rem;
+            background: #080c15;
+        }
+        .story-grid-item img,
+        .story-grid-item video {
+            width: 100%;
+            height: 180px;
+            object-fit: cover;
+        }
+        .story-grid-item video {
+            pointer-events: none;
+        }
+        @media (max-width: 640px) {
+            #storyViewerDialog {
+                width: 100vw;
+                max-width: none;
+                height: 100dvh;
+                border: 0;
+                border-radius: 0;
+            }
+            #storyViewerMedia {
+                height: calc(100dvh - 116px);
+            }
+        }
         .iti {
             width: 100%;
         }
@@ -459,6 +529,10 @@
             <p class="mt-1 text-xs text-gray-400">The invitation must be attached within 24 hours of account creation.</p>
             <button type="button" onclick="openAuthModal('register')" class="mt-3 rounded-lg gold-gradient-bg px-4 py-2 text-xs font-bold text-black">Create account</button>
         </div>
+        <section class="mb-6 rounded-2xl border border-darkBorder bg-darkCard p-3" aria-label="Active Stories">
+            <div class="flex items-center justify-between gap-3"><h2 class="text-sm font-extrabold text-white">Stories</h2><button type="button" onclick="openStoryComposer()" class="rounded-lg border border-gold/40 px-3 py-1.5 text-xs font-bold text-gold"><i class="fa-solid fa-plus mr-1"></i>Post Story</button></div>
+            <div id="marketplaceStoryTray" data-story-tray class="mt-3 flex min-h-14 items-center gap-3 overflow-x-auto px-1 py-2"><p class="text-xs text-gray-500">Loading stories…</p></div>
+        </section>
 
         <!-- Hero Banner -->
         <div class="relative rounded-2xl overflow-hidden mb-8 border border-darkBorder bg-gradient-to-r from-darkCard via-darkBg to-darkCard p-6 sm:p-10 shadow-2xl">
@@ -917,6 +991,41 @@
         </form>
     </div>
 
+    <div id="storyComposerModal" class="fixed inset-0 z-[98] hidden items-center justify-center overflow-y-auto bg-black/80 p-4" role="dialog" aria-modal="true" aria-labelledby="storyComposerHeading" onclick="if (event.target === this) closeStoryComposer()">
+        <form id="storyComposerForm" class="my-6 w-full max-w-lg rounded-2xl border border-darkBorder bg-darkCard p-4 shadow-2xl" onsubmit="publishUserStory(event)">
+            <div class="flex items-start justify-between gap-3">
+                <div><h2 id="storyComposerHeading" class="text-lg font-extrabold text-white">Post a 24-Hour Story</h2><p class="mt-1 text-xs text-gray-400">The ring expires after 24 hours. Your Story stays in your permanent profile archive.</p></div>
+                <button type="button" onclick="closeStoryComposer()" class="rounded-lg p-2 text-gray-400 hover:text-white" aria-label="Close story composer"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="mt-4"><label for="storyMediaInput" class="block text-xs font-bold text-gray-300">Photo or short video <span class="font-normal text-gray-500">(video up to 60 seconds)</span></label><input id="storyMediaInput" required type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" class="mt-2 block w-full text-xs text-gray-300 file:mr-3 file:rounded-lg file:border-0 file:bg-gold file:px-3 file:py-2 file:text-xs file:font-bold file:text-black" onchange="previewStoryMedia(event)"></div>
+            <div id="storyComposerPreview" class="mt-3 hidden max-h-80 overflow-hidden rounded-xl bg-black"></div>
+            <label class="mt-3 block text-xs font-bold text-gray-300">Caption<textarea id="storyCaptionInput" maxlength="500" rows="3" placeholder="Add a caption…" class="mt-1 w-full resize-y rounded-lg border border-darkBorder bg-darkBg px-3 py-2 text-sm font-normal text-white"></textarea></label>
+            <label class="mt-3 block text-xs font-bold text-gray-300">Music badge <span class="font-normal text-gray-500">(optional title/artist)</span><input id="storyMusicInput" maxlength="80" placeholder="Original audio or song title" class="mt-1 w-full rounded-lg border border-darkBorder bg-darkBg px-3 py-2 text-sm font-normal text-white"></label>
+            <p id="storyComposerStatus" class="mt-3 hidden text-xs" role="status" aria-live="polite"></p>
+            <div class="mt-4 flex justify-end gap-2"><button type="button" onclick="closeStoryComposer()" class="rounded-lg border border-darkBorder px-4 py-2 text-xs font-bold text-gray-300">Cancel</button><button id="publishStoryButton" type="submit" class="rounded-lg gold-gradient-bg px-4 py-2 text-xs font-bold text-black">Publish Story</button></div>
+        </form>
+    </div>
+
+    <div id="storyViewerModal" class="fixed inset-0 z-[99] hidden items-center justify-center bg-black/95 p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="storyViewerOwner" onclick="if (event.target === this) closeStoryViewer()">
+        <section id="storyViewerDialog" class="relative w-full max-w-md overflow-hidden rounded-2xl border border-darkBorder bg-darkBg shadow-2xl">
+            <div class="absolute left-0 right-0 top-0 z-20 p-3">
+                <div id="storyViewerProgress" class="mb-2 flex gap-1"></div>
+                <div class="flex items-center gap-2 rounded-full bg-black/60 px-2 py-1.5 backdrop-blur-sm">
+                    <span id="storyViewerAvatar" class="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full gold-gradient-bg text-xs font-extrabold text-black">S</span>
+                    <div class="min-w-0 flex-1"><p id="storyViewerOwner" class="truncate text-xs font-bold text-white">Story</p><p id="storyViewerTime" class="text-[10px] text-gray-300"></p></div>
+                    <button id="storyViewerPlayPause" type="button" onclick="toggleStoryPlayback()" class="h-8 w-8 rounded-full bg-white/10 text-white" aria-label="Pause story"><i class="fa-solid fa-pause"></i></button>
+                    <button type="button" onclick="closeStoryViewer()" class="h-8 w-8 rounded-full bg-white/10 text-white" aria-label="Close story"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+            </div>
+            <div id="storyViewerMedia"></div>
+            <div class="absolute bottom-0 left-0 right-0 z-20 bg-gradient-to-t from-black/95 via-black/70 to-transparent p-4 pt-12">
+                <p id="storyViewerMusic" class="mb-2 hidden inline-flex rounded-full border border-white/20 bg-black/45 px-2 py-1 text-[10px] font-bold text-white"><i class="fa-solid fa-music mr-1"></i><span></span></p>
+                <p id="storyViewerCaption" class="whitespace-pre-wrap break-words text-sm text-white"></p>
+                <div class="mt-3 flex items-center justify-between gap-2"><button type="button" onclick="previousStory()" class="rounded-full bg-white/10 px-4 py-2 text-xs font-bold text-white" aria-label="Previous story"><i class="fa-solid fa-chevron-left"></i> Previous</button><span id="storyViewerCounter" class="text-[10px] text-gray-300"></span><button type="button" onclick="nextStory()" class="rounded-full bg-white/10 px-4 py-2 text-xs font-bold text-white" aria-label="Next story">Next <i class="fa-solid fa-chevron-right"></i></button></div>
+            </div>
+        </section>
+    </div>
+
     <div id="chatCoinStoreModal" class="fixed inset-0 z-[70] hidden items-center justify-center overflow-y-auto bg-black/80 p-4" role="dialog" aria-modal="true" aria-labelledby="chatCoinStoreHeading" onclick="if (event.target === this) closeChatCoinStore()">
         <section class="my-8 w-full max-w-lg rounded-2xl border border-gold/40 bg-darkCard p-5 shadow-2xl sm:p-6">
             <header class="flex items-start justify-between gap-3">
@@ -1113,6 +1222,7 @@
 
             <nav id="accountPageNavigation" class="flex flex-wrap gap-2 border-b border-darkBorder p-4" aria-label="Account sections">
                 <button type="button" data-account-section="profile" onclick="openAccountPage('profile')" class="rounded-lg border px-4 py-2 text-xs font-bold">My profile</button>
+                <button type="button" data-account-section="stories" onclick="showAccountSection('stories')" class="rounded-lg border px-4 py-2 text-xs font-bold">Stories</button>
                 <button type="button" data-account-section="followers" onclick="showAccountSection('followers')" class="rounded-lg border px-4 py-2 text-xs font-bold">Followers <span data-connection-count="followers">—</span></button>
                 <button type="button" data-account-section="following" onclick="showAccountSection('following')" class="rounded-lg border px-4 py-2 text-xs font-bold">Following <span data-connection-count="following">—</span></button>
                 <button type="button" id="escrowOrdersNav" data-account-section="escrow" onclick="openAccountPage('escrow')" class="hidden rounded-lg border px-4 py-2 text-xs font-bold">Escrow orders</button>
@@ -1139,6 +1249,14 @@
                 <h2 id="accountConnectionsHeading" class="mb-1 text-base font-bold text-white"></h2>
                 <p id="accountConnectionsHint" class="mb-4 text-xs text-gray-400"></p>
                 <div id="accountConnectionsList" class="space-y-3"></div>
+            </section>
+
+            <section id="profileStoriesSection" class="hidden p-4 sm:p-6">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div><h2 id="profileStoriesHeading" class="text-base font-bold text-white">Stories</h2><p class="mt-1 text-xs text-gray-400">Browse the permanent story archive. Only stories under 24 hours appear in live rings.</p></div>
+                    <button id="postStoryFromArchiveButton" type="button" onclick="openStoryComposer()" class="hidden rounded-lg gold-gradient-bg px-4 py-2 text-xs font-bold text-black"><i class="fa-solid fa-plus mr-1"></i>Post Story</button>
+                </div>
+                <div id="profileStoriesArchive" class="story-grid mt-4" aria-live="polite"></div>
             </section>
 
             <section id="escrowOrdersSection" class="hidden p-4 sm:p-6">
@@ -2263,6 +2381,15 @@
         let profilePresenceSessions = [];
         let profilePhotoPreviewUrl = null;
         const profilePhotoObjectUrls = new Map();
+        const activeStoryByUid = new Map();
+        let activeStoriesUnsubscribe = null;
+        let storyPreviewUrl = null;
+        let storyViewerItems = [];
+        let storyViewerIndex = 0;
+        let storyViewerTimer = null;
+        let storyViewerStartedAt = 0;
+        let storyViewerElapsed = 0;
+        let storyViewerPaused = false;
         const MAX_PROFILE_PHOTO_BYTES = 5 * 1024 * 1024;
         let searchQuery = '';
         let currentAuthTab = 'signin';
@@ -2429,6 +2556,7 @@
                 }, 0);
             }
             document.getElementById('profilePhotoInput').addEventListener('change', previewProfilePhoto);
+            subscribeActiveStories();
             document.getElementById('postMediaFiles').addEventListener('change', handleProductMediaSelection);
             document.getElementById('communityPostFiles').addEventListener('change', handleCommunityMediaSelection);
             document.getElementById('communityGroupPostMedia').addEventListener('change', () => {
@@ -3148,7 +3276,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 container.innerHTML = `
                     <div class="flex items-center gap-1.5 rounded-full border border-darkBorder bg-darkBg py-1.5 pl-2 pr-2 sm:gap-2 sm:px-3">
                         <button type="button" onclick="openAccountPage('profile')" class="flex min-w-0 items-center gap-1.5 rounded-full text-left hover:text-gold" aria-label="Open my account">
-                        <div class="h-7 w-7 flex-shrink-0 overflow-hidden rounded-full border border-gold/40 gold-gradient-bg text-[10px] font-extrabold text-black">
+                        <div data-story-profile-uid="${escapeHtml(currentUser.uid)}" class="h-7 w-7 flex-shrink-0 overflow-hidden rounded-full border border-gold/40 gold-gradient-bg text-[10px] font-extrabold text-black">
                             <img data-header-profile-photo alt="${escapeHtml(displayName)} profile photo" class="hidden h-full w-full object-cover">
                             <span class="flex h-full w-full items-center justify-center">${escapeHtml(displayName.charAt(0).toUpperCase())}</span>
                         </div>
@@ -3163,6 +3291,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     </div>
                 `;
                 const avatar = container.querySelector('[data-header-profile-photo]');
+                if (avatar?.parentElement) markStoryAvatar(avatar.parentElement, currentUser.uid);
                 const initial = avatar?.nextElementSibling;
                 const photoPath = safeProfilePhotoPath(currentUser.profilePhotoPath, currentUser.uid);
                 if (photoPath) {
@@ -4113,6 +4242,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 header.className = 'flex items-center gap-3';
                 const avatar = document.createElement('span');
                 avatar.className = 'flex h-11 w-11 flex-shrink-0 items-center justify-center overflow-hidden rounded-full gold-gradient-bg text-sm font-extrabold text-black';
+                if (typeof markStoryAvatar === 'function') markStoryAvatar(avatar, member.uid);
                 const name = typeof member.name === 'string' && member.name.trim()
                     ? member.name.trim()
                     : 'Marketplace member';
@@ -4180,6 +4310,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('accountPageRole').textContent = currentUser.role || 'Buyer';
             document.getElementById('accountAvatar').textContent = name.charAt(0).toUpperCase();
             const image = document.getElementById('accountAvatarImage');
+            markStoryAvatar(image.parentElement, currentUser.uid);
             image.dataset.localPreview = 'false';
             loadProfilePhotoInto(image, currentUser.profilePhotoPath, currentUser.uid);
         }
@@ -4437,6 +4568,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 }
             });
             cleanupCommunityPostLikeSubscriptions();
+            applyActiveStoryRings(container);
             loadCommunityAuthorPhotos();
         }
 
@@ -4484,7 +4616,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 : `<span class="truncate text-xs font-bold text-gold">${escapeHtml(author)}</span>`;
             const authorIdentity = `<div class="flex min-w-0 items-center gap-1">${profileAction}${renderVerifiedDealerBadge(post.ownerUid)}</div>`;
             const authorAvatar = post.ownerUid
-                ? `<button type="button" onclick="openCommunityAuthorProfile(this.dataset.uid)" data-uid="${escapeHtml(post.ownerUid)}" class="h-9 w-9 flex-shrink-0 overflow-hidden rounded-full border border-gold/40 bg-darkBg" aria-label="Open ${escapeHtml(author)} profile"><img data-community-author-photo="${escapeHtml(post.ownerUid)}" alt="${escapeHtml(author)} profile photo" class="hidden h-full w-full object-cover"><span class="flex h-full w-full items-center justify-center text-xs font-extrabold text-gold">${escapeHtml(author.charAt(0).toUpperCase())}</span></button>`
+                ? `<button type="button" onclick="openCommunityAuthorProfile(this.dataset.uid)" data-uid="${escapeHtml(post.ownerUid)}" data-story-profile-uid="${escapeHtml(post.ownerUid)}" class="h-9 w-9 flex-shrink-0 overflow-hidden rounded-full border border-gold/40 bg-darkBg" aria-label="Open ${escapeHtml(author)} profile"><img data-community-author-photo="${escapeHtml(post.ownerUid)}" alt="${escapeHtml(author)} profile photo" class="hidden h-full w-full object-cover"><span class="flex h-full w-full items-center justify-center text-xs font-extrabold text-gold">${escapeHtml(author.charAt(0).toUpperCase())}</span></button>`
                 : '';
             const quickFollow = renderQuickFollowButton(post.ownerUid, post.ownerName);
             const downloadable = post.groupId || (currentUser && post.mediaOwnerUid === currentUser.uid
@@ -5325,7 +5457,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 openAccountPage('edit');
                 return;
             }
-            const sections = ['profile', 'followers', 'following', 'edit', 'app', 'escrow'];
+            const sections = ['profile', 'stories', 'followers', 'following', 'edit', 'app', 'escrow'];
             activeAccountSection = sections.includes(section) ? section : 'profile';
             document.querySelectorAll('[data-account-section]').forEach(button => {
                 const isActive = button.dataset.accountSection === activeAccountSection;
@@ -5339,6 +5471,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
             const isConnectionList = activeAccountSection === 'followers' || activeAccountSection === 'following';
             const isProfile = activeAccountSection === 'profile';
+            const isStories = activeAccountSection === 'stories';
             const isEdit = activeAccountSection === 'edit';
             const isAppSettings = activeAccountSection === 'app';
             const isEscrow = activeAccountSection === 'escrow';
@@ -5350,6 +5483,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('editOwnProfileButton').classList.toggle('hidden', !isProfile || (viewedProfileUid && viewedProfileUid !== currentUser.uid));
             document.getElementById('accountConnectionsSection').classList.toggle('hidden', !isConnectionList);
             document.getElementById('memberProfileSection').classList.toggle('hidden', !isProfile);
+            document.getElementById('profileStoriesSection').classList.toggle('hidden', !isStories);
+            document.getElementById('postStoryFromArchiveButton').classList.toggle(
+                'hidden',
+                !isStories || (viewedProfileUid && viewedProfileUid !== currentUser.uid)
+            );
             document.getElementById('profileSettingsSection').classList.toggle('hidden', !isEdit);
             document.getElementById('appSettingsSection').classList.toggle('hidden', !isAppSettings);
             document.getElementById('escrowOrdersSection').classList.toggle('hidden', !isEscrow);
@@ -5365,6 +5503,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 if (accountConnectionsUnsubscribe) accountConnectionsUnsubscribe();
                 accountConnectionsUnsubscribe = null;
                 loadEscrowOrders();
+                return;
+            }
+            if (isStories) {
+                if (accountConnectionsUnsubscribe) accountConnectionsUnsubscribe();
+                accountConnectionsUnsubscribe = null;
+                loadProfileStories(viewedProfileUid || currentUser.uid);
                 return;
             }
             if (isEdit) {
@@ -6440,6 +6584,371 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             updateProfileCompletionStatus();
         }
 
+        function subscribeActiveStories() {
+            if (activeStoriesUnsubscribe) activeStoriesUnsubscribe();
+            const now = firebase.firestore.Timestamp.now();
+            activeStoriesUnsubscribe = firebaseFirestore.collection('activeStories')
+                .where('expiresAt', '>', now)
+                .orderBy('expiresAt', 'asc').limit(300)
+                .onSnapshot(snapshot => {
+                    activeStoryByUid.clear();
+                    snapshot.docs.forEach(doc => {
+                        const story = { id: doc.id, ...doc.data() };
+                        const expiresMs = story.expiresAt?.toMillis?.() || 0;
+                        if (!story.ownerUid || story.expired === true || expiresMs <= Date.now()) return;
+                        const current = activeStoryByUid.get(story.ownerUid);
+                        if (!current || (story.createdAt?.toMillis?.() || 0) >
+                            (current.createdAt?.toMillis?.() || 0)) {
+                            activeStoryByUid.set(story.ownerUid, story);
+                        }
+                    });
+                    applyActiveStoryRings();
+                    document.querySelectorAll('[data-story-tray]').forEach(renderStoryTray);
+                }, error => console.error('Unable to load active stories.', error));
+        }
+
+        function storyTimestampMs(value) {
+            if (value?.toMillis) return value.toMillis();
+            if (value instanceof Date) return value.getTime();
+            const seconds = Number(value?.seconds || value?._seconds || 0);
+            return seconds ? seconds * 1000 : 0;
+        }
+
+        function applyStoryRing(element, uid) {
+            if (!element || !uid) return;
+            element.dataset.storyUid = uid;
+            const active = activeStoryByUid.has(uid);
+            element.classList.toggle('story-avatar-ring', active);
+            element.setAttribute('title', active ? 'View active story' : '');
+            if (!element.dataset.storyClickBound) {
+                element.addEventListener('click', event => {
+                    if (!activeStoryByUid.has(element.dataset.storyUid)) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    openUserStories(element.dataset.storyUid, true);
+                }, true);
+                element.dataset.storyClickBound = 'true';
+            }
+        }
+
+        function applyActiveStoryRings(root = document) {
+            root.querySelectorAll('[data-story-uid], [data-story-profile-uid]').forEach(element => {
+                applyStoryRing(element, element.dataset.storyProfileUid || element.dataset.storyUid);
+            });
+        }
+
+        function markStoryAvatar(element, uid) {
+            if (!element || !uid) return element;
+            element.dataset.storyProfileUid = uid;
+            applyStoryRing(element, uid);
+            return element;
+        }
+
+        async function openStoryComposer() {
+            if (!currentUser) return openAuthModal('signin');
+            const form = document.getElementById('storyComposerForm');
+            form.reset();
+            document.getElementById('storyComposerPreview').replaceChildren();
+            document.getElementById('storyComposerPreview').classList.add('hidden');
+            document.getElementById('storyComposerStatus').classList.add('hidden');
+            const modal = document.getElementById('storyComposerModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeStoryComposer() {
+            const modal = document.getElementById('storyComposerModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            if (storyPreviewUrl) URL.revokeObjectURL(storyPreviewUrl);
+            storyPreviewUrl = null;
+        }
+
+        async function validateStoryVideo(file) {
+            return new Promise((resolve, reject) => {
+                const video = document.createElement('video');
+                const url = URL.createObjectURL(file);
+                video.preload = 'metadata';
+                video.onloadedmetadata = () => {
+                    const duration = video.duration;
+                    URL.revokeObjectURL(url);
+                    duration > 60 ? reject(new Error('Story videos must be 60 seconds or shorter.'))
+                        : resolve(duration);
+                };
+                video.onerror = () => {
+                    URL.revokeObjectURL(url);
+                    reject(new Error('The selected story video could not be opened.'));
+                };
+                video.src = url;
+            });
+        }
+
+        async function previewStoryMedia(event) {
+            const file = event.target.files[0];
+            const preview = document.getElementById('storyComposerPreview');
+            const status = document.getElementById('storyComposerStatus');
+            preview.replaceChildren();
+            preview.classList.add('hidden');
+            status.classList.add('hidden');
+            if (storyPreviewUrl) URL.revokeObjectURL(storyPreviewUrl);
+            storyPreviewUrl = null;
+            if (!file) return;
+            try {
+                const image = /^image\/(jpeg|png|webp)$/.test(file.type);
+                const video = /^video\/(mp4|webm|quicktime)$/.test(file.type);
+                if ((!image && !video) || file.size <= 0) throw new Error('Choose a JPG, PNG, WebP, MP4, WebM, or MOV story.');
+                if (image && file.size > 10 * 1024 * 1024) throw new Error('Story photos must be 10 MB or smaller.');
+                if (video && file.size > 100 * 1024 * 1024) throw new Error('Story videos must be 100 MB or smaller.');
+                if (video) await validateStoryVideo(file);
+                storyPreviewUrl = URL.createObjectURL(file);
+                const media = document.createElement(video ? 'video' : 'img');
+                media.src = storyPreviewUrl;
+                media.className = 'max-h-80 w-full object-contain';
+                if (video) {
+                    media.controls = true;
+                    media.muted = true;
+                    media.playsInline = true;
+                }
+                preview.appendChild(media);
+                preview.classList.remove('hidden');
+            } catch (error) {
+                status.textContent = error.message;
+                status.classList.remove('hidden', 'text-green-300');
+                status.classList.add('text-red-300');
+                event.target.value = '';
+            }
+        }
+
+        async function publishUserStory(event) {
+            event.preventDefault();
+            if (!currentUser) return openAuthModal('signin');
+            const file = document.getElementById('storyMediaInput').files[0];
+            const status = document.getElementById('storyComposerStatus');
+            const button = document.getElementById('publishStoryButton');
+            if (!file) return;
+            let uploadedRef = null;
+            button.disabled = true;
+            status.classList.remove('hidden', 'text-green-300');
+            status.classList.add('text-blue-200');
+            status.textContent = 'Uploading your story securely…';
+            try {
+                const type = file.type.startsWith('video/') ? 'video' : 'image';
+                if (type === 'video') await validateStoryVideo(file);
+                const storyId = `story_${crypto.randomUUID().replace(/-/g, '')}`;
+                const extension = ({
+                    'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
+                    'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov'
+                })[file.type];
+                if (!extension) throw new Error('Choose a supported story image or video.');
+                uploadedRef = firebaseStorage.ref(
+                    `stories/${currentUser.uid}/${storyId}.${extension}`
+                );
+                await uploadedRef.put(file, { contentType: file.type });
+                await firebaseFunctions.httpsCallable('createUserStory')({
+                    storyId,
+                    mediaPath: uploadedRef.fullPath,
+                    type,
+                    caption: document.getElementById('storyCaptionInput').value.trim(),
+                    musicLabel: document.getElementById('storyMusicInput').value.trim()
+                });
+                status.textContent = 'Story published for 24 hours.';
+                status.classList.remove('text-blue-200');
+                status.classList.add('text-green-300');
+                await subscribeActiveStories();
+                if (activeAccountSection === 'stories') loadProfileStories(currentUser.uid);
+                window.setTimeout(() => {
+                    closeStoryComposer();
+                    showToast('Story posted. Tap your profile ring to view it.', 'success');
+                }, 500);
+            } catch (error) {
+                console.error('Unable to publish story.', error);
+                if (uploadedRef) await uploadedRef.delete().catch(() => {});
+                status.textContent = error.message || 'The story could not be published.';
+                status.classList.remove('text-blue-200');
+                status.classList.add('text-red-300');
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        async function storyMediaUrl(story) {
+            if (typeof story?.mediaPath !== 'string') return '';
+            try {
+                return await firebaseStorage.ref(story.mediaPath).getDownloadURL();
+            } catch (error) {
+                console.error('Unable to load story media.', error);
+                return '';
+            }
+        }
+
+        async function openUserStories(uid, activeOnly = true) {
+            if (!uid) return;
+            try {
+                let snapshot;
+                if (activeOnly) {
+                    snapshot = await firebaseFirestore.collection('users').doc(uid)
+                        .collection('stories').where('expiresAt', '>', firebase.firestore.Timestamp.now())
+                        .orderBy('expiresAt', 'asc').limit(50).get();
+                } else {
+                    snapshot = await firebaseFirestore.collection('users').doc(uid)
+                        .collection('stories').orderBy('createdAt', 'desc').limit(100).get();
+                }
+                let stories = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                stories = stories.filter(story => !activeOnly || story.expired !== true);
+                if (!stories.length) {
+                    if (activeOnly) await openUserStories(uid, false);
+                    else showToast('No stories posted yet.', 'info');
+                    return;
+                }
+                storyViewerItems = stories;
+                storyViewerIndex = 0;
+                await renderStoryViewer();
+            } catch (error) {
+                console.error('Unable to open stories.', error);
+                showToast(error.message || 'Stories could not load.', 'error');
+            }
+        }
+
+        async function renderStoryViewer() {
+            const story = storyViewerItems[storyViewerIndex];
+            if (!story) return closeStoryViewer();
+            clearInterval(storyViewerTimer);
+            storyViewerPaused = false;
+            storyViewerElapsed = 0;
+            storyViewerStartedAt = Date.now();
+            const mediaUrl = await storyMediaUrl(story);
+            if (!mediaUrl) return closeStoryViewer();
+            const container = document.getElementById('storyViewerMedia');
+            container.replaceChildren();
+            const media = document.createElement(story.type === 'video' ? 'video' : 'img');
+            media.src = mediaUrl;
+            if (story.type === 'video') {
+                media.playsInline = true;
+                media.autoplay = true;
+                media.controls = false;
+                media.onended = nextStory;
+                media.play().catch(() => {});
+            } else {
+                media.alt = story.caption || 'User story';
+            }
+            container.appendChild(media);
+            document.getElementById('storyViewerOwner').textContent =
+                story.ownerName || 'Marketplace member';
+            document.getElementById('storyViewerAvatar').textContent =
+                String(story.ownerName || 'S').charAt(0).toUpperCase();
+            const expiresAt = storyTimestampMs(story.expiresAt);
+            const active = expiresAt > Date.now() && story.expired !== true;
+            document.getElementById('storyViewerTime').textContent = active
+                ? `${Math.max(1, Math.ceil((expiresAt - Date.now()) / 3600000))}h left · 24-hour Story`
+                : `Archived · ${new Date(storyTimestampMs(story.createdAt)).toLocaleDateString()}`;
+            document.getElementById('storyViewerCaption').textContent = story.caption || '';
+            const music = document.getElementById('storyViewerMusic');
+            music.classList.toggle('hidden', !story.musicLabel);
+            music.querySelector('span').textContent = story.musicLabel || '';
+            document.getElementById('storyViewerCounter').textContent =
+                `${storyViewerIndex + 1} / ${storyViewerItems.length}`;
+            const progress = document.getElementById('storyViewerProgress');
+            progress.innerHTML = storyViewerItems.map((_, index) =>
+                `<span class="h-1 flex-1 overflow-hidden rounded-full bg-white/25"><span data-story-progress="${index}" class="block h-full rounded-full bg-white" style="width:${index < storyViewerIndex ? 100 : 0}%"></span></span>`
+            ).join('');
+            const modal = document.getElementById('storyViewerModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            startStoryProgress();
+        }
+
+        function startStoryProgress() {
+            clearInterval(storyViewerTimer);
+            const current = storyViewerItems[storyViewerIndex];
+            const duration = current?.type === 'video'
+                ? Math.max(5000, Number(document.querySelector('#storyViewerMedia video')?.duration || 15) * 1000)
+                : 7000;
+            storyViewerTimer = window.setInterval(() => {
+                if (storyViewerPaused) return;
+                storyViewerElapsed += 50;
+                const fill = Math.min(100, storyViewerElapsed / duration * 100);
+                const bar = document.querySelector(`[data-story-progress="${storyViewerIndex}"]`);
+                if (bar) bar.style.width = `${fill}%`;
+                if (fill >= 100) nextStory();
+            }, 50);
+        }
+
+        function toggleStoryPlayback() {
+            storyViewerPaused = !storyViewerPaused;
+            const video = document.querySelector('#storyViewerMedia video');
+            if (video) storyViewerPaused ? video.pause() : video.play().catch(() => {});
+            const button = document.getElementById('storyViewerPlayPause');
+            button.innerHTML = `<i class="fa-solid fa-${storyViewerPaused ? 'play' : 'pause'}"></i>`;
+            button.setAttribute('aria-label', storyViewerPaused ? 'Play story' : 'Pause story');
+        }
+
+        function closeStoryViewer() {
+            clearInterval(storyViewerTimer);
+            storyViewerTimer = null;
+            const video = document.querySelector('#storyViewerMedia video');
+            if (video) video.pause();
+            const modal = document.getElementById('storyViewerModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            storyViewerItems = [];
+            storyViewerIndex = 0;
+        }
+
+        function nextStory() {
+            if (storyViewerIndex >= storyViewerItems.length - 1) return closeStoryViewer();
+            storyViewerIndex += 1;
+            renderStoryViewer();
+        }
+
+        function previousStory() {
+            if (storyViewerIndex <= 0) return;
+            storyViewerIndex -= 1;
+            renderStoryViewer();
+        }
+
+        async function loadProfileStories(uid = viewedProfileUid || currentUser?.uid) {
+            const target = document.getElementById('profileStoriesArchive');
+            if (!target || !uid) return;
+            target.textContent = 'Loading stories…';
+            try {
+                const snapshot = await firebaseFirestore.collection('users').doc(uid)
+                    .collection('stories').orderBy('createdAt', 'desc').limit(100).get();
+                const stories = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                target.innerHTML = stories.length
+                    ? stories.map((story, index) => `<button type="button" data-profile-story-index="${index}" class="story-grid-item text-left"><div class="absolute left-2 top-2 z-10 rounded-full bg-black/70 px-2 py-1 text-[9px] font-bold text-white">${storyTimestampMs(story.expiresAt) > Date.now() && story.expired !== true ? 'ACTIVE' : 'ARCHIVE'}</div><div data-profile-story-media="${index}" class="h-[180px] bg-darkBg"></div><div class="p-2"><p class="line-clamp-2 text-xs text-white">${escapeHtml(story.caption || 'Story')}</p><p class="mt-1 text-[9px] text-gray-400">${escapeHtml(new Date(storyTimestampMs(story.createdAt)).toLocaleDateString())}</p></div></button>`).join('')
+                    : '<p class="col-span-full text-sm text-gray-400">No stories posted yet.</p>';
+                stories.forEach(async story => {
+                    const index = stories.indexOf(story);
+                    const slot = target.querySelector(`[data-profile-story-media="${index}"]`);
+                    const url = await storyMediaUrl(story);
+                    if (!slot || !url) return;
+                    const media = document.createElement(story.type === 'video' ? 'video' : 'img');
+                    media.src = url;
+                    if (story.type === 'video') media.muted = true;
+                    slot.appendChild(media);
+                });
+                target.querySelectorAll('[data-profile-story-index]').forEach(button =>
+                    button.addEventListener('click', () => {
+                        storyViewerItems = stories;
+                        storyViewerIndex = Number(button.dataset.profileStoryIndex);
+                        renderStoryViewer();
+                    }));
+            } catch (error) {
+                console.error('Unable to load profile stories.', error);
+                target.textContent = 'Stories could not load.';
+            }
+        }
+
+        function renderStoryTray(root) {
+            const target = typeof root === 'string' ? document.getElementById(root) : root;
+            if (!target) return;
+            const entries = [...activeStoryByUid.entries()];
+            target.innerHTML = entries.map(([uid, story]) =>
+                `<button type="button" data-story-profile-uid="${escapeHtml(uid)}" class="story-tray-avatar flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-full gold-gradient-bg text-sm font-extrabold text-black">${escapeHtml(String(story.ownerName || 'S').charAt(0).toUpperCase())}</button>`
+            ).join('') || '<p class="text-xs text-gray-500">No active stories right now.</p>';
+            applyActiveStoryRings(target);
+        }
+
         async function openMemberProfile(profileUid) {
             if (!currentUser) {
                 showToast('Sign in to view marketplace profiles.', 'info');
@@ -6596,6 +7105,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 const photoButton = document.createElement('button');
                 photoButton.type = 'button';
                 photoButton.className = 'rounded-full focus:outline-none focus:ring-2 focus:ring-gold';
+                markStoryAvatar(photoButton, profileUid);
                 photoButton.setAttribute('aria-label', `View ${name}'s full profile photo`);
                 const photo = document.createElement('img');
                 photo.alt = `${name} profile photo`;
@@ -6610,6 +7120,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 const initial = document.createElement('span');
                 initial.className = 'flex h-20 w-20 items-center justify-center rounded-full gold-gradient-bg text-2xl font-extrabold text-black';
                 initial.textContent = name.charAt(0).toUpperCase();
+                markStoryAvatar(initial, profileUid);
                 header.appendChild(initial);
             }
             const identity = document.createElement('div');
@@ -6666,6 +7177,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 messageButton.addEventListener('click', () => openChatPage(profileUid));
                 header.appendChild(messageButton);
             }
+            if (isOwnProfile) {
+                const postStoryButton = document.createElement('button');
+                postStoryButton.type = 'button';
+                postStoryButton.className = 'rounded-lg border border-gold/40 px-3 py-2 text-xs font-bold text-gold hover:bg-gold/10';
+                postStoryButton.innerHTML = '<i class="fa-solid fa-plus mr-1"></i> Post Story';
+                postStoryButton.addEventListener('click', openStoryComposer);
+                header.appendChild(postStoryButton);
+            }
             card.appendChild(header);
 
             if (role === 'Vendor' && isOwnProfile) {
@@ -6717,6 +7236,26 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             );
             card.appendChild(details);
             content.appendChild(card);
+            const inlineStories = document.createElement('section');
+            inlineStories.className = 'rounded-2xl border border-darkBorder bg-darkBg p-4';
+            const storiesHeader = document.createElement('div');
+            storiesHeader.className = 'flex items-center justify-between gap-2';
+            const storiesTitle = document.createElement('button');
+            storiesTitle.type = 'button';
+            storiesTitle.className = 'text-left text-sm font-bold text-white hover:text-gold';
+            storiesTitle.textContent = 'Stories';
+            storiesTitle.addEventListener('click', () => showAccountSection('stories'));
+            const activeStoryLink = document.createElement('button');
+            activeStoryLink.type = 'button';
+            activeStoryLink.className = 'text-xs font-bold text-gold';
+            activeStoryLink.textContent = activeStoryByUid.has(profileUid)
+                ? 'View active story'
+                : 'View archive';
+            activeStoryLink.addEventListener('click', () =>
+                openUserStories(profileUid, activeStoryByUid.has(profileUid)));
+            storiesHeader.append(storiesTitle, activeStoryLink);
+            inlineStories.appendChild(storiesHeader);
+            content.appendChild(inlineStories);
             if (role === 'Vendor') {
                 const productsSection = document.createElement('section');
                 productsSection.className = 'space-y-3';
@@ -7455,6 +7994,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 card.className = 'flex flex-wrap items-center gap-2 rounded-xl border border-darkBorder bg-darkBg p-2';
                 const avatar = document.createElement('span');
                 avatar.className = 'flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full gold-gradient-bg text-sm font-extrabold text-black';
+                if (typeof markStoryAvatar === 'function') markStoryAvatar(avatar, contact.uid);
                 avatar.textContent = (contact.name.trim() || 'M').charAt(0).toUpperCase();
                 const identity = document.createElement('div');
                 identity.className = 'min-w-0 flex-1';
@@ -7551,6 +8091,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const image = document.getElementById('chatPartnerAvatar');
             const initial = document.getElementById('chatPartnerAvatarInitial');
             if (!image || !initial) return;
+            if (typeof markStoryAvatar === 'function') markStoryAvatar(image.parentElement, uid);
             image.classList.add('hidden');
             image.removeAttribute('src');
             initial.textContent = (name.trim() || 'M').charAt(0).toUpperCase();
@@ -10555,7 +11096,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                             <div class="flex items-center justify-between mb-3 border-t border-darkBorder/60 pt-2 text-[11px] text-gray-400">
                                 <div class="flex min-w-0 items-center gap-1">
                                     ${prod.ownerUid
-                                                        ? `<button type="button" onclick="openVendorProfile(this.dataset.profileUid)" data-profile-uid="${escapeHtml(prod.ownerUid)}" class="flex min-w-0 items-center gap-2 truncate text-left hover:text-gold hover:underline" aria-label="View ${escapeHtml(prod.vendorName)} profile"><span class="h-7 w-7 flex-shrink-0 overflow-hidden rounded-full border border-gold/40 bg-darkBg"><img data-product-author-photo="${escapeHtml(prod.ownerUid)}" alt="${escapeHtml(prod.vendorName)} profile photo" class="hidden h-full w-full object-cover"><span class="flex h-full w-full items-center justify-center text-[10px] font-extrabold text-gold">${escapeHtml(String(prod.vendorName || 'V').charAt(0).toUpperCase())}</span></span><span class="truncate">${escapeHtml(prod.vendorName)}</span></button>${renderQuickFollowButton(prod.ownerUid, prod.vendorName)}`
+                                                        ? `<button type="button" onclick="openVendorProfile(this.dataset.profileUid)" data-profile-uid="${escapeHtml(prod.ownerUid)}" class="flex min-w-0 items-center gap-2 truncate text-left hover:text-gold hover:underline" aria-label="View ${escapeHtml(prod.vendorName)} profile"><span data-story-profile-uid="${escapeHtml(prod.ownerUid)}" class="h-7 w-7 flex-shrink-0 overflow-hidden rounded-full border border-gold/40 bg-darkBg"><img data-product-author-photo="${escapeHtml(prod.ownerUid)}" alt="${escapeHtml(prod.vendorName)} profile photo" class="hidden h-full w-full object-cover"><span class="flex h-full w-full items-center justify-center text-[10px] font-extrabold text-gold">${escapeHtml(String(prod.vendorName || 'V').charAt(0).toUpperCase())}</span></span><span class="truncate">${escapeHtml(prod.vendorName)}</span></button>${renderQuickFollowButton(prod.ownerUid, prod.vendorName)}`
                                         : `<span class="max-w-[150px] truncate"><i class="fa-solid fa-store text-gold mr-1"></i>${escapeHtml(prod.vendorName)}</span>`}
                                     ${renderVerifiedDealerBadge(prod.ownerUid)}
                                 </div>
@@ -10586,6 +11127,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 </div>
             `).join('');
             syncFeedProductStats(filtered.map(product => String(product.id)));
+            applyActiveStoryRings();
             loadCommunityAuthorPhotos();
         }
 

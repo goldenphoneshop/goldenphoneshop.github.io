@@ -34,6 +34,7 @@
     .media-picker-bar{display:flex;align-items:center;gap:.5rem;border:1px solid var(--line);border-radius:.75rem;background:#0a1120;padding:.5rem}.media-picker-bar #chooseMedia{flex:1}.add-more-media{display:grid;place-items:center;width:2.25rem;height:2.25rem;flex:0 0 auto;border:1px solid rgba(245,158,11,.7);border-radius:50%;background:rgba(245,158,11,.12);color:var(--gold);font-size:1.35rem;font-weight:900}.media-preview-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.55rem;margin:.65rem 0}.media-preview-card{position:relative;min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:.75rem;background:#0a1120}.media-preview-card img,.media-preview-card video{display:block;width:100%;height:110px;background:#000;object-fit:cover}.media-remove{position:absolute;top:.35rem;right:.35rem;z-index:2;display:grid;place-items:center;width:1.85rem;height:1.85rem;border:1px solid #fff8;border-radius:50%;background:#000d;color:#fff;font-size:1.1rem;font-weight:900;line-height:1}.media-name{overflow:hidden;margin:0;padding:.35rem .45rem;color:var(--muted);font-size:.65rem;text-overflow:ellipsis;white-space:nowrap}.status{min-height:1.3rem;margin:.6rem 0;font-size:.8rem}.footer-note{margin:2rem 0;text-align:center;font-size:.75rem;color:var(--muted)}
     .empty-state{grid-column:1/-1;display:flex;min-height:180px;flex-direction:column;align-items:center;justify-content:center;gap:.7rem;border:1px dashed var(--line);border-radius:1rem;background:rgba(17,26,42,.7);padding:1.5rem;text-align:center}.empty-state p{margin:0}.empty-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem}.listing-count{min-height:auto;margin:.7rem 0 0}
     .groups-preview{margin:1.25rem 0 0}.groups-heading{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:.7rem}.groups-heading h2{margin:0;font-size:1rem}.groups-strip{display:grid;grid-auto-columns:minmax(220px,1fr);grid-auto-flow:column;gap:.7rem;overflow-x:auto;padding-bottom:.35rem;scroll-snap-type:x proximity}.group-card{display:flex;min-width:0;align-items:center;gap:.7rem;border:1px solid var(--line);border-radius:.9rem;background:var(--card);padding:.75rem;scroll-snap-align:start}.group-avatar{display:grid;width:3rem;height:3rem;flex:0 0 auto;place-items:center;overflow:hidden;border:1px solid rgba(245,158,11,.5);border-radius:50%;background:linear-gradient(135deg,#453511,#17243a);color:var(--gold);font-weight:900}.group-avatar img{width:100%;height:100%;object-fit:cover}.group-copy{min-width:0;flex:1}.group-copy strong,.group-copy span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.group-copy strong{font-size:.82rem}.group-copy span{margin-top:.2rem;color:var(--muted);font-size:.68rem}
+    .stories{margin:1.1rem 0;border:1px solid var(--line);border-radius:1rem;background:var(--card);padding:.85rem}.stories-head{display:flex;justify-content:space-between;gap:.6rem;align-items:center}.stories-head h2{margin:0;font-size:1rem}.story-strip{display:flex;gap:.8rem;overflow-x:auto;padding:.7rem .2rem}.story-avatar-ring{position:relative;cursor:pointer;box-shadow:0 0 0 2px var(--card),0 0 0 4px #f5c84c,0 0 0 6px #22d3ee,0 0 16px #f5c84c55}.story-circle{display:grid;width:3.6rem;height:3.6rem;flex:0 0 auto;place-items:center;border-radius:50%;background:linear-gradient(135deg,#f5c84c,#0f766e);color:#111827;font-weight:900}.seller-avatar{display:grid;width:2rem;height:2rem;flex:0 0 auto;place-items:center;border:1px solid #f59e0b66;border-radius:50%;background:#17243a;color:var(--gold);font-size:.72rem;font-weight:900}.seller-row{display:flex;align-items:center;gap:.45rem;min-width:0}.story-viewer{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:1rem;background:#000e}.story-viewer[hidden]{display:none}.story-stage{position:relative;width:min(420px,100%);height:min(86vh,720px);overflow:hidden;border:1px solid var(--line);border-radius:1rem;background:#02040a}.story-stage img,.story-stage video{width:100%;height:100%;object-fit:contain}.story-progress{position:absolute;left:.65rem;right:.65rem;top:.6rem;display:flex;gap:.25rem}.story-progress span{height:4px;flex:1;overflow:hidden;border-radius:999px;background:#ffffff55}.story-progress i{display:block;height:100%;background:#fff}.story-overlay{position:absolute;inset:auto 0 0;padding:3rem 1rem 1rem;background:linear-gradient(transparent,#000e);color:#fff}.story-close{position:absolute;right:.75rem;top:1.3rem;z-index:3;border:1px solid #fff5;border-radius:50%;background:#0009;color:#fff;width:2.2rem;height:2.2rem}.story-controls{display:flex;justify-content:space-between;gap:.4rem;margin-top:.6rem}.story-controls button{border:1px solid #fff4;border-radius:999px;background:#0008;color:#fff;padding:.45rem .65rem}
     @media(max-width:640px){html,body{max-width:100%;overflow-x:hidden}.nav-actions .market{display:none}.form-grid{grid-template-columns:1fr}.nav{padding:.6rem}.brand{min-width:0;font-size:.7rem}.brand img{width:34px;height:34px}.brand-text{overflow:hidden;max-width:145px;text-overflow:ellipsis;white-space:nowrap}.nav-actions{gap:.3rem}.nav-actions .button{padding:.48rem .55rem;font-size:.72rem}.nav-actions .button i{margin-right:.1rem}.hero{padding:1.15rem .1rem .6rem}.hero .subtitle{font-size:.82rem}.notice{font-size:.78rem}.hero-action .button{font-size:.78rem}.filters{margin-right:-1rem;padding-right:1rem}.filters .pill{padding:.5rem .7rem;font-size:.76rem}.search input{font-size:.85rem}.search .button{padding:.6rem .7rem;font-size:.8rem}.grid{grid-template-columns:1fr}.media-preview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.media-preview-card img,.media-preview-card video{height:125px}}
   </style>
 </head>
@@ -64,6 +65,7 @@
       <button class="button" id="clearSearch" type="button">Clear</button>
     </div>
     <p class="status listing-count muted" id="status">Loading Market Square…</p>
+    <section class="stories" aria-labelledby="marketStoriesHeading"><div class="stories-head"><h2 id="marketStoriesHeading">24-Hour Stories</h2><a class="pill" href="./index.html">Post Story</a></div><div id="marketStoryStrip" class="story-strip"><p class="muted">Loading active stories…</p></div></section>
     <section class="groups-preview" aria-labelledby="marketGroupsHeading">
       <div class="groups-heading">
         <h2 id="marketGroupsHeading">Community Groups</h2>
@@ -97,6 +99,7 @@
       </form>
     </section>
   </div>
+  <div id="storyViewer" class="story-viewer" hidden><section class="story-stage" role="dialog" aria-modal="true" aria-label="Story viewer"><div id="storyViewerProgress" class="story-progress"></div><button id="storyViewerClose" class="story-close" type="button" aria-label="Close story">×</button><div id="storyViewerMedia"></div><div class="story-overlay"><strong id="storyViewerOwner"></strong><p id="storyViewerTime" class="muted" style="font-size:.7rem"></p><p id="storyViewerCaption"></p><div class="story-controls"><button id="storyViewerPrevious" type="button">Previous</button><button id="storyViewerPause" type="button">Pause</button><button id="storyViewerNext" type="button">Next</button></div></div></section></div>
 
   <script>
     const firebaseConfig={apiKey:"AIzaSyAuEIGypz6qdsHfTYuSg4nS-CloXcqDGGc",authDomain:"golden-eagle-marketplace.firebaseapp.com",projectId:"golden-eagle-marketplace",storageBucket:"golden-eagle-marketplace.firebasestorage.app",messagingSenderId:"120512676475",appId:"1:120512676475:web:9f451f54ff3d36771258de"};
@@ -114,6 +117,8 @@
       buyerWarning=$("buyerWarning"),vendorWarning=$("vendorWarning");
     const escapeHtml=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[char]));
     let currentUser=null,currentProfile=null,products=[],activeCategory="All",selectedFiles=[];
+    let activeStoryUnsubscribe=null,storyItems=[],storyIndex=0,storyTimer=null,storyPaused=false,storyElapsed=0;
+    const activeStories=new Map();
     const vendorProfiles=new Map(),vendorProfileLoads=new Set(),kycVerifiedVendors=new Set();
     const selectedFileUrls=new Set();
     GoldenWallet.init({
@@ -176,11 +181,55 @@
         <img src="${escapeHtml(product.imageUrl||product.imageUrls?.[0]||"./Image/app-logo.jpg")}" alt="${escapeHtml(product.title)}">
         <div class="card-body"><span class="category">${escapeHtml(product.category)}</span>${boostedUntil(product)>Date.now()?'<span class="featured">Featured</span>':""}
         <h3>${escapeHtml(product.title)}</h3><p class="muted">${escapeHtml(product.shortDesc||"")}</p><div class="price">₦${Number(product.price).toLocaleString()}</div>
-        <p class="muted">Sold by ${escapeHtml(product.vendorName||"Golden Eagle Vendor")} ${verifiedBadge(product.ownerUid,product)} · Stock ${Number(product.stock)||0}</p>
+        <div class="seller-row muted"><button class="seller-avatar ${activeStories.has(product.ownerUid)?"story-avatar-ring":""}" data-story-owner="${escapeHtml(product.ownerUid)}" type="button" aria-label="View ${escapeHtml(product.vendorName||"vendor")} story">${escapeHtml(String(product.vendorName||"V").charAt(0).toUpperCase())}</button><span>Sold by ${escapeHtml(product.vendorName||"Golden Eagle Vendor")} ${verifiedBadge(product.ownerUid,product)} · Stock ${Number(product.stock)||0}</span></div>
         <div class="card-actions">${String(currentProfile?.role||"").toLowerCase()==="vendor"?"":`<a class="button primary" href="./index.html?productId=${encodeURIComponent(product.id)}">Pay with Flutterwave</a><a class="button" href="./index.html?productId=${encodeURIComponent(product.id)}&payment=wallet">Pay with Wallet</a><a class="button" href="./index.html?productId=${encodeURIComponent(product.id)}&payment=pickup">Pay at Pickup · Transfer Only</a>`}<a class="button" href="./index.html?productId=${encodeURIComponent(product.id)}">Chat with Vendor</a></div>
         </div></article>`).join("")||`<div class="empty-state"><strong>No Market Square listings found.</strong><p class="muted">Try another category or clear your search to see all available products.</p><div class="empty-actions"><button class="button" type="button" onclick="showAllCategories()">Show all categories</button><button class="button" type="button" onclick="clearMarketFilters()">Clear filters</button></div></div>`;
       status.textContent=`${visible.length} Market Square listing${visible.length===1?"":"s"}`;
+      productGrid.querySelectorAll("[data-story-owner]").forEach(button=>button.onclick=event=>{event.stopPropagation();if(activeStories.has(button.dataset.storyOwner))openStories(button.dataset.storyOwner,true);else location.assign(`./index.html?profile=${encodeURIComponent(button.dataset.storyOwner)}`)});
     }
+    function storyMillis(value){
+      return value?.toMillis?.()||Number(value?.seconds||0)*1000||0;
+    }
+    function subscribeActiveStories(){
+      activeStoryUnsubscribe?.();
+      activeStoryUnsubscribe=db.collection("activeStories").where("expiresAt",">",firebase.firestore.Timestamp.now()).orderBy("expiresAt","asc").limit(300).onSnapshot(snapshot=>{
+        activeStories.clear();
+        snapshot.docs.forEach(doc=>{const story={id:doc.id,...doc.data()};if(story.expired!==true&&storyMillis(story.expiresAt)>Date.now()&&story.ownerUid)activeStories.set(story.ownerUid,story)});
+        renderStoryStrip();renderProducts();
+      },error=>{console.error("Unable to load active stories.",error);$("marketStoryStrip").textContent="Stories could not load."});
+    }
+    function renderStoryStrip(){
+      $("marketStoryStrip").innerHTML=[...activeStories.values()].map(story=>`<button class="story-circle story-avatar-ring" data-story-uid="${escapeHtml(story.ownerUid)}" type="button" aria-label="View ${escapeHtml(story.ownerName||"member")} story">${escapeHtml(String(story.ownerName||"S").charAt(0).toUpperCase())}</button>`).join("")||'<p class="muted">No active stories. Post yours from the main marketplace.</p>';
+      $("marketStoryStrip").querySelectorAll("[data-story-uid]").forEach(button=>button.onclick=()=>openStories(button.dataset.storyUid,true));
+    }
+    async function openStories(uid,activeOnly=true){
+      try{
+        let query=db.collection("users").doc(uid).collection("stories");
+        query=activeOnly?query.where("expiresAt",">",firebase.firestore.Timestamp.now()).orderBy("expiresAt","asc"):query.orderBy("createdAt","desc");
+        const snapshot=await query.limit(50).get();
+        storyItems=snapshot.docs.map(doc=>({id:doc.id,...doc.data()})).filter(story=>!activeOnly||story.expired!==true);
+        if(!storyItems.length)return activeOnly?openStories(uid,false):alert("No stories posted yet.");
+        storyIndex=0;renderStoryViewer();
+      }catch(error){console.error("Unable to open stories.",error);alert(error.message||"Stories could not load.")}
+    }
+    async function renderStoryViewer(){
+      clearInterval(storyTimer);storyPaused=false;storyElapsed=0;
+      const story=storyItems[storyIndex];if(!story){$("storyViewer").hidden=true;return}
+      const url=await storage.ref(story.mediaPath).getDownloadURL();
+      const target=$("storyViewerMedia");target.replaceChildren();
+      const media=document.createElement(story.type==="video"?"video":"img");media.src=url;
+      if(story.type==="video"){media.autoplay=true;media.playsInline=true;media.onended=nextStory;media.play().catch(()=>{})}else media.alt=story.caption||"User story";
+      target.append(media);$("storyViewerOwner").textContent=story.ownerName||"Marketplace member";$("storyViewerCaption").textContent=story.caption||"";
+      const remaining=Math.max(0,storyMillis(story.expiresAt)-Date.now());$("storyViewerTime").textContent=remaining?`${Math.ceil(remaining/3600000)}h left · 24-hour Story`:"Permanent archive";
+      $("storyViewerProgress").innerHTML=storyItems.map((_,index)=>`<span><i style="width:${index<storyIndex?100:0}%" data-story-progress="${index}"></i></span>`).join("");
+      $("storyViewer").hidden=false;
+      storyTimer=setInterval(()=>{if(storyPaused)return;storyElapsed+=50;const fill=Math.min(100,storyElapsed/(story.type==="video"?15000:7000)*100),bar=document.querySelector(`[data-story-progress="${storyIndex}"]`);if(bar)bar.style.width=`${fill}%`;if(fill>=100)nextStory()},50);
+    }
+    function closeStoryViewer(){clearInterval(storyTimer);const video=$("storyViewerMedia").querySelector("video");if(video)video.pause();$("storyViewer").hidden=true;storyItems=[];storyIndex=0}
+    function nextStory(){storyIndex>=storyItems.length-1?closeStoryViewer():(storyIndex++,renderStoryViewer())}
+    function previousStory(){if(storyIndex>0){storyIndex--;renderStoryViewer()}}
+    function toggleStoryViewer(){storyPaused=!storyPaused;const video=$("storyViewerMedia").querySelector("video");if(video)storyPaused?video.pause():video.play().catch(()=>{});$("storyViewerPause").textContent=storyPaused?"Play":"Pause"}
+    $("storyViewerClose").onclick=closeStoryViewer;$("storyViewerPrevious").onclick=previousStory;$("storyViewerNext").onclick=nextStory;$("storyViewerPause").onclick=toggleStoryViewer;
     function showAllCategories(){
       activeCategory="All";renderFilters();renderProducts();
     }
@@ -220,6 +269,7 @@
       console.error("Unable to load community groups.",error);
       $("marketCommunityGroups").textContent="Community groups could not load.";
     });
+    subscribeActiveStories();
     renderRoleControls();
     productSearch.oninput=renderProducts;clearSearch.onclick=clearMarketFilters;
     sellButton.onclick=()=>{

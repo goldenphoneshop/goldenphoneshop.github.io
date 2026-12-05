@@ -68,6 +68,118 @@ const MAX_CHAT_VOICE_BYTES = 25 * 1024 * 1024;
 const CHAT_MEDIA_RESERVATION_MS = 10 * 60 * 1000;
 const PRODUCT_BOOST_COST = 5;
 const PRODUCT_BOOST_DURATION_MS = 24 * 60 * 60 * 1000;
+const STORY_DURATION_MS = 24 * 60 * 60 * 1000;
+const STORY_MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const STORY_MAX_VIDEO_BYTES = 100 * 1024 * 1024;
+
+exports.createUserStory = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  const storyId = String(request.data?.storyId || "");
+  const mediaPath = String(request.data?.mediaPath || "");
+  const type = request.data?.type;
+  const caption = String(request.data?.caption || "").trim();
+  const musicLabel = String(request.data?.musicLabel || "").trim();
+  const mediaExtension = mediaPath.split(".").pop().toLowerCase();
+  const imageExtensions = ["jpg", "jpeg", "png", "webp"];
+  const videoExtensions = ["mp4", "webm", "mov"];
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(storyId) ||
+      !new RegExp(
+        `^stories/${auth.uid}/${storyId}\\.(jpg|jpeg|png|webp|mp4|webm|mov)$`
+      ).test(mediaPath) ||
+      !["image", "video"].includes(type) ||
+      (type === "image" && !imageExtensions.includes(mediaExtension)) ||
+      (type === "video" && !videoExtensions.includes(mediaExtension)) ||
+      caption.length > 500 || musicLabel.length > 80) {
+    throw new HttpsError("invalid-argument", "Choose a valid story photo or video.");
+  }
+  let metadata;
+  try {
+    [metadata] = await getStorage().bucket().file(mediaPath).getMetadata();
+  } catch (error) {
+    if (error.code === 404) {
+      throw new HttpsError("failed-precondition", "Upload the story media first.");
+    }
+    throw error;
+  }
+  const contentType = String(metadata.contentType || "").toLowerCase();
+  const bytes = Number(metadata.size);
+  const validImage = type === "image" &&
+    /^image\/(jpeg|png|webp)$/.test(contentType) && bytes > 0 &&
+    bytes <= STORY_MAX_IMAGE_BYTES;
+  const validVideo = type === "video" &&
+    /^video\/(mp4|webm|quicktime)$/.test(contentType) && bytes > 0 &&
+    bytes <= STORY_MAX_VIDEO_BYTES;
+  if (!validImage && !validVideo) {
+    await getStorage().bucket().file(mediaPath).delete({ ignoreNotFound: true });
+    throw new HttpsError("invalid-argument",
+      "Stories support images up to 10 MB or short videos up to 100 MB.");
+  }
+  const profile = await db.collection("users").doc(auth.uid).get();
+  if (!profile.exists || !["Buyer", "Vendor"].includes(profile.data().role)) {
+    throw new HttpsError("failed-precondition", "Complete your marketplace profile first.");
+  }
+  const createdAt = Timestamp.now();
+  const expiresAt = Timestamp.fromMillis(createdAt.toMillis() + STORY_DURATION_MS);
+  const storyRef = db.collection("users").doc(auth.uid)
+    .collection("stories").doc(storyId);
+  await storyRef.create({
+    storyId,
+    ownerUid: auth.uid,
+    ownerName: String(profile.data().name || auth.token?.name || "Marketplace member").slice(0, 120),
+    mediaPath,
+    type,
+    contentType,
+    size: bytes,
+    caption,
+    musicLabel,
+    createdAt,
+    expiresAt,
+    expired: false,
+    viewsCount: 0
+  });
+  await db.collection("activeStories").doc(auth.uid).set({
+    storyId,
+    ownerUid: auth.uid,
+    ownerName: String(profile.data().name || auth.token?.name || "Marketplace member").slice(0, 120),
+    mediaPath,
+    type,
+    caption,
+    musicLabel,
+    createdAt,
+    expiresAt,
+    expired: false
+  });
+  return { storyId, expiresAtMs: expiresAt.toMillis() };
+});
+
+exports.expireUserStories = onSchedule(
+  { schedule: "every 10 minutes", timeZone: "Etc/UTC", timeoutSeconds: 540 },
+  async () => {
+    const now = Timestamp.now();
+    const snapshot = await db.collectionGroup("stories")
+      .where("expiresAt", "<=", now)
+      .limit(200)
+      .get();
+    const stale = snapshot.docs.filter(doc => doc.data().expired !== true);
+    for (let offset = 0; offset < stale.length; offset += 200) {
+      const batch = db.batch();
+      const chunk = stale.slice(offset, offset + 200);
+      chunk.forEach(doc =>
+        batch.update(doc.ref, {
+          expired: true,
+          expiredAt: FieldValue.serverTimestamp()
+        }));
+      await Promise.all(chunk.map(async doc => {
+        const uid = doc.ref.parent.parent.id;
+        const activeRef = db.collection("activeStories").doc(uid);
+        const active = await activeRef.get();
+        if (active.exists && active.data().storyId === doc.id) batch.delete(activeRef);
+      }));
+      await batch.commit();
+    }
+    logger.info("Expired user stories", { expiredCount: stale.length });
+  }
+);
 const PAID_PRODUCT_BOOST_AMOUNT = 1500;
 const PAID_PRODUCT_BOOST_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
 const STOCK_ALERT_COST = 10;

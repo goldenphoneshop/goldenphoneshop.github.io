@@ -517,6 +517,16 @@ service cloud.firestore {
           || data.boostedAt is timestamp);
     }
 
+    match /{userPath=**}/stories/{storyId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /activeStories/{uid} {
+      allow read: if true;
+      allow write: if false;
+    }
+
     match /users/{userId} {
       allow get: if verifiedAccount();
       allow list: if false;
@@ -573,6 +583,11 @@ service cloud.firestore {
         && request.resource.data.role == resource.data.role
         && request.resource.data.createdAt == resource.data.createdAt;
       allow delete: if false;
+
+      match /stories/{storyId} {
+        allow read: if true;
+        allow write: if false;
+      }
 
       match /pinnedMatches/{matchId} {
         allow read, write: if verifiedAccount() && request.auth.uid == userId
