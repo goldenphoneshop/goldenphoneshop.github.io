@@ -123,3 +123,22 @@ test("story UI and rules preserve live rings while archiving expired stories", (
   assert.match(source, /exports\.expireUserStories = onSchedule/);
   assert.match(source, /expired: true/);
 });
+
+test("all composers share music selection, muted video, and soundtrack playback", () => {
+  for (const picker of [
+    "storyMusicPicker", "communityMusicPicker", "productMusicPicker", "groupMusicPicker"
+  ]) assert.match(html, new RegExp(`id="${picker}"`));
+  assert.match(html, /function renderMusicPicker/);
+  assert.match(html, /function preparePostMusicTrack/);
+  assert.match(html, /Mute Original Video Sound/);
+  assert.match(html, /togglePostMusic/);
+  assert.match(html, /musicTrack: music\.musicTrack/);
+  assert.match(html, /muteOriginalAudio === true/);
+  assert.match(marketSquareHtml, /id="marketProductMusicPicker"/);
+  assert.match(marketSquareHtml, /prepareMarketMusic/);
+  assert.match(marketSquareHtml, /toggleMarketMusic/);
+  assert.match(firestoreRules, /function validMusicTrack/);
+  assert.match(firestoreRules, /affectedKeys\(\)\.hasOnly\(\['musicTrack'\]\)/);
+  assert.match(storageRules, /match \/post-music\/\{userId\}\/\{fileName\}/);
+  assert.match(storageRules, /request\.resource\.size <= 25 \* 1024 \* 1024/);
+});

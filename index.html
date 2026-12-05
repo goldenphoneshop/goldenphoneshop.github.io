@@ -123,6 +123,40 @@
         .story-grid-item video {
             pointer-events: none;
         }
+        .music-picker {
+            border: 1px solid #1f2b47;
+            border-radius: .9rem;
+            background: rgba(11, 15, 25, .75);
+            padding: .75rem;
+        }
+        .music-picker-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: .55rem;
+        }
+        .music-picker audio {
+            width: 100%;
+            height: 2rem;
+        }
+        .post-music-control {
+            display: inline-flex;
+            max-width: 100%;
+            align-items: center;
+            gap: .35rem;
+            overflow: hidden;
+            border: 1px solid rgba(255,215,0,.35);
+            border-radius: 999px;
+            background: rgba(255,215,0,.08);
+            padding: .35rem .65rem;
+            color: #fde68a;
+            font-size: 10px;
+            font-weight: 800;
+        }
+        .post-music-control span {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
         @media (max-width: 640px) {
             #storyViewerDialog {
                 width: 100vw;
@@ -133,6 +167,9 @@
             }
             #storyViewerMedia {
                 height: calc(100dvh - 116px);
+            }
+            .music-picker-grid {
+                grid-template-columns: 1fr;
             }
         }
         .iti {
@@ -930,6 +967,7 @@
                         <div class="border-b border-darkBorder p-3">
                             <textarea id="communityGroupPostText" maxlength="2000" rows="2" placeholder="Post an update for the group…" class="w-full resize-y rounded-lg border border-darkBorder bg-darkBg p-2 text-sm text-white"></textarea>
                             <input id="communityGroupPostMedia" type="file" accept="image/*,video/*" multiple class="hidden">
+                            <div id="groupMusicPicker" class="mt-3"></div>
                             <div class="mt-2 flex items-center justify-between gap-2"><p id="communityGroupPostStatus" class="min-w-0 text-[10px] text-gray-400"></p><button type="button" onclick="publishCommunityGroupPost()" class="rounded-lg gold-gradient-bg px-3 py-2 text-xs font-bold text-black">Publish</button></div>
                         </div>
                         <div id="communityGroupPosts" class="max-h-[70vh] space-y-3 overflow-y-auto p-3"></div>
@@ -1001,6 +1039,7 @@
             <div id="storyComposerPreview" class="mt-3 hidden max-h-80 overflow-hidden rounded-xl bg-black"></div>
             <label class="mt-3 block text-xs font-bold text-gray-300">Caption<textarea id="storyCaptionInput" maxlength="500" rows="3" placeholder="Add a caption…" class="mt-1 w-full resize-y rounded-lg border border-darkBorder bg-darkBg px-3 py-2 text-sm font-normal text-white"></textarea></label>
             <label class="mt-3 block text-xs font-bold text-gray-300">Music badge <span class="font-normal text-gray-500">(optional title/artist)</span><input id="storyMusicInput" maxlength="80" placeholder="Original audio or song title" class="mt-1 w-full rounded-lg border border-darkBorder bg-darkBg px-3 py-2 text-sm font-normal text-white"></label>
+            <div id="storyMusicPicker" class="mt-3"></div>
             <p id="storyComposerStatus" class="mt-3 hidden text-xs" role="status" aria-live="polite"></p>
             <div class="mt-4 flex justify-end gap-2"><button type="button" onclick="closeStoryComposer()" class="rounded-lg border border-darkBorder px-4 py-2 text-xs font-bold text-gray-300">Cancel</button><button id="publishStoryButton" type="submit" class="rounded-lg gold-gradient-bg px-4 py-2 text-xs font-bold text-black">Publish Story</button></div>
         </form>
@@ -1019,7 +1058,7 @@
             </div>
             <div id="storyViewerMedia"></div>
             <div class="absolute bottom-0 left-0 right-0 z-20 bg-gradient-to-t from-black/95 via-black/70 to-transparent p-4 pt-12">
-                <p id="storyViewerMusic" class="mb-2 hidden inline-flex rounded-full border border-white/20 bg-black/45 px-2 py-1 text-[10px] font-bold text-white"><i class="fa-solid fa-music mr-1"></i><span></span></p>
+                <button id="storyViewerMusic" type="button" onclick="togglePostMusic(this)" class="mb-2 hidden inline-flex rounded-full border border-white/20 bg-black/45 px-2 py-1 text-[10px] font-bold text-white"><i class="fa-solid fa-music mr-1"></i><span></span></button>
                 <p id="storyViewerCaption" class="whitespace-pre-wrap break-words text-sm text-white"></p>
                 <div class="mt-3 flex items-center justify-between gap-2"><button type="button" onclick="previousStory()" class="rounded-full bg-white/10 px-4 py-2 text-xs font-bold text-white" aria-label="Previous story"><i class="fa-solid fa-chevron-left"></i> Previous</button><span id="storyViewerCounter" class="text-[10px] text-gray-300"></span><button type="button" onclick="nextStory()" class="rounded-full bg-white/10 px-4 py-2 text-xs font-bold text-white" aria-label="Next story">Next <i class="fa-solid fa-chevron-right"></i></button></div>
             </div>
@@ -1687,6 +1726,7 @@
                     <p id="postMediaHelp" class="mt-2 text-[11px] text-gray-400">Choose as many photos as you need (5 MB each) and one video (up to 1 minute / 50 MB). URLs are not accepted. Uploaded media is stored with your listing.</p>
                     <div id="postMediaPreview" class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3" aria-live="polite"></div>
                     <p id="postMediaStatus" class="mt-2 hidden text-xs text-gray-300" role="status" aria-live="polite"></p>
+                    <div id="productMusicPicker" class="mt-3"></div>
                 </div>
 
                 <div>
@@ -1743,6 +1783,7 @@
                     <div id="communityPostPreview" class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3"></div>
                     <p id="communityPostStatus" class="mt-2 hidden text-xs text-gray-300" role="status" aria-live="polite"></p>
                 </div>
+                <div id="communityMusicPicker"></div>
                 <button id="publishCommunityPostButton" type="submit" class="w-full rounded-xl gold-gradient-bg py-3 text-sm font-extrabold text-black">Publish post</button>
             </form>
         </div>
@@ -2390,6 +2431,14 @@
         let storyViewerStartedAt = 0;
         let storyViewerElapsed = 0;
         let storyViewerPaused = false;
+        let currentPostMusicAudio = null;
+        let currentPostMusicButton = null;
+        const CURATED_MUSIC_TRACKS = Object.freeze([
+            { title: 'Golden Eagle Pulse', artist: 'Golden Eagle Sounds', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3' },
+            { title: 'Victory Drive', artist: 'Golden Eagle Sounds', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3' },
+            { title: 'Market Ambience', artist: 'Golden Eagle Sounds', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3' }
+        ]);
+        const musicPickerSources = new Map();
         const MAX_PROFILE_PHOTO_BYTES = 5 * 1024 * 1024;
         let searchQuery = '';
         let currentAuthTab = 'signin';
@@ -2400,6 +2449,7 @@
         let pendingPhoneProfile = null;
         let allowUnverifiedEmailSession = false;
         let activeProductMedia = [];
+        let activeProductMusicTrack = null;
         let activeProductImageIndex = 0;
         let activeProductDetailId = null;
         let expandedProductImageIndex = 0;
@@ -2564,6 +2614,12 @@
                 document.getElementById('communityGroupPostStatus').textContent =
                     count ? `${count} media file${count === 1 ? '' : 's'} selected.` : '';
             });
+            [
+                'storyMusicPicker',
+                'communityMusicPicker',
+                'productMusicPicker',
+                'groupMusicPicker'
+            ].forEach(renderMusicPicker);
             initializeGoldenAiLauncherDrag();
             ['profileNameInput', 'profileLocationInput', 'profileGenderInput', 'profileAgeRangeInput', 'profileDescriptionInput']
                 .forEach(id => document.getElementById(id).addEventListener('input', updateProfileCompletionStatus));
@@ -3947,15 +4003,19 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     ? `<div data-group-post-media="${doc.id}" class="mt-2 min-h-36 overflow-hidden rounded-lg bg-darkBg"></div>` : '';
                 return `<article class="rounded-xl border border-darkBorder bg-darkBg p-3" data-group-post="${doc.id}">
                     <div class="flex items-center gap-2">${renderCommunityGroupAvatar(selectedCommunityGroup, 'h-8 w-8')}<div class="min-w-0"><p class="truncate text-xs font-bold text-white">${escapeHtml(post.ownerName || 'Member')}</p><p class="truncate text-[10px] text-blue-200">${escapeHtml(selectedCommunityGroup?.name || post.groupName || 'Community Group')}</p></div></div>
+                    ${typeof renderPostMusicControl === 'function'
+                        ? renderPostMusicControl(post.musicTrack) : ''}
                     <p class="mt-2 whitespace-pre-wrap text-xs text-gray-300">${escapeHtml(post.text || '')}</p>${media}
                     <div class="mt-2 flex flex-wrap gap-2"><button onclick="likeCommunityGroupPost('${doc.id}',this)" class="rounded border border-gold/30 px-2 py-1 text-[10px] font-bold text-gold">Like · ${Number(post.likesCount) || 0}</button><button onclick="shareCommunityGroupPost('${doc.id}')" class="rounded border border-darkBorder px-2 py-1 text-[10px] text-gray-300">Share</button><button onclick="downloadCommunityGroupPost('${doc.id}')" class="rounded border border-darkBorder px-2 py-1 text-[10px] text-gray-300">Download</button><button onclick="openCommunityGroupComment('${doc.id}')" class="rounded border border-blue-400/30 px-2 py-1 text-[10px] text-blue-200">Comments · ${Number(post.commentsCount) || 0}</button>${selectedCommunityGroupMembership?.role === 'admin' ? `<button onclick="deleteCommunityGroupContent('post','${doc.id}')" class="rounded border border-red-400/30 px-2 py-1 text-[10px] text-red-300">Delete</button>` : ''}</div>
                     <div id="groupComments_${doc.id}" class="mt-2 space-y-2"></div>
                 </article>`;
             }).join('') || '<p class="text-xs text-gray-500">No posts in this group yet.</p>';
-            docs.forEach(doc => loadCommunityGroupPostMedia(doc.id, doc.data().media || []));
+            docs.forEach(doc => loadCommunityGroupPostMedia(
+                doc.id, doc.data().media || [], doc.data().musicTrack
+            ));
         }
 
-        async function loadCommunityGroupPostMedia(postId, media) {
+        async function loadCommunityGroupPostMedia(postId, media, musicTrack = null) {
             const target = document.querySelector(`[data-group-post-media="${CSS.escape(postId)}"]`);
             if (!target) return;
             target.replaceChildren();
@@ -3965,7 +4025,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     const element = document.createElement(item.type === 'video' ? 'video' : 'img');
                     element.src = url;
                     element.className = 'mb-2 max-h-96 w-full object-contain';
-                    if (item.type === 'video') { element.controls = true; element.playsInline = true; }
+                    if (item.type === 'video') {
+                        element.controls = true;
+                        element.playsInline = true;
+                        element.muted = musicTrack?.muteOriginalAudio === true;
+                    }
                     else element.alt = 'Group post media';
                     target.appendChild(element);
                 } catch (error) { console.error('Unable to load group media.', error); }
@@ -3981,7 +4045,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (!files.length || files.length > 10) return showToast('Choose between 1 and 10 photos/videos.', 'error');
             const status = document.getElementById('communityGroupPostStatus');
             const uploaded = [];
+            let uploadedMusicRef = null;
             try {
+                const music = await preparePostMusicTrack('groupMusicPicker');
+                uploadedMusicRef = music.storageRef;
                 const media = [];
                 for (const file of files) {
                     if ((!file.type.startsWith('image/') && !file.type.startsWith('video/')) ||
@@ -4000,6 +4067,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     text: document.getElementById('communityGroupPostText').value.trim(),
                     media
                 });
+                if (music.musicTrack) {
+                    await firebaseFirestore.collection('communityGroups')
+                        .doc(selectedCommunityGroup.id).collection('posts')
+                        .doc(created.data.postId).update({ musicTrack: music.musicTrack });
+                }
                 const urls = await Promise.all(media.map(item =>
                     firebaseStorage.ref(item.path).getDownloadURL()));
                 const mirrorId = `group_${selectedCommunityGroup.id.slice(6)}_${created.data.postId}`;
@@ -4015,6 +4087,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     mediaOwnerName: currentUser.name || 'Marketplace member',
                     groupId: selectedCommunityGroup.id,
                     groupName: selectedCommunityGroup.name,
+                    ...(music.musicTrack ? { musicTrack: music.musicTrack } : {}),
                     ...(selectedCommunityGroup.groupPhotoURL
                         ? { groupPhotoURL: selectedCommunityGroup.groupPhotoURL } : {}),
                     groupPostId: created.data.postId,
@@ -4025,6 +4098,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 status.textContent = 'Group post published.';
             } catch (error) {
                 uploaded.forEach(ref => ref.delete().catch(() => {}));
+                if (uploadedMusicRef) uploadedMusicRef.delete().catch(() => {});
                 status.textContent = error.message || 'Group post could not be published.';
             }
         }
@@ -4603,7 +4677,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 ? post.videoUrl
                 : '';
             const media = videoUrl
-                ? `<video src="${escapeHtml(videoUrl)}" controls playsinline preload="metadata" class="max-h-96 w-full rounded-lg bg-black object-contain"></video>`
+                ? `<video src="${escapeHtml(videoUrl)}" controls playsinline preload="metadata" ${post.musicTrack?.muteOriginalAudio === true ? 'muted' : ''} class="max-h-96 w-full rounded-lg bg-black object-contain"></video>`
                 : images.map((url, index) =>
                     `<img src="${escapeHtml(url)}" alt="Photo ${index + 1} shared by ${escapeHtml(post.mediaOwnerName || post.ownerName || 'member')}" loading="lazy" class="max-h-96 w-full rounded-lg bg-black object-contain">`
                 ).join('');
@@ -4658,6 +4732,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     </div>
                     ${reshareNote}
                     ${groupBadge}
+                    ${typeof renderPostMusicControl === 'function'
+                        ? renderPostMusicControl(post.musicTrack) : ''}
                     ${media ? `<div class="space-y-2">${media}</div>` : '<p class="rounded-lg bg-darkBg p-4 text-xs text-gray-400">This media is unavailable.</p>'}
                     ${post.caption ? `<p class="mt-3 whitespace-pre-wrap break-words text-sm text-gray-200">${escapeHtml(post.caption)}</p>` : ''}
                     <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-darkBorder pt-3">
@@ -6584,6 +6660,156 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             updateProfileCompletionStatus();
         }
 
+        function renderMusicPicker(id) {
+            const target = document.getElementById(id);
+            if (!target || target.dataset.ready === 'true') return;
+            target.dataset.ready = 'true';
+            target.className = 'music-picker';
+            target.innerHTML = `
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                    <div><p class="text-xs font-extrabold text-white"><i class="fa-solid fa-music mr-1 text-gold"></i>Music & Sound Track</p><p class="mt-1 text-[10px] text-gray-400">Optional. Choose a library track, paste an HTTPS audio URL, or upload an audio clip.</p></div>
+                    <label class="flex items-center gap-2 text-[10px] font-bold text-gray-200"><input type="checkbox" data-music-mute class="accent-gold">Mute Original Video Sound</label>
+                </div>
+                <div class="music-picker-grid mt-3">
+                    <label class="text-[10px] font-bold text-gray-300">Search library<input type="search" data-music-search placeholder="Search title or artist…" class="mt-1 w-full rounded-lg border border-darkBorder bg-darkBg px-2 py-2 text-xs text-white"></label>
+                    <label class="text-[10px] font-bold text-gray-300">Curated soundtrack<select data-music-curated class="mt-1 w-full rounded-lg border border-darkBorder bg-darkBg px-2 py-2 text-xs text-white"><option value="">No library track</option>${CURATED_MUSIC_TRACKS.map((track, index) => `<option value="${index}">${escapeHtml(track.title)} — ${escapeHtml(track.artist)}</option>`).join('')}</select></label>
+                    <label class="text-[10px] font-bold text-gray-300">Online audio URL<input type="url" data-music-url placeholder="https://…/track.mp3" class="mt-1 w-full rounded-lg border border-darkBorder bg-darkBg px-2 py-2 text-xs text-white"></label>
+                    <label class="text-[10px] font-bold text-gray-300">Upload audio clip<input type="file" data-music-file accept="audio/mpeg,audio/mp4,audio/wav,audio/webm,audio/ogg" class="mt-1 block w-full text-[10px] text-gray-300"></label>
+                    <label class="text-[10px] font-bold text-gray-300">Track title<input type="text" data-music-title maxlength="80" placeholder="Track or sound name" class="mt-1 w-full rounded-lg border border-darkBorder bg-darkBg px-2 py-2 text-xs text-white"></label>
+                    <label class="text-[10px] font-bold text-gray-300">Artist / source<input type="text" data-music-artist maxlength="80" placeholder="Optional" class="mt-1 w-full rounded-lg border border-darkBorder bg-darkBg px-2 py-2 text-xs text-white"></label>
+                </div>
+                <p data-music-status class="mt-2 text-[10px] text-gray-400" aria-live="polite">Choose one source. Uploaded clips are limited to 25 MB.</p>`;
+            const curated = target.querySelector('[data-music-curated]');
+            target.querySelector('[data-music-search]').addEventListener('input', event => {
+                const query = event.target.value.trim().toLowerCase();
+                curated.innerHTML = `<option value="">No library track</option>${CURATED_MUSIC_TRACKS
+                    .map((track, index) => ({ track, index }))
+                    .filter(({ track }) => `${track.title} ${track.artist}`.toLowerCase().includes(query))
+                    .map(({ track, index }) => `<option value="${index}">${escapeHtml(track.title)} — ${escapeHtml(track.artist)}</option>`)
+                    .join('')}`;
+            });
+            curated.addEventListener('change', () => {
+                const track = CURATED_MUSIC_TRACKS[Number(curated.value)];
+                if (!track) return;
+                target.querySelector('[data-music-title]').value = track.title;
+                target.querySelector('[data-music-artist]').value = track.artist;
+                target.querySelector('[data-music-url]').value = track.url;
+                target.querySelector('[data-music-file]').value = '';
+                musicPickerSources.set(id, 'curated');
+            });
+            target.querySelector('[data-music-url]').addEventListener('input', () => {
+                target.querySelector('[data-music-curated]').value = '';
+                target.querySelector('[data-music-file]').value = '';
+                musicPickerSources.set(id, 'url');
+            });
+            target.querySelector('[data-music-file]').addEventListener('change', () => {
+                target.querySelector('[data-music-curated]').value = '';
+                target.querySelector('[data-music-url]').value = '';
+                musicPickerSources.set(id, 'upload');
+            });
+        }
+
+        function validPostMusicUrl(value) {
+            const url = String(value || '').trim();
+            if (!url) return '';
+            const parsed = new URL(url);
+            if (!/^https:$/.test(parsed.protocol) || url.length > 4096) {
+                throw new Error('Use an HTTPS music or sound URL.');
+            }
+            return url;
+        }
+
+        async function preparePostMusicTrack(id) {
+            const target = document.getElementById(id);
+            if (!target) return { musicTrack: null, storageRef: null };
+            const sourceType = musicPickerSources.get(id) || 'url';
+            const file = target.querySelector('[data-music-file]').files[0] || null;
+            const titleInput = target.querySelector('[data-music-title]');
+            const artistInput = target.querySelector('[data-music-artist]');
+            const muteOriginalAudio = target.querySelector('[data-music-mute]').checked === true;
+            let url = validPostMusicUrl(target.querySelector('[data-music-url]').value);
+            let storageRef = null;
+            let resolvedSource = sourceType;
+            if (file) {
+                if (!/^audio\/(mpeg|mp3|mp4|wav|x-wav|webm|ogg)$/.test(file.type) ||
+                    file.size <= 0 || file.size > 25 * 1024 * 1024) {
+                    throw new Error('Upload an audio clip up to 25 MB (MP3, MP4, WAV, WebM, or OGG).');
+                }
+                if (!currentUser) throw new Error('Sign in before uploading a sound track.');
+                const extension = String(file.name.split('.').pop() || 'mp3')
+                    .replace(/[^A-Za-z0-9]/g, '').slice(0, 8) || 'mp3';
+                storageRef = firebaseStorage.ref(
+                    `post-music/${currentUser.uid}/${crypto.randomUUID().replace(/-/g, '')}.${extension}`
+                );
+                await storageRef.put(file, { contentType: file.type });
+                url = await storageRef.getDownloadURL();
+                resolvedSource = 'upload';
+            } else if (!url && muteOriginalAudio) {
+                resolvedSource = 'none';
+            } else if (!url) {
+                return { musicTrack: null, storageRef: null };
+            }
+            return {
+                musicTrack: {
+                    title: titleInput.value.trim().slice(0, 80) ||
+                        (resolvedSource === 'none' ? 'Original sound muted' : 'Custom soundtrack'),
+                    artist: artistInput.value.trim().slice(0, 80),
+                    url,
+                    sourceType: resolvedSource,
+                    muteOriginalAudio
+                },
+                storageRef
+            };
+        }
+
+        function stopPostMusic() {
+            if (currentPostMusicAudio) {
+                currentPostMusicAudio.pause();
+                currentPostMusicAudio.src = '';
+                currentPostMusicAudio = null;
+            }
+            if (currentPostMusicButton) {
+                currentPostMusicButton.innerHTML =
+                    '<i class="fa-solid fa-play mr-1"></i><span>Play soundtrack</span>';
+                currentPostMusicButton = null;
+            }
+        }
+
+        function togglePostMusic(button) {
+            const url = String(button.dataset.musicUrl || '');
+            if (!/^https:\/\//i.test(url)) return;
+            if (currentPostMusicButton === button && currentPostMusicAudio) {
+                if (currentPostMusicAudio.paused) currentPostMusicAudio.play().catch(() => {});
+                else {
+                    currentPostMusicAudio.pause();
+                    button.innerHTML = '<i class="fa-solid fa-play mr-1"></i><span>Play soundtrack</span>';
+                }
+                return;
+            }
+            stopPostMusic();
+            const audio = new Audio(url);
+            audio.loop = true;
+            currentPostMusicAudio = audio;
+            currentPostMusicButton = button;
+            button.innerHTML = '<i class="fa-solid fa-pause mr-1"></i><span>Pause soundtrack</span>';
+            audio.play().catch(error => {
+                console.error('Unable to play soundtrack.', error);
+                stopPostMusic();
+                button.innerHTML = '<i class="fa-solid fa-play mr-1"></i><span>Try soundtrack</span>';
+            });
+            audio.addEventListener('ended', stopPostMusic, { once: true });
+        }
+
+        function renderPostMusicControl(track) {
+            if (!track?.url) {
+                return track?.muteOriginalAudio
+                    ? '<span class="post-music-control"><i class="fa-solid fa-volume-xmark"></i><span>Original video sound muted</span></span>'
+                    : '';
+            }
+            const label = [track.title, track.artist].filter(Boolean).join(' · ');
+            return `<button type="button" class="post-music-control" onclick="event.stopPropagation(); togglePostMusic(this)" data-music-url="${escapeHtml(track.url)}" title="${escapeHtml(label)}"><i class="fa-solid fa-play mr-1"></i><span>${escapeHtml(label || 'Play soundtrack')}</span></button>`;
+        }
+
         function subscribeActiveStories() {
             if (activeStoriesUnsubscribe) activeStoriesUnsubscribe();
             const now = firebase.firestore.Timestamp.now();
@@ -6727,6 +6953,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const button = document.getElementById('publishStoryButton');
             if (!file) return;
             let uploadedRef = null;
+            let uploadedMusicRef = null;
             button.disabled = true;
             status.classList.remove('hidden', 'text-green-300');
             status.classList.add('text-blue-200');
@@ -6744,6 +6971,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     `stories/${currentUser.uid}/${storyId}.${extension}`
                 );
                 await uploadedRef.put(file, { contentType: file.type });
+                const music = await preparePostMusicTrack('storyMusicPicker');
+                uploadedMusicRef = music.storageRef;
                 await firebaseFunctions.httpsCallable('createUserStory')({
                     storyId,
                     mediaPath: uploadedRef.fullPath,
@@ -6751,6 +6980,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     caption: document.getElementById('storyCaptionInput').value.trim(),
                     musicLabel: document.getElementById('storyMusicInput').value.trim()
                 });
+                if (music.musicTrack) {
+                    await firebaseFirestore.collection('users').doc(currentUser.uid)
+                        .collection('stories').doc(storyId).update({
+                            musicTrack: music.musicTrack
+                        });
+                }
                 status.textContent = 'Story published for 24 hours.';
                 status.classList.remove('text-blue-200');
                 status.classList.add('text-green-300');
@@ -6763,6 +6998,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             } catch (error) {
                 console.error('Unable to publish story.', error);
                 if (uploadedRef) await uploadedRef.delete().catch(() => {});
+                if (uploadedMusicRef) await uploadedMusicRef.delete().catch(() => {});
                 status.textContent = error.message || 'The story could not be published.';
                 status.classList.remove('text-blue-200');
                 status.classList.add('text-red-300');
@@ -6843,8 +7079,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 : `Archived · ${new Date(storyTimestampMs(story.createdAt)).toLocaleDateString()}`;
             document.getElementById('storyViewerCaption').textContent = story.caption || '';
             const music = document.getElementById('storyViewerMusic');
-            music.classList.toggle('hidden', !story.musicLabel);
-            music.querySelector('span').textContent = story.musicLabel || '';
+            const track = story.musicTrack;
+            music.classList.toggle('hidden', !track?.url);
+            music.dataset.musicUrl = track?.url || '';
+            music.querySelector('span').textContent =
+                [track?.title || story.musicLabel, track?.artist].filter(Boolean).join(' · ');
+            if (media.tagName === 'VIDEO') media.muted = track?.muteOriginalAudio === true;
             document.getElementById('storyViewerCounter').textContent =
                 `${storyViewerIndex + 1} / ${storyViewerItems.length}`;
             const progress = document.getElementById('storyViewerProgress');
@@ -6884,6 +7124,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         function closeStoryViewer() {
             clearInterval(storyViewerTimer);
+            stopPostMusic();
             storyViewerTimer = null;
             const video = document.querySelector('#storyViewerMedia video');
             if (video) video.pause();
@@ -10266,10 +10507,13 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const postRef = firebaseFirestore.collection('communityPosts').doc();
             const uploadedRefs = [];
             const media = [];
+            let uploadedMusicRef = null;
             communityPostSubmitting = true;
             button.disabled = true;
             button.textContent = 'Uploading media…';
             try {
+                const music = await preparePostMusicTrack('communityMusicPicker');
+                uploadedMusicRef = music.storageRef;
                 for (let index = 0; index < files.length; index += 1) {
                     const file = files[index];
                     const extension = (file.name.split('.').pop() || 'media')
@@ -10301,6 +10545,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     videoUrl,
                     mediaOwnerUid: currentUser.uid,
                     mediaOwnerName: currentUser.name.slice(0, 120),
+                    ...(music.musicTrack ? { musicTrack: music.musicTrack } : {}),
                     createdAt: firebase.firestore.FieldValue.serverTimestamp()
                 });
                 closeCommunityPostModal();
@@ -10312,6 +10557,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         console.error('Unable to remove incomplete community media.', cleanupError)
                     )
                 ));
+                if (uploadedMusicRef) await uploadedMusicRef.delete().catch(() => {});
                 status.textContent = error.message || 'Your post could not be published. Check Firebase Storage and Firestore rules.';
                 status.classList.remove('hidden');
                 showToast('Your post could not be published. Check your connection and Firebase setup.', 'error');
@@ -10346,6 +10592,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     mediaOwnerName: post.mediaOwnerName,
                     repostOf: sourceRef.id,
                     repostOwnerUid: post.ownerUid,
+                    ...(post.musicTrack ? { musicTrack: post.musicTrack } : {}),
                     createdAt: firebase.firestore.FieldValue.serverTimestamp()
                 });
                 showToast('Post reshared to the community feed and your profile.', 'success');
@@ -10597,6 +10844,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const submitButton = document.querySelector('#postProductForm button[type="submit"]');
             const status = document.getElementById('postMediaStatus');
             const uploadedRefs = [];
+            let uploadedMusicRef = null;
+            let musicSelection = { musicTrack: null, storageRef: null };
             submitButton.disabled = true;
             submitButton.textContent = 'Uploading product media…';
             status.textContent = `Uploading ${files.length} file${files.length === 1 ? '' : 's'}…`;
@@ -10605,6 +10854,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const productId = `prod-${Date.now()}`;
             const uploadedMedia = [];
             try {
+                musicSelection = await preparePostMusicTrack('productMusicPicker');
+                uploadedMusicRef = musicSelection.storageRef;
                 for (let index = 0; index < files.length; index += 1) {
                     const file = files[index];
                     if (file.type.startsWith('video/')) {
@@ -10636,6 +10887,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         console.error('Unable to clean up an incomplete product upload.', cleanupError)
                     )
                 ));
+                if (uploadedMusicRef) uploadedMusicRef.delete().catch(() => {});
                 status.textContent = '';
                 status.classList.add('hidden');
                 submitButton.disabled = false;
@@ -10646,6 +10898,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
             const imageUrls = uploadedMedia.filter(media => media.type === 'image').map(media => media.url);
             const videoUrl = uploadedMedia.find(media => media.type === 'video')?.url || '';
+            const music = musicSelection;
             const newProd = {
                 id: productId,
                 title: document.getElementById('postTitle').value.trim(),
@@ -10668,6 +10921,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 await firebaseFunctions.httpsCallable('publishMarketplaceProduct')({
                     product: newProd
                 });
+                if (music.musicTrack) {
+                    await firebaseFirestore.collection('products').doc(productId).update({
+                        musicTrack: music.musicTrack
+                    });
+                    newProd.musicTrack = music.musicTrack;
+                }
             } catch (error) {
                 console.error('Unable to publish the shared product listing.', error);
                 await Promise.all(uploadedRefs.map(storageRef =>
@@ -10675,6 +10934,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         console.error('Unable to clean up unpublished product media.', cleanupError)
                     )
                 ));
+                if (uploadedMusicRef) uploadedMusicRef.delete().catch(() => {});
                 submitButton.disabled = false;
                 submitButton.textContent = 'Publish Product Listing';
                 showToast('Product could not be published to the shared marketplace. Check your connection and Firebase setup.', 'error');
@@ -11572,11 +11832,13 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 .filter(media => media.type === 'image')
                 .map(media => media.url);
             activeProductImageIndex = 0;
+            activeProductMusicTrack = prod.musicTrack || null;
             activeProductTitle = prod.title;
             const container = document.getElementById('detailContent');
             container.innerHTML = `
                 <div class="bg-darkBg rounded-xl overflow-hidden border border-darkBorder p-2">
                     <div id="productMediaDisplay"></div>
+                    <div id="productMediaMusic" class="mt-2">${renderPostMusicControl(activeProductMusicTrack)}</div>
                     <div id="productImageGallery" class="hidden mt-3">
                         <div class="flex items-center justify-between mb-2">
                             <span class="text-xs text-gray-400">Product photos and video</span>
@@ -13141,7 +13403,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (!display || activeProductMedia.length === 0) return;
             const selectedMedia = activeProductMedia[activeProductImageIndex];
             if (selectedMedia.type === 'video') {
-                display.innerHTML = `<video src="${escapeHtml(selectedMedia.url)}" controls playsinline preload="metadata" class="max-h-[65vh] w-full rounded-lg bg-black object-contain" aria-label="${escapeHtml(activeProductTitle)} product video"></video>`;
+                display.innerHTML = `<video src="${escapeHtml(selectedMedia.url)}" controls playsinline preload="metadata" ${activeProductMusicTrack?.muteOriginalAudio === true ? 'muted' : ''} class="max-h-[65vh] w-full rounded-lg bg-black object-contain" aria-label="${escapeHtml(activeProductTitle)} product video"></video>`;
             } else {
                 display.innerHTML = `<img id="detailProductImage" src="${escapeHtml(selectedMedia.url)}" alt="${escapeHtml(activeProductTitle)} - photo" class="w-full max-h-[65vh] object-contain rounded-lg cursor-zoom-in" onclick="openImageViewer()" onerror="this.onerror=null;this.src='https://placehold.co/500x350/131b2e/ffd700?text=GSM+Item'">`;
             }

@@ -71,6 +71,22 @@ service cloud.firestore {
             && value.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$')));
     }
 
+    function validMusicTrack(track) {
+      return track is map
+        && track.keys().hasOnly([
+          'title', 'artist', 'url', 'sourceType', 'muteOriginalAudio'
+        ])
+        && track.title is string
+        && track.title.size() <= 80
+        && track.artist is string
+        && track.artist.size() <= 80
+        && track.url is string
+        && track.url.size() <= 4096
+        && (track.url.size() == 0 || track.url.matches('^https://.*$'))
+        && track.sourceType in ['curated', 'url', 'upload', 'none']
+        && track.muteOriginalAudio is bool;
+    }
+
     match /footballChannels/{channelId} {
       allow read: if true;
       allow create: if verifiedAccount()
@@ -586,7 +602,11 @@ service cloud.firestore {
 
       match /stories/{storyId} {
         allow read: if true;
-        allow write: if false;
+        allow create, delete: if false;
+        allow update: if verifiedAccount()
+          && request.auth.uid == userId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['musicTrack'])
+          && validMusicTrack(request.resource.data.musicTrack);
       }
 
       match /pinnedMatches/{matchId} {
@@ -740,14 +760,10 @@ service cloud.firestore {
     match /products/{productId} {
       allow read: if true;
       allow create, delete: if false;
-      allow update: if false
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-          'boosted',
-          'boostExpiresAt',
-          'boostedBy',
-          'boostedAt',
-          'boostedUntil'
-        ]);
+      allow update: if verifiedAccount()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['musicTrack'])
+        && resource.data.ownerUid == request.auth.uid
+        && validMusicTrack(request.resource.data.musicTrack);
     }
 
     match /marketplaceBoostPayments/{txRef} {
@@ -776,6 +792,7 @@ service cloud.firestore {
           'groupPostId',
           'repostOf',
           'repostOwnerUid',
+          'musicTrack',
           'createdAt'
         ])
         && data.id == postId
@@ -792,6 +809,8 @@ service cloud.firestore {
         && data.mediaOwnerUid is string
         && data.mediaOwnerName is string
         && data.mediaOwnerName.size() <= 120
+        && (!data.keys().hasAny(['musicTrack'])
+          || validMusicTrack(data.musicTrack))
         && (!data.keys().hasAny(['groupId'])
           || (data.groupId is string
             && data.groupId.matches('^group_[a-f0-9]{32}$')
@@ -1177,7 +1196,12 @@ service cloud.firestore {
 
       match /posts/{postId} {
         allow read: if true;
-        allow write: if false;
+        allow create, delete: if false;
+        allow update: if verifiedAccount()
+          && approvedGroupMember(groupId)
+          && resource.data.ownerUid == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['musicTrack'])
+          && validMusicTrack(request.resource.data.musicTrack);
 
         match /comments/{commentId} {
           allow read: if true;

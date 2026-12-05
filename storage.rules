@@ -70,6 +70,20 @@ service firebase.storage {
       allow delete: if verifiedAccount() && request.auth.uid == userId;
     }
 
+    match /post-music/{userId}/{fileName} {
+      allow read: if true;
+      allow create: if verifiedAccount()
+        && request.auth.uid == userId
+        && fileName.matches('^[A-Za-z0-9_-]+\\.(mp3|m4a|wav|webm|ogg)$')
+        && request.resource.size > 0
+        && request.resource.size <= 25 * 1024 * 1024
+        && request.resource.contentType.matches(
+          '^audio/(mpeg|mp3|mp4|wav|x-wav|webm|ogg)$'
+        );
+      allow update: if false;
+      allow delete: if verifiedAccount() && request.auth.uid == userId;
+    }
+
     match /product-discussions/{productId}/voice/{userId}/{fileName} {
       allow read: if true;
       allow create: if request.auth != null
