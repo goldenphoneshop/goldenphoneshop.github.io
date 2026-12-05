@@ -1061,19 +1061,29 @@
         </form>
     </div>
 
-    <div id="storyComposerModal" class="fixed inset-0 z-[98] hidden items-center justify-center overflow-y-auto bg-black/80 p-4" role="dialog" aria-modal="true" aria-labelledby="storyComposerHeading" onclick="if (event.target === this) closeStoryComposer()">
-        <form id="storyComposerForm" class="my-6 w-full max-w-lg rounded-2xl border border-darkBorder bg-darkCard p-4 shadow-2xl" onsubmit="publishUserStory(event)">
-            <div class="flex items-start justify-between gap-3">
-                <div><h2 id="storyComposerHeading" class="text-lg font-extrabold text-white">Post a 24-Hour Story</h2><p class="mt-1 text-xs text-gray-400">The ring expires after 24 hours. Your Story stays in your permanent profile archive.</p></div>
-                <button type="button" onclick="closeStoryComposer()" class="rounded-lg p-2 text-gray-400 hover:text-white" aria-label="Close story composer"><i class="fa-solid fa-xmark"></i></button>
+    <div id="storyComposerModal" class="fixed inset-0 z-[98] hidden bg-black" role="dialog" aria-modal="true" aria-label="Post a 24-hour story">
+        <form id="storyComposerForm" class="mx-auto flex h-full w-full max-w-md flex-col bg-black" onsubmit="publishUserStory(event)">
+            <header class="flex items-center justify-between bg-gradient-to-b from-black/95 to-transparent p-3 pb-8">
+                <button type="button" onclick="closeStoryComposer()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-white" aria-label="Back"><i class="fa-solid fa-arrow-left"></i></button>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="openStoryMusicPicker()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-gold" aria-label="Music"><i class="fa-solid fa-music"></i></button>
+                    <button type="button" onclick="openStoryCropPreview()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-white" aria-label="Crop"><i class="fa-solid fa-crop-simple"></i></button>
+                    <button type="button" onclick="openStoryStickerPreview()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-white" aria-label="Emoji or sticker"><i class="fa-regular fa-face-smile"></i></button>
+                </div>
+            </header>
+            <div id="storyComposerPreview" class="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-black"><p class="text-xs text-gray-500">Choose a photo or video</p></div>
+            <div class="border-t border-white/10 bg-[#111318] px-3 pb-3 pt-2">
+                <div id="storyEditorThumbnails" class="mb-2 flex max-w-full gap-2 overflow-x-auto pb-1"></div>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="document.getElementById('storyMediaInput').click()" class="grid h-8 w-8 flex-shrink-0 place-items-center rounded-full bg-white/10 text-sm text-white" aria-label="Add story media"><i class="fa-solid fa-plus"></i></button>
+                    <input id="storyCaptionInput" maxlength="500" placeholder="Add caption" class="min-w-0 flex-1 rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-sm text-white placeholder:text-gray-500">
+                    <button id="publishStoryButton" type="submit" class="grid h-10 w-10 flex-shrink-0 place-items-center rounded-full bg-gold text-black" aria-label="Publish story"><i class="fa-solid fa-check"></i></button>
+                </div>
+                <p id="storyComposerStatus" class="mt-1 min-h-4 text-[10px] text-gray-400" role="status" aria-live="polite"></p>
             </div>
-            <div class="mt-4"><label for="storyMediaInput" class="block text-xs font-bold text-gray-300">Photo or short video <span class="font-normal text-gray-500">(video up to 60 seconds)</span></label><input id="storyMediaInput" required type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" class="mt-2 block w-full text-xs text-gray-300 file:mr-3 file:rounded-lg file:border-0 file:bg-gold file:px-3 file:py-2 file:text-xs file:font-bold file:text-black" onchange="previewStoryMedia(event)"></div>
-            <div id="storyComposerPreview" class="mt-3 hidden max-h-80 overflow-hidden rounded-xl bg-black"></div>
-            <label class="mt-3 block text-xs font-bold text-gray-300">Caption<textarea id="storyCaptionInput" maxlength="500" rows="3" placeholder="Add a caption…" class="mt-1 w-full resize-y rounded-lg border border-darkBorder bg-darkBg px-3 py-2 text-sm font-normal text-white"></textarea></label>
-            <label class="mt-3 block text-xs font-bold text-gray-300">Music badge <span class="font-normal text-gray-500">(optional title/artist)</span><input id="storyMusicInput" maxlength="80" placeholder="Original audio or song title" class="mt-1 w-full rounded-lg border border-darkBorder bg-darkBg px-3 py-2 text-sm font-normal text-white"></label>
-            <div id="storyMusicPicker" class="mt-3"></div>
-            <p id="storyComposerStatus" class="mt-3 hidden text-xs" role="status" aria-live="polite"></p>
-            <div class="mt-4 flex justify-end gap-2"><button type="button" onclick="closeStoryComposer()" class="rounded-lg border border-darkBorder px-4 py-2 text-xs font-bold text-gray-300">Cancel</button><button id="publishStoryButton" type="submit" class="rounded-lg gold-gradient-bg px-4 py-2 text-xs font-bold text-black">Publish Story</button></div>
+            <input id="storyMediaInput" required type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" class="hidden" onchange="previewStoryMedia(event)">
+            <input id="storyMusicInput" type="hidden">
+            <div id="storyMusicPicker" class="hidden"></div>
         </form>
     </div>
 
@@ -2797,6 +2807,8 @@
             renderCart();
             if (new URLSearchParams(location.search).get('groups') === '1') {
                 window.setTimeout(openCommunityGroupsPage, 0);
+            } else if (new URLSearchParams(location.search).get('story') === 'create') {
+                window.setTimeout(openStoryComposer, 0);
             } else if (new URLSearchParams(location.search).get('group')) {
                 const groupId = new URLSearchParams(location.search).get('group');
                 window.setTimeout(async () => {
@@ -7276,11 +7288,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const form = document.getElementById('storyComposerForm');
             form.reset();
             document.getElementById('storyComposerPreview').replaceChildren();
-            document.getElementById('storyComposerPreview').classList.add('hidden');
             document.getElementById('storyComposerStatus').classList.add('hidden');
             const modal = document.getElementById('storyComposerModal');
             modal.classList.remove('hidden');
             modal.classList.add('flex');
+            requestAnimationFrame(() => document.getElementById('storyMediaInput').click());
         }
 
         function closeStoryComposer() {
@@ -7289,6 +7301,42 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             modal.classList.remove('flex');
             if (storyPreviewUrl) URL.revokeObjectURL(storyPreviewUrl);
             storyPreviewUrl = null;
+        }
+
+        function openStoryMusicPicker() {
+            const picker = document.getElementById('storyMusicPicker');
+            picker.classList.remove('hidden');
+            picker.classList.add('fixed', 'inset-x-0', 'bottom-0', 'z-[130]', 'max-h-[70vh]', 'overflow-y-auto', 'rounded-t-2xl', 'bg-darkCard', 'p-4');
+            if (!picker.querySelector('[data-story-music-close]')) {
+                const close = document.createElement('button');
+                close.type = 'button';
+                close.dataset.storyMusicClose = 'true';
+                close.className = 'absolute right-3 top-3 rounded-full bg-white/10 px-2 py-1 text-white';
+                close.textContent = '×';
+                close.onclick = () => picker.classList.add('hidden');
+                picker.prepend(close);
+            }
+        }
+
+        function openStoryCropPreview() {
+            const media = document.querySelector('#storyComposerPreview img');
+            if (!media) return showToast('Crop controls are available for story photos.', 'info');
+            const cropped = media.dataset.cropped === 'true';
+            media.dataset.cropped = cropped ? 'false' : 'true';
+            media.className = cropped
+                ? 'max-h-full max-w-full object-contain'
+                : 'h-full w-full object-cover';
+        }
+
+        function openStoryStickerPreview() {
+            const preview = document.getElementById('storyComposerPreview');
+            const existing = preview.querySelector('[data-story-sticker]');
+            if (existing) return existing.remove();
+            const sticker = document.createElement('span');
+            sticker.dataset.storySticker = 'true';
+            sticker.className = 'absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-gold px-3 py-1 text-xs font-black text-black';
+            sticker.textContent = 'NEW';
+            preview.appendChild(sticker);
         }
 
         async function validateStoryVideo(file) {
@@ -7315,7 +7363,6 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const preview = document.getElementById('storyComposerPreview');
             const status = document.getElementById('storyComposerStatus');
             preview.replaceChildren();
-            preview.classList.add('hidden');
             status.classList.add('hidden');
             if (storyPreviewUrl) URL.revokeObjectURL(storyPreviewUrl);
             storyPreviewUrl = null;
@@ -7330,14 +7377,22 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 storyPreviewUrl = URL.createObjectURL(file);
                 const media = document.createElement(video ? 'video' : 'img');
                 media.src = storyPreviewUrl;
-                media.className = 'max-h-80 w-full object-contain';
+                media.className = 'max-h-full max-w-full object-contain';
                 if (video) {
                     media.controls = true;
                     media.muted = true;
                     media.playsInline = true;
                 }
                 preview.appendChild(media);
-                preview.classList.remove('hidden');
+                preview.replaceChildren(media);
+                const thumb = document.getElementById('storyEditorThumbnails');
+                thumb.replaceChildren();
+                const tile = document.createElement('span');
+                tile.className = 'h-16 w-14 overflow-hidden rounded-lg border-2 border-gold';
+                const thumbMedia = media.cloneNode(true);
+                thumbMedia.className = 'h-full w-full object-cover';
+                tile.appendChild(thumbMedia);
+                thumb.appendChild(tile);
             } catch (error) {
                 status.textContent = error.message;
                 status.classList.remove('hidden', 'text-green-300');
@@ -7392,10 +7447,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 status.classList.add('text-green-300');
                 await subscribeActiveStories();
                 if (activeAccountSection === 'stories') loadProfileStories(currentUser.uid);
-                window.setTimeout(() => {
-                    closeStoryComposer();
-                    showToast('Story posted. Tap your profile ring to view it.', 'success');
-                }, 500);
+                closeStoryComposer();
+                showToast('Story posted. Tap your profile ring to view it.', 'success');
             } catch (error) {
                 console.error('Unable to publish story.', error);
                 if (uploadedRef) await uploadedRef.delete().catch(() => {});
