@@ -1822,11 +1822,11 @@
 
     <div id="productMediaPreview" class="fixed inset-0 z-[115] hidden bg-black" role="dialog" aria-modal="true" aria-label="Product media preview">
         <div class="relative mx-auto flex h-full w-full max-w-3xl flex-col bg-black">
-            <header class="absolute left-0 right-0 top-0 z-20 flex items-center justify-between p-3">
+            <header class="absolute left-0 right-0 top-0 z-20 flex items-center justify-between bg-gradient-to-b from-black/90 via-black/45 to-transparent p-3 pb-8">
                 <button type="button" onclick="closeProductMediaPreview()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-lg text-white" aria-label="Close media preview"><i class="fa-solid fa-xmark"></i></button>
                 <div class="flex items-center gap-2">
                     <button type="button" onclick="openProductPreviewMusic()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-gold" aria-label="Music and mute original sound"><i class="fa-solid fa-music"></i></button>
-                    <button type="button" onclick="cycleProductPreviewCrop()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-white" aria-label="Crop and adjust image"><i class="fa-solid fa-crop-simple"></i></button>
+                    <button type="button" onclick="openProductCropEditor()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-white" aria-label="Crop and adjust image"><i class="fa-solid fa-crop-simple"></i></button>
                     <button type="button" onclick="openProductEmojiSheet()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-white" aria-label="Add emoji or sticker"><i class="fa-regular fa-face-smile"></i></button>
                 </div>
             </header>
@@ -1841,6 +1841,27 @@
                     <button type="button" onclick="finishProductMediaPreview()" class="grid h-10 w-10 flex-shrink-0 place-items-center rounded-full bg-gold text-black" aria-label="Save preview and return to product form"><i class="fa-solid fa-check"></i></button>
                 </div>
             </div>
+        </div>
+    </div>
+    <div id="productCropEditor" class="fixed inset-0 z-[125] hidden bg-black" role="dialog" aria-modal="true" aria-labelledby="productCropHeading">
+        <div class="relative mx-auto flex h-full w-full max-w-3xl flex-col">
+            <header class="flex items-center justify-between bg-gradient-to-b from-black to-transparent px-4 py-3">
+                <button type="button" onclick="closeProductCropEditor()" class="grid h-10 w-10 place-items-center rounded-full bg-white/10 text-white" aria-label="Cancel crop"><i class="fa-solid fa-xmark"></i></button>
+                <h2 id="productCropHeading" class="text-sm font-extrabold text-white">Crop photo</h2>
+                <button type="button" onclick="resetProductCrop()" class="rounded-full bg-white/10 px-4 py-2 text-xs font-bold text-white">Reset</button>
+            </header>
+            <div id="productCropStage" class="relative min-h-0 flex-1 touch-none overflow-hidden bg-black">
+                <img id="productCropImage" alt="Crop product photo" class="absolute inset-0 h-full w-full select-none object-contain">
+                <div id="productCropShade" class="pointer-events-none absolute inset-0 bg-black/55"></div>
+                <div id="productCropFrame" class="absolute border-2 border-white shadow-[0_0_0_9999px_rgba(0,0,0,.58)]">
+                    <span class="pointer-events-none absolute left-1/3 top-0 h-full border-l border-white/45"></span><span class="pointer-events-none absolute left-2/3 top-0 h-full border-l border-white/45"></span><span class="pointer-events-none absolute left-0 top-1/3 w-full border-t border-white/45"></span><span class="pointer-events-none absolute left-0 top-2/3 w-full border-t border-white/45"></span>
+                    <button type="button" data-crop-handle="nw" class="absolute -left-3 -top-3 h-6 w-6 cursor-nwse-resize rounded-full bg-white"></button><button type="button" data-crop-handle="ne" class="absolute -right-3 -top-3 h-6 w-6 cursor-nesw-resize rounded-full bg-white"></button><button type="button" data-crop-handle="sw" class="absolute -bottom-3 -left-3 h-6 w-6 cursor-nesw-resize rounded-full bg-white"></button><button type="button" data-crop-handle="se" class="absolute -bottom-3 -right-3 h-6 w-6 cursor-nwse-resize rounded-full bg-white"></button>
+                </div>
+            </div>
+            <footer class="flex justify-between gap-3 border-t border-white/10 bg-[#111318] p-3">
+                <button type="button" onclick="closeProductCropEditor()" class="grid h-11 w-11 place-items-center rounded-full bg-white/10 text-white" aria-label="Cancel crop"><i class="fa-solid fa-xmark"></i></button>
+                <button type="button" onclick="applyProductCrop()" class="grid h-11 w-11 place-items-center rounded-full bg-gold text-black" aria-label="Apply crop"><i class="fa-solid fa-check"></i></button>
+            </footer>
         </div>
     </div>
     <div id="productPreviewMusicSheet" class="fixed inset-0 z-[120] hidden items-end bg-black/70 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-labelledby="productPreviewMusicTitle">
@@ -2587,6 +2608,7 @@
         let productMediaPreviewIndex = -1;
         let productMediaPreviewUrl = '';
         let productMediaCropMode = 0;
+        let productCropRect = { x: 0, y: 0, width: 0, height: 0 };
         let productMediaStickerMode = 0;
         const productMediaOverlays = new Map();
         let productEmojiMode = 'emoji';
@@ -11115,15 +11137,142 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             renderProductMediaSelection();
         }
 
-        function cycleProductPreviewCrop() {
-            const media = document.querySelector('#productMediaPreviewStage img');
-            if (!media) return showToast('Crop controls are available for product photos.', 'info');
-            productMediaCropMode = (productMediaCropMode + 1) % 3;
-            media.classList.toggle('object-contain', productMediaCropMode === 0);
-            media.classList.toggle('object-cover', productMediaCropMode !== 0);
-            media.style.transform = productMediaCropMode === 2 ? 'scale(1.15)' : '';
-            showToast(productMediaCropMode === 0 ? 'Fit image' :
-                productMediaCropMode === 1 ? 'Fill crop' : 'Zoom crop', 'info');
+        function syncProductCropFrame() {
+            const frame = document.getElementById('productCropFrame');
+            frame.style.left = `${productCropRect.x}px`;
+            frame.style.top = `${productCropRect.y}px`;
+            frame.style.width = `${productCropRect.width}px`;
+            frame.style.height = `${productCropRect.height}px`;
+        }
+
+        function resetProductCrop() {
+            const stage = document.getElementById('productCropStage');
+            const width = Math.max(160, stage.clientWidth * 0.78);
+            const height = Math.max(160, stage.clientHeight * 0.62);
+            productCropRect = {
+                x: (stage.clientWidth - width) / 2,
+                y: (stage.clientHeight - height) / 2,
+                width,
+                height
+            };
+            syncProductCropFrame();
+        }
+
+        function openProductCropEditor() {
+            const source = document.querySelector('#productMediaPreviewStage img');
+            if (!source) return showToast('Crop controls are available for product photos.', 'info');
+            const editor = document.getElementById('productCropEditor');
+            const image = document.getElementById('productCropImage');
+            image.src = source.src;
+            editor.classList.remove('hidden');
+            editor.classList.add('flex');
+            requestAnimationFrame(() => {
+                resetProductCrop();
+                bindProductCropGestures();
+            });
+        }
+
+        function closeProductCropEditor() {
+            const editor = document.getElementById('productCropEditor');
+            editor.classList.add('hidden');
+            editor.classList.remove('flex');
+        }
+
+        function bindProductCropGestures() {
+            const frame = document.getElementById('productCropFrame');
+            const stage = document.getElementById('productCropStage');
+            let drag = null;
+            frame.onpointerdown = event => {
+                if (event.target.dataset.cropHandle) return;
+                drag = {
+                    type: 'move',
+                    pointerX: event.clientX,
+                    pointerY: event.clientY,
+                    left: productCropRect.x,
+                    top: productCropRect.y,
+                    width: productCropRect.width,
+                    height: productCropRect.height
+                };
+                frame.setPointerCapture(event.pointerId);
+            };
+            frame.onpointermove = event => {
+                if (!drag) return;
+                const dx = event.clientX - (drag.pointerX ?? drag.x);
+                const dy = event.clientY - (drag.pointerY ?? drag.y);
+                if (drag.type === 'move') {
+                    productCropRect.x = Math.max(0,
+                        Math.min(stage.clientWidth - drag.width, drag.left + dx));
+                    productCropRect.y = Math.max(0,
+                        Math.min(stage.clientHeight - drag.height, drag.top + dy));
+                } else {
+                    const handle = drag.handle;
+                    if (handle.includes('e')) productCropRect.width = Math.max(80, Math.min(stage.clientWidth - productCropRect.x, drag.width + dx));
+                    if (handle.includes('s')) productCropRect.height = Math.max(80, Math.min(stage.clientHeight - productCropRect.y, drag.height + dy));
+                    if (handle.includes('w')) {
+                        const width = Math.max(80, drag.width - dx);
+                        productCropRect.x = Math.max(0, Math.min(drag.xBase + drag.width - width, drag.xBase + dx));
+                        productCropRect.width = Math.min(width, drag.xBase + drag.width - productCropRect.x);
+                    }
+                    if (handle.includes('n')) {
+                        const height = Math.max(80, drag.height - dy);
+                        productCropRect.y = Math.max(0, Math.min(drag.yBase + drag.height - height, drag.yBase + dy));
+                        productCropRect.height = Math.min(height, drag.yBase + drag.height - productCropRect.y);
+                    }
+                }
+                syncProductCropFrame();
+            };
+            frame.onpointerup = () => { drag = null; };
+            frame.querySelectorAll('[data-crop-handle]').forEach(handle => {
+                handle.onpointerdown = event => {
+                    event.stopPropagation();
+                    drag = {
+                        type: 'resize',
+                        handle: handle.dataset.cropHandle,
+                        x: event.clientX,
+                        y: event.clientY,
+                        xBase: productCropRect.x,
+                        yBase: productCropRect.y,
+                        width: productCropRect.width,
+                        height: productCropRect.height
+                    };
+                    frame.setPointerCapture(event.pointerId);
+                };
+            });
+        }
+
+        async function applyProductCrop() {
+            const file = selectedProductMediaFiles[productMediaPreviewIndex];
+            const image = document.getElementById('productCropImage');
+            if (!file || !image.complete || !image.naturalWidth) return;
+            const stage = document.getElementById('productCropStage');
+            const stageRect = stage.getBoundingClientRect();
+            const scale = Math.min(stageRect.width / image.naturalWidth,
+                stageRect.height / image.naturalHeight);
+            const renderedWidth = image.naturalWidth * scale;
+            const renderedHeight = image.naturalHeight * scale;
+            const offsetX = (stageRect.width - renderedWidth) / 2;
+            const offsetY = (stageRect.height - renderedHeight) / 2;
+            const sx = Math.max(0, (productCropRect.x - offsetX) / scale);
+            const sy = Math.max(0, (productCropRect.y - offsetY) / scale);
+            const sw = Math.max(1, Math.min(image.naturalWidth - sx, productCropRect.width / scale));
+            const sh = Math.max(1, Math.min(image.naturalHeight - sy, productCropRect.height / scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(sw);
+            canvas.height = Math.round(sh);
+            const context = canvas.getContext('2d', { alpha: false });
+            context.drawImage(image, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+            const blob = await new Promise(resolve =>
+                canvas.toBlob(resolve, file.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.92));
+            if (blob) {
+                selectedProductMediaFiles[productMediaPreviewIndex] = new File([blob], file.name, {
+                    type: blob.type,
+                    lastModified: Date.now()
+                });
+                productMediaCropMode = 0;
+                closeProductCropEditor();
+                openProductMediaPreview(productMediaPreviewIndex);
+                showToast('Crop applied to product photo.', 'success');
+            }
         }
 
         function getProductMediaOverlays(index = productMediaPreviewIndex) {
