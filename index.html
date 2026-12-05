@@ -1846,8 +1846,17 @@
     <div id="productPreviewMusicSheet" class="fixed inset-0 z-[120] hidden items-end bg-black/70 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-labelledby="productPreviewMusicTitle">
         <section class="max-h-[88vh] w-full max-w-xl overflow-y-auto rounded-t-2xl border border-white/15 bg-[#111318] p-4 sm:rounded-2xl">
             <header class="flex items-center justify-between gap-3"><h2 id="productPreviewMusicTitle" class="text-sm font-extrabold text-white">Music & Sound</h2><button type="button" onclick="closeProductPreviewMusic()" class="grid h-8 w-8 place-items-center rounded-full bg-white/10 text-white" aria-label="Close music selector"><i class="fa-solid fa-xmark"></i></button></header>
-            <div id="productPreviewMusicMount" class="mt-3"></div>
-            <button type="button" onclick="closeProductPreviewMusic()" class="mt-3 w-full rounded-xl gold-gradient-bg py-2.5 text-xs font-extrabold text-black">Done</button>
+            <div class="mt-3">
+                <input id="productMusicSearch" type="search" placeholder="Search songs or artists" class="w-full rounded-full border border-white/10 bg-black/35 px-4 py-2.5 text-xs text-white" oninput="renderProductMusicSheet(this.value)">
+                <div class="mt-2 flex items-center gap-2 overflow-x-auto" role="tablist">
+                    <button type="button" data-product-music-filter="Suggested" onclick="setProductMusicFilter('Suggested')" class="rounded-full bg-white px-3 py-1.5 text-[10px] font-bold text-black">Suggested</button>
+                    <button type="button" data-product-music-filter="Mood" onclick="setProductMusicFilter('Mood')" class="rounded-full bg-white/10 px-3 py-1.5 text-[10px] font-bold text-gray-300">Mood</button>
+                    <button type="button" data-product-music-filter="Genre" onclick="setProductMusicFilter('Genre')" class="rounded-full bg-white/10 px-3 py-1.5 text-[10px] font-bold text-gray-300">Genre</button>
+                    <button type="button" data-product-music-filter="Starred" onclick="setProductMusicFilter('Starred')" class="rounded-full bg-white/10 px-3 py-1.5 text-[10px] font-bold text-gray-300">Starred</button>
+                </div>
+                <label class="mt-3 flex items-center justify-between rounded-xl bg-black/25 px-3 py-2 text-xs text-gray-300">Mute Original Video Sound <input id="productPreviewMuteToggle" type="checkbox" onchange="syncProductPreviewMute(this.checked)" class="accent-gold"></label>
+                <div id="productPreviewMusicRows" class="mt-3 max-h-[52vh] space-y-4 overflow-y-auto pb-3"></div>
+            </div>
         </section>
     </div>
 
@@ -2527,10 +2536,16 @@
         let currentPostMusicAudio = null;
         let currentPostMusicButton = null;
         const CURATED_MUSIC_TRACKS = Object.freeze([
-            { title: 'Golden Eagle Pulse', artist: 'Golden Eagle Sounds', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3' },
-            { title: 'Victory Drive', artist: 'Golden Eagle Sounds', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3' },
-            { title: 'Market Ambience', artist: 'Golden Eagle Sounds', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3' }
+            { title: 'Sky and Sand', artist: 'Paul Kalkbrenner', duration: '3:26', group: 'Happy', mood: 'Happy', genre: 'Electronic', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3' },
+            { title: 'Monte Mambo', artist: 'The Bambooleos', duration: '2:48', group: 'Happy', mood: 'Happy', genre: 'Latin', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3' },
+            { title: 'Sunshine', artist: 'Golden Eagle Sounds', duration: '3:10', group: 'Happy', mood: 'Bright', genre: 'Pop', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3' },
+            { title: 'Chill', artist: 'Luna', duration: '2:34', group: 'Chill', mood: 'Chill', genre: 'Ambient', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3' },
+            { title: 'Golden Evening', artist: 'Golden Eagle Sounds', duration: '3:42', group: 'Chill', mood: 'Relaxed', genre: 'Ambient', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-5.mp3' },
+            { title: 'Daylight Drift', artist: 'Eagle Waves', duration: '2:58', group: 'Chill', mood: 'Calm', genre: 'Instrumental', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-6.mp3' }
         ]);
+        const starredProductMusic = new Set();
+        let productMusicFilter = 'Suggested';
+        let previewMusicAudio = null;
         const musicPickerSources = new Map();
         const MAX_PROFILE_PHOTO_BYTES = 5 * 1024 * 1024;
         let searchQuery = '';
@@ -11091,18 +11106,100 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         function openProductPreviewMusic() {
             const sheet = document.getElementById('productPreviewMusicSheet');
-            const source = document.getElementById('productMusicPicker');
-            document.getElementById('productPreviewMusicMount').appendChild(source);
+            const mute = document.querySelector('#productMusicPicker [data-music-mute]');
+            document.getElementById('productPreviewMuteToggle').checked = mute?.checked === true;
+            document.getElementById('productMusicSearch').value = '';
+            renderProductMusicSheet('');
             sheet.classList.remove('hidden');
             sheet.classList.add('flex');
         }
 
         function closeProductPreviewMusic() {
-            const source = document.getElementById('productMusicPicker');
-            document.getElementById('productMusicDetails').appendChild(source);
+            previewMusicAudio?.pause();
+            previewMusicAudio = null;
             const sheet = document.getElementById('productPreviewMusicSheet');
             sheet.classList.add('hidden');
             sheet.classList.remove('flex');
+        }
+
+        function syncProductPreviewMute(muted) {
+            const checkbox = document.querySelector('#productMusicPicker [data-music-mute]');
+            if (checkbox) checkbox.checked = muted;
+            const video = document.querySelector('#productMediaPreviewStage video');
+            if (video) video.muted = muted;
+        }
+
+        function setProductMusicFilter(filter) {
+            productMusicFilter = filter;
+            document.querySelectorAll('[data-product-music-filter]').forEach(button => {
+                const active = button.dataset.productMusicFilter === filter;
+                button.classList.toggle('bg-white', active);
+                button.classList.toggle('text-black', active);
+                button.classList.toggle('bg-white/10', !active);
+                button.classList.toggle('text-gray-300', !active);
+            });
+            renderProductMusicSheet(document.getElementById('productMusicSearch').value);
+        }
+
+        function previewProductTrack(index, button) {
+            const track = CURATED_MUSIC_TRACKS[index];
+            if (!track) return;
+            if (previewMusicAudio) {
+                previewMusicAudio.pause();
+                previewMusicAudio = null;
+            }
+            const audio = new Audio(track.url);
+            previewMusicAudio = audio;
+            audio.play().catch(() => showToast('Track preview could not play.', 'error'));
+            button.innerHTML = '<i class="fa-solid fa-pause"></i>';
+            audio.addEventListener('ended', () => {
+                button.innerHTML = '<i class="fa-solid fa-play"></i>';
+                previewMusicAudio = null;
+            }, { once: true });
+        }
+
+        function selectProductTrack(index) {
+            const track = CURATED_MUSIC_TRACKS[index];
+            if (!track) return;
+            const picker = document.getElementById('productMusicPicker');
+            picker.querySelector('[data-music-title]').value = track.title;
+            picker.querySelector('[data-music-artist]').value = track.artist;
+            picker.querySelector('[data-music-url]').value = track.url;
+            picker.querySelector('[data-music-file]').value = '';
+            picker.querySelector('[data-music-curated]').value = String(index);
+            musicPickerSources.set('productMusicPicker', 'curated');
+            picker.dispatchEvent(new Event('change', { bubbles: true }));
+            closeProductPreviewMusic();
+            showToast(`${track.title} added to this product draft.`, 'success');
+        }
+
+        function toggleStarProductTrack(index) {
+            if (starredProductMusic.has(index)) starredProductMusic.delete(index);
+            else starredProductMusic.add(index);
+            renderProductMusicSheet(document.getElementById('productMusicSearch').value);
+        }
+
+        function renderProductMusicSheet(query = '') {
+            const target = document.getElementById('productPreviewMusicRows');
+            if (!target) return;
+            const search = query.trim().toLowerCase();
+            const tracks = CURATED_MUSIC_TRACKS.map((track, index) => ({ track, index }))
+                .filter(({ track, index }) =>
+                    (!search || `${track.title} ${track.artist} ${track.genre}`.toLowerCase().includes(search)) &&
+                    (productMusicFilter !== 'Starred' || starredProductMusic.has(index)));
+            const groups = [...new Set(tracks.map(({ track }) => track.group))];
+            target.innerHTML = groups.map(group => `
+                <section>
+                    <div class="mb-1 flex items-center justify-between"><h3 class="text-xs font-extrabold text-white">${escapeHtml(group)}</h3><button type="button" class="text-[9px] font-bold text-gray-500">See all</button></div>
+                    <div class="space-y-1">${tracks.filter(({ track }) => track.group === group).map(({ track, index }) => `
+                        <article class="flex items-center gap-2 rounded-xl bg-black/15 p-2">
+                            <button type="button" onclick="previewProductTrack(${index},this)" class="grid h-10 w-10 flex-shrink-0 place-items-center overflow-hidden rounded-lg bg-gradient-to-br from-gold/50 to-blue-500/40 text-white" aria-label="Preview ${escapeHtml(track.title)}"><i class="fa-solid fa-play"></i></button>
+                            <div class="min-w-0 flex-1"><p class="truncate text-[11px] font-bold text-white">${escapeHtml(track.title)}</p><p class="truncate text-[9px] text-gray-400">${escapeHtml(track.artist)} · ${escapeHtml(track.genre)}</p></div>
+                            <span class="text-[9px] text-gray-500">${escapeHtml(track.duration)}</span>
+                            <button type="button" onclick="toggleStarProductTrack(${index})" class="grid h-7 w-7 place-items-center text-xs ${starredProductMusic.has(index) ? 'text-gold' : 'text-gray-500'}" aria-label="Star track"><i class="${starredProductMusic.has(index) ? 'fa-solid' : 'fa-regular'} fa-star"></i></button>
+                            <button type="button" onclick="selectProductTrack(${index})" class="grid h-7 w-7 place-items-center rounded-full bg-white/10 text-white" aria-label="Select ${escapeHtml(track.title)}"><i class="fa-solid fa-arrow-right"></i></button>
+                        </article>`).join('')}</div>
+                </section>`).join('') || '<p class="py-6 text-center text-xs text-gray-500">No tracks match.</p>';
         }
 
         function addMoreProductPreviewMedia() {
