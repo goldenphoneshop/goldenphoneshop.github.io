@@ -1820,6 +1820,36 @@
         </div>
     </div>
 
+    <div id="productMediaPreview" class="fixed inset-0 z-[115] hidden bg-black" role="dialog" aria-modal="true" aria-label="Product media preview">
+        <div class="relative mx-auto flex h-full w-full max-w-3xl flex-col bg-black">
+            <header class="absolute left-0 right-0 top-0 z-20 flex items-center justify-between p-3">
+                <button type="button" onclick="closeProductMediaPreview()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-lg text-white" aria-label="Close media preview"><i class="fa-solid fa-xmark"></i></button>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="openProductPreviewMusic()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-gold" aria-label="Music and mute original sound"><i class="fa-solid fa-music"></i></button>
+                    <button type="button" onclick="cycleProductPreviewCrop()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-white" aria-label="Crop and adjust image"><i class="fa-solid fa-crop-simple"></i></button>
+                    <button type="button" onclick="cycleProductPreviewSticker()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-white" aria-label="Add sticker"><i class="fa-regular fa-face-smile"></i></button>
+                </div>
+            </header>
+            <div id="productMediaPreviewStage" class="relative min-h-0 flex-1 overflow-hidden bg-black">
+                <div id="productMediaPreviewSticker" class="pointer-events-none absolute left-1/2 top-1/2 z-10 hidden -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/40 bg-gold/90 px-3 py-1 text-xs font-black text-black">NEW</div>
+            </div>
+            <div class="border-t border-white/10 bg-[#111318] p-3">
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="addMoreProductPreviewMedia()" class="grid h-10 w-10 flex-shrink-0 place-items-center rounded-full bg-white/10 text-xl text-white" aria-label="Add more media"><i class="fa-solid fa-plus"></i></button>
+                    <input id="productPreviewTitle" maxlength="160" placeholder="Product Title" class="min-w-0 flex-1 rounded-xl border border-white/15 bg-black/40 px-4 py-2.5 text-sm text-white placeholder:text-gray-500">
+                    <button type="button" onclick="finishProductMediaPreview()" class="grid h-10 w-10 flex-shrink-0 place-items-center rounded-full bg-gold text-black" aria-label="Save preview and return to product form"><i class="fa-solid fa-check"></i></button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div id="productPreviewMusicSheet" class="fixed inset-0 z-[120] hidden items-end bg-black/70 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-labelledby="productPreviewMusicTitle">
+        <section class="max-h-[88vh] w-full max-w-xl overflow-y-auto rounded-t-2xl border border-white/15 bg-[#111318] p-4 sm:rounded-2xl">
+            <header class="flex items-center justify-between gap-3"><h2 id="productPreviewMusicTitle" class="text-sm font-extrabold text-white">Music & Sound</h2><button type="button" onclick="closeProductPreviewMusic()" class="grid h-8 w-8 place-items-center rounded-full bg-white/10 text-white" aria-label="Close music selector"><i class="fa-solid fa-xmark"></i></button></header>
+            <div id="productPreviewMusicMount" class="mt-3"></div>
+            <button type="button" onclick="closeProductPreviewMusic()" class="mt-3 w-full rounded-xl gold-gradient-bg py-2.5 text-xs font-extrabold text-black">Done</button>
+        </section>
+    </div>
+
     <div id="communityPostModal" class="fixed inset-0 z-[55] hidden items-center justify-center overflow-y-auto bg-black/80 p-4" role="dialog" aria-modal="true" aria-labelledby="communityPostHeading" onclick="if (event.target === this) closeCommunityPostModal()">
         <div class="my-8 max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-darkBorder bg-darkCard p-5 shadow-2xl sm:p-6">
             <div class="mb-5 flex items-start justify-between gap-3 border-b border-darkBorder pb-4">
@@ -2515,6 +2545,10 @@
         let activeProductImageIndex = 0;
         let productMediaSheetView = 'photos';
         let productMediaSheetUrls = [];
+        let productMediaPreviewIndex = -1;
+        let productMediaPreviewUrl = '';
+        let productMediaCropMode = 0;
+        let productMediaStickerMode = 0;
         let activeProductDetailId = null;
         let expandedProductImageIndex = 0;
         let activeProductTitle = '';
@@ -2679,6 +2713,9 @@
                 await handleProductMediaSelection(event);
                 renderProductMediaSheet();
                 event.target.value = '';
+                if (selectedProductMediaFiles.length) {
+                    openProductMediaPreview(selectedProductMediaFiles.length - 1);
+                }
             });
             document.getElementById('communityPostFiles').addEventListener('change', handleCommunityMediaSelection);
             document.getElementById('communityGroupPostMedia').addEventListener('change', () => {
@@ -10960,7 +10997,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     label.className = 'absolute bottom-0 left-0 right-0 truncate bg-black/65 px-1 py-1 text-left text-[8px] text-white';
                     label.textContent = file.type.startsWith('video/') ? 'VIDEO' : file.name;
                     tile.append(media, badge, label);
-                    tile.addEventListener('click', browseProductMediaFiles);
+                    tile.addEventListener('click', () => openProductMediaPreview(index));
                     grid.appendChild(tile);
                 });
                 const browse = document.createElement('button');
@@ -10986,6 +11023,169 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         function openProductVoiceMedia() {
             showToast('Voice notes are available in product discussions after publishing.', 'info');
+        }
+
+        function openProductMediaPreview(index) {
+            const file = selectedProductMediaFiles[index];
+            if (!file) return;
+            if (productMediaPreviewUrl) URL.revokeObjectURL(productMediaPreviewUrl);
+            productMediaPreviewIndex = index;
+            productMediaCropMode = 0;
+            productMediaStickerMode = 0;
+            productMediaPreviewUrl = URL.createObjectURL(file);
+            const stage = document.getElementById('productMediaPreviewStage');
+            stage.querySelectorAll('img, video').forEach(node => node.remove());
+            const media = document.createElement(file.type.startsWith('video/') ? 'video' : 'img');
+            media.src = productMediaPreviewUrl;
+            media.className = 'h-full w-full object-contain transition';
+            if (file.type.startsWith('video/')) {
+                media.controls = true;
+                media.playsInline = true;
+                media.muted = document.querySelector('#productMusicPicker [data-music-mute]')?.checked === true;
+            }
+            stage.prepend(media);
+            document.getElementById('productPreviewTitle').value =
+                document.getElementById('postTitle').value;
+            document.getElementById('productMediaPreviewSticker').classList.add('hidden');
+            const preview = document.getElementById('productMediaPreview');
+            preview.classList.remove('hidden');
+            preview.classList.add('flex');
+            document.getElementById('productMediaSheet').classList.add('hidden');
+        }
+
+        function closeProductMediaPreview() {
+            const preview = document.getElementById('productMediaPreview');
+            preview.classList.add('hidden');
+            preview.classList.remove('flex');
+            const media = document.querySelector('#productMediaPreviewStage video');
+            if (media) media.pause();
+            if (productMediaPreviewUrl) URL.revokeObjectURL(productMediaPreviewUrl);
+            productMediaPreviewUrl = '';
+            openProductMediaSheet('main');
+        }
+
+        function cycleProductPreviewCrop() {
+            const media = document.querySelector('#productMediaPreviewStage img');
+            if (!media) return showToast('Crop controls are available for product photos.', 'info');
+            productMediaCropMode = (productMediaCropMode + 1) % 3;
+            media.classList.toggle('object-contain', productMediaCropMode === 0);
+            media.classList.toggle('object-cover', productMediaCropMode !== 0);
+            media.style.transform = productMediaCropMode === 2 ? 'scale(1.15)' : '';
+            showToast(productMediaCropMode === 0 ? 'Fit image' :
+                productMediaCropMode === 1 ? 'Fill crop' : 'Zoom crop', 'info');
+        }
+
+        function cycleProductPreviewSticker() {
+            const sticker = document.getElementById('productMediaPreviewSticker');
+            const labels = ['NEW', 'SALE', 'HOT'];
+            productMediaStickerMode = (productMediaStickerMode + 1) % 4;
+            sticker.classList.toggle('hidden', productMediaStickerMode === 0);
+            if (productMediaStickerMode) sticker.textContent = labels[productMediaStickerMode - 1];
+        }
+
+        function openProductPreviewMusic() {
+            const sheet = document.getElementById('productPreviewMusicSheet');
+            const source = document.getElementById('productMusicPicker');
+            document.getElementById('productPreviewMusicMount').appendChild(source);
+            sheet.classList.remove('hidden');
+            sheet.classList.add('flex');
+        }
+
+        function closeProductPreviewMusic() {
+            const source = document.getElementById('productMusicPicker');
+            document.getElementById('productMusicDetails').appendChild(source);
+            const sheet = document.getElementById('productPreviewMusicSheet');
+            sheet.classList.add('hidden');
+            sheet.classList.remove('flex');
+        }
+
+        function addMoreProductPreviewMedia() {
+            document.getElementById('postMediaFiles').click();
+        }
+
+        async function bakeProductPreviewImage(file) {
+            if (!file?.type?.startsWith('image/') ||
+                (productMediaCropMode === 0 && productMediaStickerMode === 0)) return file;
+            const url = URL.createObjectURL(file);
+            try {
+                const image = new Image();
+                image.src = url;
+                await image.decode();
+                const maxSide = 1800;
+                const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.round(image.naturalWidth * scale);
+                canvas.height = Math.round(image.naturalHeight * scale);
+                const context = canvas.getContext('2d', { alpha: false });
+                context.fillStyle = '#111318';
+                context.fillRect(0, 0, canvas.width, canvas.height);
+                if (productMediaCropMode === 0) {
+                    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+                } else {
+                    const targetRatio = 4 / 5;
+                    const sourceRatio = image.naturalWidth / image.naturalHeight;
+                    let sourceWidth = image.naturalWidth;
+                    let sourceHeight = image.naturalHeight;
+                    let sourceX = 0;
+                    let sourceY = 0;
+                    if (sourceRatio > targetRatio) {
+                        sourceWidth = image.naturalHeight * targetRatio;
+                        sourceX = (image.naturalWidth - sourceWidth) / 2;
+                    } else {
+                        sourceHeight = image.naturalWidth / targetRatio;
+                        sourceY = (image.naturalHeight - sourceHeight) / 2;
+                    }
+                    const zoom = productMediaCropMode === 2 ? 0.88 : 1;
+                    sourceX += sourceWidth * (1 - zoom) / 2;
+                    sourceY += sourceHeight * (1 - zoom) / 2;
+                    sourceWidth *= zoom;
+                    sourceHeight *= zoom;
+                    context.drawImage(image, sourceX, sourceY, sourceWidth, sourceHeight,
+                        0, 0, canvas.width, canvas.height);
+                }
+                if (productMediaStickerMode) {
+                    const label = ['NEW', 'SALE', 'HOT'][productMediaStickerMode - 1];
+                    const fontSize = Math.max(28, Math.round(canvas.width * 0.055));
+                    context.font = `900 ${fontSize}px Inter, sans-serif`;
+                    const textWidth = context.measureText(label).width;
+                    context.fillStyle = '#ffd700';
+                    context.beginPath();
+                    context.roundRect(canvas.width / 2 - textWidth / 2 - 22,
+                        canvas.height / 2 - fontSize, textWidth + 44, fontSize + 28, 24);
+                    context.fill();
+                    context.fillStyle = '#111827';
+                    context.textAlign = 'center';
+                    context.fillText(label, canvas.width / 2, canvas.height / 2);
+                }
+                const blob = await new Promise(resolve =>
+                    canvas.toBlob(resolve, file.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.9));
+                return blob ? new File([blob], file.name, {
+                    type: blob.type, lastModified: Date.now()
+                }) : file;
+            } catch (error) {
+                console.warn('Unable to bake product preview edits.', error);
+                return file;
+            } finally {
+                URL.revokeObjectURL(url);
+            }
+        }
+
+        async function finishProductMediaPreview() {
+            const title = document.getElementById('productPreviewTitle').value.trim();
+            if (title) document.getElementById('postTitle').value = title.slice(0, 160);
+            if (productMediaPreviewIndex >= 0) {
+                selectedProductMediaFiles[productMediaPreviewIndex] =
+                    await bakeProductPreviewImage(
+                        selectedProductMediaFiles[productMediaPreviewIndex]
+                    );
+            }
+            closeProductPreviewMusic();
+            document.getElementById('productMediaPreview').classList.add('hidden');
+            document.getElementById('productMediaPreview').classList.remove('flex');
+            document.getElementById('productMediaSheet').classList.add('hidden');
+            document.getElementById('postModal').classList.remove('hidden');
+            renderProductMediaSelection();
+            showToast('Media preview saved to this product draft.', 'success');
         }
 
         function clearProductMediaSelection() {
