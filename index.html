@@ -996,10 +996,11 @@
                     <section class="min-w-0">
                         <div class="flex items-center justify-between gap-2 border-b border-darkBorder px-4 py-3"><h3 class="text-sm font-bold text-white">Group posts</h3><button type="button" onclick="document.getElementById('communityGroupPostMedia').click()" class="rounded-lg border border-gold/40 px-3 py-2 text-[10px] font-bold text-gold">Add photos / videos</button></div>
                         <div class="border-b border-darkBorder p-3">
-                            <textarea id="communityGroupPostText" maxlength="2000" rows="2" placeholder="Post an update for the group…" class="w-full resize-y rounded-lg border border-darkBorder bg-darkBg p-2 text-sm text-white"></textarea>
+                            <p class="text-xs text-gray-400">Choose photos or videos to open the media editor and publish your group post.</p>
+                            <textarea id="communityGroupPostText" maxlength="2000" rows="2" placeholder="Post an update for the group…" class="hidden"></textarea>
                             <input id="communityGroupPostMedia" type="file" accept="image/*,video/*" multiple class="hidden">
-                            <div id="groupMusicPicker" class="mt-3"></div>
-                            <div class="mt-2 flex items-center justify-between gap-2"><p id="communityGroupPostStatus" class="min-w-0 text-[10px] text-gray-400"></p><button type="button" onclick="publishCommunityGroupPost()" class="rounded-lg gold-gradient-bg px-3 py-2 text-xs font-bold text-black">Publish</button></div>
+                            <div id="groupMusicPicker" class="hidden"></div>
+                            <p id="communityGroupPostStatus" class="mt-2 text-[10px] text-gray-400"></p>
                         </div>
                         <div id="communityGroupPosts" class="max-h-[70vh] space-y-3 overflow-y-auto p-3"></div>
                     </section>
@@ -1916,10 +1917,7 @@
                 <button type="button" onclick="closeCommunityPostModal()" class="rounded-lg p-2 text-gray-400 hover:text-white" aria-label="Close post composer"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <form id="communityPostForm" onsubmit="submitCommunityPost(event)" class="space-y-4">
-                <div>
-                    <label for="communityPostCaption" class="mb-1 block text-xs font-semibold text-gray-300">Caption</label>
-                    <textarea id="communityPostCaption" maxlength="1000" rows="3" placeholder="What would you like to share?" class="w-full resize-y rounded-xl border border-darkBorder bg-darkBg px-3 py-2.5 text-sm text-white focus:border-gold focus:outline-none"></textarea>
-                </div>
+                <textarea id="communityPostCaption" maxlength="1000" rows="3" class="hidden"></textarea>
                 <div>
                     <label for="communityPostFiles" class="mb-1 block text-xs font-semibold text-gray-300">Photos or short video</label>
                     <div class="flex items-center gap-2 rounded-xl border border-darkBorder bg-darkBg p-2">
@@ -1931,10 +1929,39 @@
                     <div id="communityPostPreview" class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3"></div>
                     <p id="communityPostStatus" class="mt-2 hidden text-xs text-gray-300" role="status" aria-live="polite"></p>
                 </div>
-                <div id="communityMusicPicker"></div>
-                <button id="publishCommunityPostButton" type="submit" class="w-full rounded-xl gold-gradient-bg py-3 text-sm font-extrabold text-black">Publish post</button>
+                <div id="communityMusicPicker" class="hidden"></div>
+                <button id="publishCommunityPostButton" type="submit" class="hidden w-full rounded-xl gold-gradient-bg py-3 text-sm font-extrabold text-black">Publish post</button>
             </form>
         </div>
+    </div>
+    <div id="postMediaEditor" class="fixed inset-0 z-[114] hidden bg-black" role="dialog" aria-modal="true" aria-label="Post media editor">
+        <div class="relative mx-auto flex h-full w-full max-w-3xl flex-col bg-black">
+            <header class="absolute left-0 right-0 top-0 z-20 flex items-center justify-between bg-gradient-to-b from-black/90 via-black/45 to-transparent p-3 pb-8">
+                <button type="button" onclick="closePostMediaEditor()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-white" aria-label="Close post editor"><i class="fa-solid fa-arrow-left"></i></button>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="openPostEditorMusic()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-gold" aria-label="Music"><i class="fa-solid fa-music"></i></button>
+                    <button type="button" onclick="togglePostEditorCrop()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-white" aria-label="Crop"><i class="fa-solid fa-crop-simple"></i></button>
+                    <button type="button" onclick="addPostEditorSticker()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-white" aria-label="Emoji or sticker"><i class="fa-regular fa-face-smile"></i></button>
+                </div>
+            </header>
+            <div id="postEditorStage" class="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-black"></div>
+            <div class="border-t border-white/10 bg-[#111318] px-3 pb-3 pt-2">
+                <div id="postEditorThumbnails" class="mb-2 flex max-w-full gap-2 overflow-x-auto pb-1"></div>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="addPostEditorMedia()" class="grid h-8 w-8 flex-shrink-0 place-items-center rounded-full bg-white/10 text-sm text-white" aria-label="Add more media"><i class="fa-solid fa-plus"></i></button>
+                    <input id="postEditorCaption" maxlength="2000" placeholder="Add caption" class="min-w-0 flex-1 rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-sm text-white placeholder:text-gray-500">
+                    <button type="button" onclick="publishPostMediaEditor()" class="grid h-10 w-10 flex-shrink-0 place-items-center rounded-full bg-gold text-black" aria-label="Publish post"><i class="fa-solid fa-check"></i></button>
+                </div>
+                <p id="postEditorStatus" class="mt-1 min-h-4 text-[10px] text-gray-400"></p>
+            </div>
+        </div>
+    </div>
+    <div id="postEditorMusicSheet" class="fixed inset-0 z-[122] hidden items-end bg-black/70 sm:items-center sm:justify-center">
+        <section class="max-h-[78vh] w-full max-w-xl overflow-y-auto rounded-t-2xl border border-white/15 bg-[#111318] p-4 sm:rounded-2xl">
+            <header class="flex items-center justify-between"><strong class="text-sm text-white">Music & Sound</strong><button onclick="document.getElementById('postEditorMusicSheet').classList.add('hidden')" class="grid h-8 w-8 place-items-center rounded-full bg-white/10 text-white">×</button></header>
+            <div id="postEditorMusicRows" class="mt-3 space-y-2"></div>
+            <label class="mt-3 flex items-center justify-between text-xs text-gray-300">Mute Original Video Sound <input id="postEditorMute" type="checkbox" class="accent-gold"></label>
+        </section>
     </div>
 
     <!-- MODAL 3: PRODUCT DETAIL MODAL -->
@@ -2728,6 +2755,11 @@
         let communityGroupPostsUnsubscribe = null;
         let communityGroupMembershipUnsubscribe = null;
         const communityGroupApprovalCache = new Map();
+        let postEditorKind = '';
+        let postEditorFiles = [];
+        let postEditorIndex = 0;
+        let postEditorUrls = [];
+        let postEditorMusicTrack = null;
         const communityGroupPhotoCache = new Map();
         const communityGroupPhotoLoads = new Set();
 
@@ -2791,11 +2823,15 @@
                     openProductMediaPreview(selectedProductMediaFiles.length - 1);
                 }
             });
-            document.getElementById('communityPostFiles').addEventListener('change', handleCommunityMediaSelection);
-            document.getElementById('communityGroupPostMedia').addEventListener('change', () => {
+            document.getElementById('communityPostFiles').addEventListener('change', async event => {
+                await handleCommunityMediaSelection(event);
+                if (selectedCommunityMediaFiles.length) openPostMediaEditor('community');
+            });
+            document.getElementById('communityGroupPostMedia').addEventListener('change', event => {
                 const count = document.getElementById('communityGroupPostMedia').files.length;
                 document.getElementById('communityGroupPostStatus').textContent =
                     count ? `${count} media file${count === 1 ? '' : 's'} selected.` : '';
+                if (count) openPostMediaEditor('group', Array.from(event.target.files));
             });
             [
                 'storyMusicPicker',
@@ -4216,6 +4252,173 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     else element.alt = 'Group post media';
                     target.appendChild(element);
                 } catch (error) { console.error('Unable to load group media.', error); }
+            }
+        }
+
+        function openPostMediaEditor(kind, files = null) {
+            postEditorKind = kind;
+            postEditorFiles = kind === 'community'
+                ? selectedCommunityMediaFiles.slice()
+                : (files || Array.from(document.getElementById('communityGroupPostMedia').files));
+            postEditorIndex = 0;
+            postEditorMusicTrack = null;
+            document.getElementById('postEditorCaption').value =
+                kind === 'community'
+                    ? document.getElementById('communityPostCaption').value
+                    : document.getElementById('communityGroupPostText').value;
+            document.getElementById('postEditorMute').checked = false;
+            renderPostEditorMedia();
+            const editor = document.getElementById('postMediaEditor');
+            editor.classList.remove('hidden');
+            editor.classList.add('flex');
+            if (kind === 'community') {
+                document.getElementById('communityPostModal').classList.add('hidden');
+            }
+        }
+
+        function closePostMediaEditor() {
+            document.getElementById('postMediaEditor').classList.add('hidden');
+            document.getElementById('postMediaEditor').classList.remove('flex');
+            postEditorUrls.forEach(url => URL.revokeObjectURL(url));
+            postEditorUrls = [];
+            if (postEditorKind === 'community') {
+                document.getElementById('communityPostModal').classList.remove('hidden');
+                document.getElementById('communityPostModal').classList.add('flex');
+            }
+        }
+
+        function renderPostEditorMedia() {
+            const stage = document.getElementById('postEditorStage');
+            const strip = document.getElementById('postEditorThumbnails');
+            postEditorUrls.forEach(url => URL.revokeObjectURL(url));
+            postEditorUrls = [];
+            stage.replaceChildren();
+            strip.replaceChildren();
+            const file = postEditorFiles[postEditorIndex];
+            if (!file) return;
+            const activeUrl = URL.createObjectURL(file);
+            postEditorUrls.push(activeUrl);
+            const active = document.createElement(file.type.startsWith('video/') ? 'video' : 'img');
+            active.src = activeUrl;
+            active.className = 'max-h-full max-w-full object-contain';
+            if (file.type.startsWith('video/')) {
+                active.controls = true;
+                active.playsInline = true;
+                active.muted = document.getElementById('postEditorMute').checked;
+            }
+            stage.appendChild(active);
+            postEditorFiles.forEach((item, index) => {
+                const wrap = document.createElement('div');
+                wrap.className = `relative h-16 w-14 flex-shrink-0 overflow-hidden rounded-lg border-2 ${index === postEditorIndex ? 'border-gold' : 'border-white/10'}`;
+                const url = URL.createObjectURL(item);
+                postEditorUrls.push(url);
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'h-full w-full';
+                const thumb = document.createElement(item.type.startsWith('video/') ? 'video' : 'img');
+                thumb.src = url;
+                thumb.className = 'h-full w-full object-cover';
+                if (item.type.startsWith('video/')) {
+                    thumb.muted = true;
+                    thumb.playsInline = true;
+                }
+                button.appendChild(thumb);
+                button.onclick = () => {
+                    postEditorIndex = index;
+                    renderPostEditorMedia();
+                };
+                wrap.appendChild(button);
+                if (index === postEditorIndex) {
+                    const remove = document.createElement('button');
+                    remove.type = 'button';
+                    remove.className = 'absolute right-0 top-0 grid h-5 w-5 place-items-center rounded-full bg-red-600 text-[10px] text-white';
+                    remove.textContent = '×';
+                    remove.onclick = () => {
+                        postEditorFiles.splice(index, 1);
+                        postEditorIndex = Math.max(0, Math.min(index, postEditorFiles.length - 1));
+                        if (!postEditorFiles.length) closePostMediaEditor();
+                        else renderPostEditorMedia();
+                    };
+                    wrap.appendChild(remove);
+                }
+                strip.appendChild(wrap);
+            });
+        }
+
+        function addPostEditorMedia() {
+            document.getElementById(postEditorKind === 'community'
+                ? 'communityPostFiles' : 'communityGroupPostMedia').click();
+        }
+
+        function togglePostEditorCrop() {
+            const media = document.querySelector('#postEditorStage img');
+            if (!media) return showToast('Crop controls are available for photos.', 'info');
+            const cropped = media.dataset.cropped === 'true';
+            media.dataset.cropped = cropped ? 'false' : 'true';
+            media.className = cropped ? 'max-h-full max-w-full object-contain'
+                : 'h-full w-full object-cover';
+        }
+
+        function addPostEditorSticker() {
+            const stage = document.getElementById('postEditorStage');
+            const existing = stage.querySelector('[data-post-sticker]');
+            if (existing) {
+                existing.remove();
+                return;
+            }
+            const sticker = document.createElement('span');
+            sticker.dataset.postSticker = 'true';
+            sticker.textContent = 'NEW';
+            sticker.className = 'absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-gold px-3 py-1 text-xs font-black text-black';
+            stage.appendChild(sticker);
+        }
+
+        function openPostEditorMusic() {
+            const rows = document.getElementById('postEditorMusicRows');
+            rows.innerHTML = CURATED_MUSIC_TRACKS.slice(0, 6).map((track, index) =>
+                `<button type="button" onclick="selectPostEditorTrack(${index})" class="flex w-full items-center gap-2 rounded-xl bg-black/20 p-2 text-left"><span class="grid h-10 w-10 place-items-center rounded-lg bg-gold/20 text-gold">▶</span><span class="min-w-0 flex-1"><strong class="block truncate text-xs text-white">${escapeHtml(track.title)}</strong><span class="text-[10px] text-gray-400">${escapeHtml(track.artist)} · ${escapeHtml(track.duration)}</span></span><i class="fa-solid fa-arrow-right text-white"></i></button>`
+            ).join('');
+            document.getElementById('postEditorMusicSheet').classList.remove('hidden');
+            document.getElementById('postEditorMusicSheet').classList.add('flex');
+        }
+
+        function selectPostEditorTrack(index) {
+            postEditorMusicTrack = {
+                ...CURATED_MUSIC_TRACKS[index],
+                sourceType: 'curated',
+                muteOriginalAudio: document.getElementById('postEditorMute').checked
+            };
+            const picker = document.getElementById(
+                postEditorKind === 'community' ? 'communityMusicPicker' : 'groupMusicPicker'
+            );
+            picker.querySelector('[data-music-title]').value = postEditorMusicTrack.title;
+            picker.querySelector('[data-music-artist]').value = postEditorMusicTrack.artist;
+            picker.querySelector('[data-music-url]').value = postEditorMusicTrack.url;
+            picker.querySelector('[data-music-file]').value = '';
+            picker.querySelector('[data-music-mute]').checked = postEditorMusicTrack.muteOriginalAudio;
+            musicPickerSources.set(
+                postEditorKind === 'community' ? 'communityMusicPicker' : 'groupMusicPicker',
+                'curated'
+            );
+            document.getElementById('postEditorMusicSheet').classList.add('hidden');
+            document.getElementById('postEditorMusicSheet').classList.remove('flex');
+        }
+
+        async function publishPostMediaEditor() {
+            const caption = document.getElementById('postEditorCaption').value.trim();
+            document.getElementById('postEditorStatus').textContent = 'Publishing…';
+            if (postEditorKind === 'community') {
+                document.getElementById('communityPostCaption').value = caption;
+                selectedCommunityMediaFiles = postEditorFiles.slice();
+                closePostMediaEditor();
+                await submitCommunityPost({ preventDefault() {} });
+            } else {
+                document.getElementById('communityGroupPostText').value = caption;
+                const transfer = new DataTransfer();
+                postEditorFiles.forEach(file => transfer.items.add(file));
+                document.getElementById('communityGroupPostMedia').files = transfer.files;
+                closePostMediaEditor();
+                await publishCommunityGroupPost();
             }
         }
 
