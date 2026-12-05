@@ -1060,7 +1060,13 @@
             <div class="absolute bottom-0 left-0 right-0 z-20 bg-gradient-to-t from-black/95 via-black/70 to-transparent p-4 pt-12">
                 <button id="storyViewerMusic" type="button" onclick="togglePostMusic(this)" class="mb-2 hidden inline-flex rounded-full border border-white/20 bg-black/45 px-2 py-1 text-[10px] font-bold text-white"><i class="fa-solid fa-music mr-1"></i><span></span></button>
                 <p id="storyViewerCaption" class="whitespace-pre-wrap break-words text-sm text-white"></p>
-                <div class="mt-3 flex items-center justify-between gap-2"><button type="button" onclick="previousStory()" class="rounded-full bg-white/10 px-4 py-2 text-xs font-bold text-white" aria-label="Previous story"><i class="fa-solid fa-chevron-left"></i> Previous</button><span id="storyViewerCounter" class="text-[10px] text-gray-300"></span><button type="button" onclick="nextStory()" class="rounded-full bg-white/10 px-4 py-2 text-xs font-bold text-white" aria-label="Next story">Next <i class="fa-solid fa-chevron-right"></i></button></div>
+                <div class="mt-3 flex items-center justify-between gap-2"><button type="button" onclick="previousStory()" class="rounded-full bg-white/10 px-3 py-2 text-xs font-bold text-white" aria-label="Previous story"><i class="fa-solid fa-chevron-left"></i></button><span id="storyViewerCounter" class="text-[10px] text-gray-300"></span><button type="button" onclick="nextStory()" class="rounded-full bg-white/10 px-3 py-2 text-xs font-bold text-white" aria-label="Next story"><i class="fa-solid fa-chevron-right"></i></button></div>
+                <form id="storyInteractionForm" class="mt-2 flex items-center gap-2" onsubmit="sendStoryComment(event)">
+                    <input id="storyCommentInput" maxlength="500" placeholder="Reply to this story…" class="min-w-0 flex-1 rounded-full border border-white/20 bg-black/55 px-4 py-2 text-xs text-white placeholder:text-gray-400">
+                    <button type="submit" class="grid h-9 w-9 flex-shrink-0 place-items-center rounded-full bg-gold text-black" aria-label="Send story reply"><i class="fa-solid fa-paper-plane"></i></button>
+                    <button id="storyLikeButton" type="button" onclick="toggleStoryLike(this)" class="grid h-9 w-9 flex-shrink-0 place-items-center rounded-full border border-white/25 bg-black/55 text-white" aria-label="Like story"><i class="fa-regular fa-heart"></i></button>
+                </form>
+                <p id="storyInteractionStatus" class="mt-1 min-h-4 text-[10px] text-gray-300" role="status"></p>
             </div>
         </section>
     </div>
@@ -7087,6 +7093,13 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (media.tagName === 'VIDEO') media.muted = track?.muteOriginalAudio === true;
             document.getElementById('storyViewerCounter').textContent =
                 `${storyViewerIndex + 1} / ${storyViewerItems.length}`;
+            const interactionForm = document.getElementById('storyInteractionForm');
+            interactionForm.classList.toggle('hidden',
+                !active || !currentUser || story.ownerUid === currentUser.uid);
+            document.getElementById('storyInteractionStatus').textContent = '';
+            if (currentUser && active && story.ownerUid !== currentUser.uid) {
+                await refreshStoryLikeState(story);
+            }
             const progress = document.getElementById('storyViewerProgress');
             progress.innerHTML = storyViewerItems.map((_, index) =>
                 `<span class="h-1 flex-1 overflow-hidden rounded-full bg-white/25"><span data-story-progress="${index}" class="block h-full rounded-full bg-white" style="width:${index < storyViewerIndex ? 100 : 0}%"></span></span>`
@@ -7111,6 +7124,80 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 if (bar) bar.style.width = `${fill}%`;
                 if (fill >= 100) nextStory();
             }, 50);
+        }
+
+        async function refreshStoryLikeState(story) {
+            const button = document.getElementById('storyLikeButton');
+            if (!button || !currentUser || !story) return;
+            button.disabled = true;
+            try {
+                const snapshot = await firebaseFirestore.collection('users')
+                    .doc(story.ownerUid).collection('stories').doc(story.id)
+                    .collection('reactions').doc(currentUser.uid).get();
+                button.dataset.liked = snapshot.exists ? 'true' : 'false';
+                button.classList.toggle('text-red-400', snapshot.exists);
+                button.classList.toggle('text-white', !snapshot.exists);
+                button.innerHTML = `<i class="${snapshot.exists ? 'fa-solid' : 'fa-regular'} fa-heart"></i>`;
+                button.setAttribute('aria-label', snapshot.exists ? 'Remove story like' : 'Like story');
+            } catch (error) {
+                console.error('Unable to load story like.', error);
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        async function toggleStoryLike(button) {
+            if (!currentUser) return openAuthModal('signin');
+            const story = storyViewerItems[storyViewerIndex];
+            if (!story || story.ownerUid === currentUser.uid) return;
+            button.disabled = true;
+            const status = document.getElementById('storyInteractionStatus');
+            try {
+                const result = await firebaseFunctions.httpsCallable('interactWithStory')({
+                    storyOwnerId: story.ownerUid,
+                    storyId: story.id,
+                    interactionId: `story_like_${crypto.randomUUID().replace(/-/g, '')}`,
+                    action: 'like'
+                });
+                await refreshStoryLikeState(story);
+                status.textContent = result.data.liked
+                    ? 'Liked — sent to the story owner in Golden Chat.'
+                    : 'Like removed.';
+            } catch (error) {
+                console.error('Unable to react to story.', error);
+                status.textContent = error.message || 'The story like could not be saved.';
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        async function sendStoryComment(event) {
+            event.preventDefault();
+            if (!currentUser) return openAuthModal('signin');
+            const story = storyViewerItems[storyViewerIndex];
+            const input = document.getElementById('storyCommentInput');
+            const text = input.value.trim();
+            if (!story || story.ownerUid === currentUser.uid || !text) return;
+            const submit = event.submitter || event.target.querySelector('button[type="submit"]');
+            const status = document.getElementById('storyInteractionStatus');
+            submit.disabled = true;
+            try {
+                await firebaseFunctions.httpsCallable('interactWithStory')({
+                    storyOwnerId: story.ownerUid,
+                    storyId: story.id,
+                    interactionId: `story_comment_${crypto.randomUUID().replace(/-/g, '')}`,
+                    action: 'comment',
+                    comment: text
+                });
+                input.value = '';
+                status.textContent = 'Reply sent to the story owner in Golden Chat.';
+                showToast('Story reply delivered to Golden Chat.', 'success');
+            } catch (error) {
+                console.error('Unable to comment on story.', error);
+                status.textContent = error.message || 'The story reply could not be sent.';
+            } finally {
+                submit.disabled = false;
+            }
         }
 
         function toggleStoryPlayback() {
@@ -8858,6 +8945,43 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     text.textContent = message.text;
                     bubble.appendChild(text);
                 }
+                if (message.story && typeof message.story === 'object') {
+                    const storyCard = document.createElement('button');
+                    storyCard.type = 'button';
+                    storyCard.className = 'flex w-full items-center gap-2 rounded-xl border border-gold/30 bg-black/20 p-2 text-left hover:bg-gold/5';
+                    const preview = document.createElement('span');
+                    preview.className = 'grid h-14 w-11 flex-shrink-0 place-items-center overflow-hidden rounded-lg bg-darkBg text-gold';
+                    preview.innerHTML = message.story.type === 'video'
+                        ? '<i class="fa-solid fa-play"></i>'
+                        : '<i class="fa-solid fa-image"></i>';
+                    if (message.story.mediaPath) {
+                        firebaseStorage.ref(String(message.story.mediaPath)).getDownloadURL()
+                            .then(url => {
+                                if (!storyCard.isConnected) return;
+                                if (message.story.type === 'video') {
+                                    const video = document.createElement('video');
+                                    video.src = url;
+                                    video.muted = true;
+                                    video.playsInline = true;
+                                    video.className = 'h-full w-full object-cover';
+                                    preview.replaceChildren(video);
+                                } else {
+                                    const image = document.createElement('img');
+                                    image.src = url;
+                                    image.alt = '';
+                                    image.className = 'h-full w-full object-cover';
+                                    preview.replaceChildren(image);
+                                }
+                            }).catch(() => {});
+                    }
+                    const copy = document.createElement('span');
+                    copy.className = 'min-w-0';
+                    copy.innerHTML = `<strong class="block text-[10px] text-gold">${message.story.interaction === 'like' ? 'Story Like' : 'Story Reply'}</strong><span class="block truncate text-[10px] text-gray-300">${escapeHtml(message.story.caption || 'Open 24-hour story')}</span>`;
+                    storyCard.append(preview, copy);
+                    storyCard.addEventListener('click', () =>
+                        openUserStories(String(message.story.ownerUid || ''), true));
+                    bubble.appendChild(storyCard);
+                }
                 if (message.edited === true) {
                     const edited = document.createElement('span');
                     edited.className = 'ml-1 text-[9px] text-gray-500';
@@ -8880,7 +9004,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 }
                 const receipt = document.createElement('span');
                 receipt.className = 'block text-[9px] text-gray-500';
-                receipt.textContent = `Sent by ${message.senderName || 'Marketplace member'} · ${message.coinCost || 0} coin${message.coinCost === 1 ? '' : 's'}`;
+                receipt.textContent = message.story
+                    ? `Story interaction from ${message.senderName || 'Marketplace member'} · free`
+                    : `Sent by ${message.senderName || 'Marketplace member'} · ${message.coinCost || 0} coin${message.coinCost === 1 ? '' : 's'}`;
                 bubble.appendChild(receipt);
                 const reply = document.createElement('button');
                 reply.type = 'button';

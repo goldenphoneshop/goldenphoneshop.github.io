@@ -180,6 +180,161 @@ exports.expireUserStories = onSchedule(
     logger.info("Expired user stories", { expiredCount: stale.length });
   }
 );
+
+exports.interactWithStory = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  const storyOwnerId = String(request.data?.storyOwnerId || "");
+  const storyId = String(request.data?.storyId || "");
+  const action = request.data?.action;
+  const interactionId = String(request.data?.interactionId || "");
+  const comment = String(request.data?.comment || "").trim();
+  if (!/^[A-Za-z0-9_-]{1,160}$/.test(storyOwnerId) ||
+      !/^[A-Za-z0-9_-]{20,64}$/.test(storyId) ||
+      !/^[A-Za-z0-9_-]{20,64}$/.test(interactionId) ||
+      !["like", "comment"].includes(action) ||
+      (action === "comment" && (!comment || comment.length > 500)) ||
+      storyOwnerId === auth.uid) {
+    throw new HttpsError("invalid-argument", "Choose a valid story interaction.");
+  }
+  const storyRef = db.collection("users").doc(storyOwnerId)
+    .collection("stories").doc(storyId);
+  const interactionRef = storyRef.collection(action === "like" ? "reactions" : "comments")
+    .doc(action === "like" ? auth.uid : interactionId);
+  const [storySnapshot, viewerSnapshot, ownerSnapshot] = await Promise.all([
+    storyRef.get(),
+    db.collection("users").doc(auth.uid).get(),
+    db.collection("users").doc(storyOwnerId).get()
+  ]);
+  if (!storySnapshot.exists || storySnapshot.data().expired === true ||
+      timestampMillis(storySnapshot.data().expiresAt) <= Date.now()) {
+    throw new HttpsError("failed-precondition", "This 24-hour story is no longer active.");
+  }
+  if (!viewerSnapshot.exists || !ownerSnapshot.exists ||
+      !["Buyer", "Vendor"].includes(viewerSnapshot.data().role) ||
+      !["Buyer", "Vendor"].includes(ownerSnapshot.data().role)) {
+    throw new HttpsError("failed-precondition", "Complete marketplace profiles before reacting.");
+  }
+  const participantIds = [auth.uid, storyOwnerId].sort();
+  const chatId = `chat_${crypto.createHash("sha256")
+    .update(`${participantIds.join(":")}:general`)
+    .digest("hex").slice(0, 40)}`;
+  const chatRef = db.collection("goldenChats").doc(chatId);
+  const messageId = action === "like"
+    ? `storylike_${crypto.createHash("sha256")
+      .update(`${storyOwnerId}:${storyId}:${auth.uid}`)
+      .digest("hex").slice(0, 24)}`
+    : interactionId;
+  const messageRef = chatRef.collection("messages").doc(messageId);
+  const viewerName = String(viewerSnapshot.data().name || auth.token?.name ||
+    "Marketplace member").slice(0, 120);
+  const ownerName = String(ownerSnapshot.data().name || "Story owner").slice(0, 120);
+  const story = storySnapshot.data();
+  let liked = false;
+  let duplicate = false;
+  await db.runTransaction(async transaction => {
+    const [interactionSnapshot, chatSnapshot, messageSnapshot] = await Promise.all([
+      transaction.get(interactionRef),
+      transaction.get(chatRef),
+      transaction.get(messageRef)
+    ]);
+    if (action === "like" && interactionSnapshot.exists) {
+      transaction.delete(interactionRef);
+      liked = false;
+      return;
+    }
+    if (action === "comment" && interactionSnapshot.exists) {
+      duplicate = true;
+      return;
+    }
+    const createdAt = FieldValue.serverTimestamp();
+    if (action === "like") {
+      transaction.set(interactionRef, {
+        viewerUid: auth.uid,
+        viewerName,
+        storyId,
+        createdAt
+      });
+      liked = true;
+    } else {
+      transaction.create(interactionRef, {
+        commentId: interactionId,
+        viewerUid: auth.uid,
+        viewerName,
+        text: comment,
+        storyId,
+        createdAt
+      });
+    }
+    if (messageSnapshot.exists) {
+      duplicate = true;
+      return;
+    }
+    const previewText = action === "like"
+      ? `❤️ ${viewerName} liked your story.`
+      : `${viewerName} replied to your story: ${comment}`;
+    const unreadCounts = chatSnapshot.data()?.unreadCounts || {};
+    const ownerUnread = Number.isSafeInteger(unreadCounts[storyOwnerId])
+      ? unreadCounts[storyOwnerId] : 0;
+    if (!chatSnapshot.exists) {
+      transaction.create(chatRef, {
+        participantIds,
+        participants: {
+          [auth.uid]: { name: viewerName, role: viewerSnapshot.data().role },
+          [storyOwnerId]: { name: ownerName, role: ownerSnapshot.data().role }
+        },
+        unreadCounts: { [auth.uid]: 0, [storyOwnerId]: 1 },
+        product: null,
+        productId: null,
+        lastMessage: previewText.slice(0, 180),
+        lastMessageType: "story",
+        lastMessageAt: createdAt,
+        lastMessageId: messageId,
+        createdAt,
+        createdBy: auth.uid
+      });
+    }
+    transaction.create(messageRef, {
+      senderUid: auth.uid,
+      senderName: viewerName,
+      type: "text",
+      text: previewText,
+      mediaPath: "",
+      mediaContentType: "",
+      mediaSize: 0,
+      coinCost: 0,
+      story: {
+        storyId,
+        ownerUid: storyOwnerId,
+        caption: String(story.caption || "").slice(0, 200),
+        mediaPath: String(story.mediaPath || "").slice(0, 500),
+        type: story.type === "video" ? "video" : "image",
+        interaction: action
+      },
+      createdAt
+    });
+    if (chatSnapshot.exists) {
+      transaction.set(chatRef, {
+        lastMessage: previewText.slice(0, 180),
+        lastMessageType: "story",
+        lastMessageAt: createdAt,
+        lastMessageId: messageId,
+        unreadCounts: {
+          ...unreadCounts,
+          [auth.uid]: 0,
+          [storyOwnerId]: Math.min(Number.MAX_SAFE_INTEGER, ownerUnread + 1)
+        }
+      }, { merge: true });
+    }
+  });
+  return {
+    action,
+    liked,
+    duplicate,
+    chatId,
+    messageId
+  };
+});
+
 const PAID_PRODUCT_BOOST_AMOUNT = 1500;
 const PAID_PRODUCT_BOOST_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
 const STOCK_ALERT_COST = 10;

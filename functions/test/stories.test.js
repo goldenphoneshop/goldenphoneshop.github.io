@@ -142,3 +142,114 @@ test("all composers share music selection, muted video, and soundtrack playback"
   assert.match(storageRules, /match \/post-music\/\{userId\}\/\{fileName\}/);
   assert.match(storageRules, /request\.resource\.size <= 25 \* 1024 \* 1024/);
 });
+
+function setupStoryInteractions() {
+  const documents = new Map();
+  class Ref {
+    constructor(key) { this.key = key; }
+    get id() { return this.key.split("/").at(-1); }
+    async get() {
+      const value = documents.get(this.key);
+      return { exists: value !== undefined, data: () => value };
+    }
+    collection(name) { return new Collection(`${this.key}/${name}`); }
+  }
+  class Collection {
+    constructor(key) { this.key = key; }
+    doc(id) { return new Ref(`${this.key}/${id}`); }
+  }
+  const writes = [];
+  const db = {
+    collection: name => new Collection(name),
+    async runTransaction(handler) {
+      const transaction = {
+        get: ref => ref.get(),
+        set: (ref, value, options) => writes.push(() => documents.set(
+          ref.key, options?.merge ? { ...documents.get(ref.key), ...value } : value
+        )),
+        create: (ref, value) => writes.push(() => {
+          assert.equal(documents.has(ref.key), false);
+          documents.set(ref.key, value);
+        }),
+        delete: ref => writes.push(() => documents.delete(ref.key))
+      };
+      const result = await handler(transaction);
+      writes.splice(0).forEach(write => write());
+      return result;
+    }
+  };
+  class HttpsError extends Error {
+    constructor(code, message) { super(message); this.code = code; }
+  }
+  const functions = {};
+  const context = {
+    exports: functions, db, HttpsError,
+    onCall: handler => handler,
+    requireVerifiedUser: request => request.auth,
+    crypto: require("node:crypto"),
+    timestampMillis: value => value?.toMillis?.() || value || 0,
+    FieldValue: { serverTimestamp: () => ({ server: true }) }
+  };
+  const start = source.indexOf("exports.interactWithStory = onCall");
+  const end = source.indexOf("const PAID_PRODUCT_BOOST_AMOUNT", start);
+  vm.runInNewContext(source.slice(start, end), context);
+  documents.set("users/viewer", { role: "Buyer", name: "Viewer" });
+  documents.set("users/owner", { role: "Vendor", name: "Owner" });
+  const storyId = `story_${"c".repeat(32)}`;
+  documents.set(`users/owner/stories/${storyId}`, {
+    ownerUid: "owner", caption: "New arrival", type: "image",
+    mediaPath: `stories/owner/${storyId}.jpg`,
+    expiresAt: Date.now() + 3600000, expired: false
+  });
+  return { documents, functions, storyId };
+}
+
+test("story likes toggle idempotently and comments route free story messages to Golden Chat", async () => {
+  const { documents, functions, storyId } = setupStoryInteractions();
+  const first = await functions.interactWithStory({
+    auth: { uid: "viewer", token: {} },
+    data: {
+      storyOwnerId: "owner", storyId,
+      interactionId: `storylike_${"a".repeat(32)}`, action: "like"
+    }
+  });
+  assert.equal(first.liked, true);
+  assert.equal(documents.has(`users/owner/stories/${storyId}/reactions/viewer`), true);
+  const message = documents.get(`goldenChats/${first.chatId}/messages/${first.messageId}`);
+  assert.equal(message.coinCost, 0);
+  assert.equal(message.story.storyId, storyId);
+  const second = await functions.interactWithStory({
+    auth: { uid: "viewer", token: {} },
+    data: {
+      storyOwnerId: "owner", storyId,
+      interactionId: `storylike_${"b".repeat(32)}`, action: "like"
+    }
+  });
+  assert.equal(second.liked, false);
+  assert.equal(documents.has(`users/owner/stories/${storyId}/reactions/viewer`), false);
+  const commentId = `story_comment_${"d".repeat(32)}`;
+  const comment = await functions.interactWithStory({
+    auth: { uid: "viewer", token: {} },
+    data: {
+      storyOwnerId: "owner", storyId, interactionId: commentId,
+      action: "comment", comment: "Love this story!"
+    }
+  });
+  const commentMessage =
+    documents.get(`goldenChats/${comment.chatId}/messages/${commentId}`);
+  assert.equal(commentMessage.coinCost, 0);
+  assert.match(commentMessage.text, /Love this story!/);
+  assert.equal(commentMessage.story.interaction, "comment");
+});
+
+test("story viewer includes adjacent like and Golden Chat reply controls", () => {
+  assert.match(html, /id="storyInteractionForm"/);
+  assert.match(html, /id="storyCommentInput"/);
+  assert.match(html, /id="storyLikeButton"/);
+  assert.match(html, /toggleStoryLike/);
+  assert.match(html, /sendStoryComment/);
+  assert.match(html, /Story interaction from/);
+  assert.match(html, /openUserStories\(String\(message\.story\.ownerUid/);
+  assert.match(firestoreRules, /match \/reactions\/\{viewerUid\}/);
+  assert.match(firestoreRules, /match \/comments\/\{commentId\}/);
+});

@@ -607,6 +607,17 @@ service cloud.firestore {
           && request.auth.uid == userId
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['musicTrack'])
           && validMusicTrack(request.resource.data.musicTrack);
+
+        match /reactions/{viewerUid} {
+          allow get: if verifiedAccount() && request.auth.uid == viewerUid;
+          allow list, write: if false;
+        }
+
+        match /comments/{commentId} {
+          allow read: if signedIn() && (request.auth.uid == userId
+            || request.auth.uid == resource.data.viewerUid);
+          allow write: if false;
+        }
       }
 
       match /pinnedMatches/{matchId} {
