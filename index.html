@@ -1173,7 +1173,19 @@
                         </div>
                         <div id="communityGroupMessages" class="min-h-[260px] flex-1 space-y-2 overflow-y-auto p-3" aria-live="polite"></div>
                         <form id="communityGroupMessageForm" class="border-t border-darkBorder p-3" onsubmit="sendCommunityGroupMessage(event)">
-                            <div class="flex gap-2"><input id="communityGroupMessageInput" maxlength="2000" placeholder="Message the group…" class="min-w-0 flex-1 rounded-lg border border-darkBorder bg-darkBg px-3 py-2 text-sm text-white"><button type="submit" class="rounded-lg gold-gradient-bg px-4 py-2 text-xs font-bold text-black">Send</button></div>
+                            <div id="communityGroupChatPendingFiles" class="hidden border-b border-darkBorder pb-2"></div>
+                            <div id="communityGroupChatEmojiPanel" class="mb-2 hidden max-h-36 flex-wrap gap-1 overflow-y-auto rounded-xl border border-darkBorder bg-darkBg p-2" aria-label="Group chat emojis"></div>
+                            <input id="communityGroupMessageInput" maxlength="2000" oninput="updateCommunityGroupSendCost()" placeholder="Message the group…" class="w-full rounded-xl border border-darkBorder bg-darkBg px-3 py-2 text-sm text-white">
+                            <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex items-center gap-1">
+                                    <label for="communityGroupChatMediaInput" class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-darkBorder text-gray-300 hover:text-gold" title="Add photo or video" aria-label="Attach group photo or video"><i class="fa-solid fa-paperclip"></i></label>
+                                    <input id="communityGroupChatMediaInput" type="file" accept="image/*,video/*" multiple class="hidden" onchange="previewCommunityGroupChatMedia(event)">
+                                    <button type="button" onclick="toggleCommunityGroupChatEmojiPanel()" class="h-9 w-9 rounded-lg border border-darkBorder text-xl text-gray-300 hover:text-gold" aria-label="Open group chat emojis">😊</button>
+                                    <button id="communityGroupVoiceRecordButton" type="button" onclick="toggleCommunityGroupVoiceRecording()" class="h-9 w-9 rounded-lg border border-darkBorder text-gray-300 hover:text-gold" aria-label="Record group voice note"><i class="fa-solid fa-microphone"></i></button>
+                                </div>
+                                <button id="communityGroupSendButton" type="submit" class="rounded-lg gold-gradient-bg px-4 py-2.5 text-xs font-bold text-black">Send · 1 coin</button>
+                            </div>
+                            <p id="communityGroupVoiceStatus" class="mt-2 hidden text-[10px] text-gray-400"></p>
                         </form>
                     </section>
                     <section class="min-w-0">
@@ -2959,6 +2971,15 @@
         const communityGroupCallPeers = new Map();
         const communityGroupCallSignalsSeen = new Set();
         const communityGroupCallCandidateQueues = new Map();
+        let pendingCommunityGroupChatMedia = [];
+        let pendingCommunityGroupVoiceBlob = null;
+        let communityGroupVoiceRecorder = null;
+        let communityGroupVoiceChunks = [];
+        let communityGroupVoiceBytes = 0;
+        let discardCommunityGroupVoiceOnStop = false;
+        let communityGroupChatSendRetry = null;
+        let communityGroupChatSending = false;
+        const communityGroupChatEmojiValues = ['😀','😃','😂','🤣','😊','😍','🥰','😎','🤔','😮','😢','😡','❤️','👍','👏','🙏','🔥','🎉','✅','🏆','📱','🛒','🦅','💯'];
         const communityGroupApprovalCache = new Map();
         let postEditorKind = '';
         let postEditorFiles = [];
@@ -3048,6 +3069,7 @@
                 'productMusicPicker',
                 'groupMusicPicker'
             ].forEach(renderMusicPicker);
+            document.getElementById('groupMusicPicker').className = 'hidden';
             initializeGoldenAiLauncherDrag();
             ['profileNameInput', 'profileLocationInput', 'profileGenderInput', 'profileAgeRangeInput', 'profileDescriptionInput']
                 .forEach(id => document.getElementById(id).addEventListener('input', updateProfileCompletionStatus));
@@ -4321,10 +4343,20 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     'communityGroupChatThread'
                 ).scrollIntoView({ behavior: 'smooth', block: 'start' }));
             }
+            if (new URLSearchParams(location.search).get('groupComposer') === '1') {
+                requestAnimationFrame(() => document.getElementById(
+                    'communityGroupMessageInput'
+                ).focus());
+            }
         }
 
         function closeCommunityGroupDetail() {
             if (communityGroupCall) leaveCommunityGroupCall();
+            if (communityGroupVoiceRecorder?.state === 'recording') {
+                discardCommunityGroupVoiceOnStop = true;
+                communityGroupVoiceRecorder.stop();
+            }
+            clearCommunityGroupChatDraft();
             unsubscribeCommunityGroupDetail();
             selectedCommunityGroup = null;
             selectedCommunityGroupMembership = null;
@@ -4371,6 +4403,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('communityGroupPhotoButton').classList.toggle('hidden', !admin);
             document.getElementById('communityGroupMessageForm').classList.toggle('hidden', !approved ||
                 selectedCommunityGroup?.locked === true);
+            updateCommunityGroupSendCost();
             ['communityGroupCallVoiceButton', 'communityGroupCallVideoButton'].forEach(id => {
                 const button = document.getElementById(id);
                 button.disabled = !approved || selectedCommunityGroup?.locked === true;
@@ -4470,14 +4503,48 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     target.innerHTML = snapshot.docs.map(doc => {
                         const message = doc.data();
                         const own = message.senderUid === currentUser?.uid;
-                        return `<article class="max-w-[90%] rounded-xl border px-3 py-2 text-xs ${own ? 'ml-auto border-gold/30 bg-gold/10' : 'border-darkBorder bg-darkBg'}"><div class="flex items-start justify-between gap-2"><p class="font-bold text-gold">${escapeHtml(message.senderName || 'Member')}</p>${selectedCommunityGroupMembership?.role === 'admin' ? `<button type="button" onclick="deleteCommunityGroupContent('message','${doc.id}')" class="text-[10px] text-red-300">Remove</button>` : ''}</div><p class="mt-1 whitespace-pre-wrap break-words text-gray-200">${escapeHtml(message.text || '')}</p></article>`;
+                        const media = message.mediaPath
+                            ? `<div data-community-group-media="${escapeHtml(message.mediaPath)}" data-community-group-media-type="${escapeHtml(message.type || '')}" class="mt-2"></div>`
+                            : '';
+                        return `<article class="max-w-[90%] rounded-xl border px-3 py-2 text-xs ${own ? 'ml-auto border-gold/30 bg-gold/10' : 'border-darkBorder bg-darkBg'}"><div class="flex items-start justify-between gap-2"><p class="font-bold text-gold">${escapeHtml(message.senderName || 'Member')}</p>${selectedCommunityGroupMembership?.role === 'admin' ? `<button type="button" onclick="deleteCommunityGroupContent('message','${doc.id}')" class="text-[10px] text-red-300">Remove</button>` : ''}</div>${message.text ? `<p class="mt-1 whitespace-pre-wrap break-words text-gray-200">${escapeHtml(message.text)}</p>` : ''}${media}<p class="mt-1 text-[9px] text-gray-500">${Number(message.coinCost) || 0} coin${Number(message.coinCost) === 1 ? '' : 's'}</p></article>`;
                     }).join('') || '<p class="text-xs text-gray-500">No group messages yet.</p>';
+                    target.querySelectorAll('[data-community-group-media]').forEach(loadCommunityGroupChatMedia);
                     target.scrollTop = target.scrollHeight;
                 }, error => {
                     console.error('Unable to load group chat.', error);
                     document.getElementById('communityGroupMessages').textContent =
                         'Group messages could not load.';
                 });
+        }
+
+        async function loadCommunityGroupChatMedia(container) {
+            const type = container.dataset.communityGroupMediaType;
+            try {
+                const url = await firebaseStorage.ref(
+                    container.dataset.communityGroupMedia
+                ).getDownloadURL();
+                if (!container.isConnected) return;
+                const element = document.createElement(
+                    type === 'voice' ? 'audio' : type === 'video' ? 'video' : 'img'
+                );
+                element.src = url;
+                element.className = type === 'voice'
+                    ? 'w-full max-w-xs'
+                    : type === 'video'
+                        ? 'max-h-64 w-full max-w-xs rounded-lg'
+                        : 'max-h-64 max-w-full rounded-lg object-contain';
+                if (type === 'voice') configureVoicePlayback(element);
+                if (type === 'voice' || type === 'video') {
+                    element.controls = true;
+                    element.preload = 'metadata';
+                }
+                if (type === 'video') element.playsInline = true;
+                if (type === 'image') element.alt = 'Photo sent in group chat';
+                container.replaceChildren(element);
+            } catch (error) {
+                console.error('Unable to load group chat media.', error);
+                container.textContent = 'Media could not load.';
+            }
         }
 
         function setCommunityGroupChatExpanded(expanded) {
@@ -4821,17 +4888,289 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         async function sendCommunityGroupMessage(event) {
             event.preventDefault();
-            if (!selectedCommunityGroup) return;
+            if (!selectedCommunityGroup || communityGroupChatSending) return;
             const input = document.getElementById('communityGroupMessageInput');
             const text = input.value.trim();
-            if (!text) return;
+            const media = pendingCommunityGroupVoiceBlob || pendingCommunityGroupChatMedia[0]?.file;
+            if (!text && !media) return;
+            const type = pendingCommunityGroupVoiceBlob
+                ? 'voice'
+                : media ? (media.type.startsWith('video/') ? 'video' : 'image') : 'text';
+            const cost = { text: 1, image: 2, video: 4, voice: 3 }[type];
+            if (!quizWalletLoaded) {
+                showToast('Wait for your Golden Coin balance to load before sending.', 'info');
+                return;
+            }
+            if (quizWallet.coins < cost) {
+                showToast(`This group ${type === 'text' ? 'message' : type === 'voice' ? 'voice note' : 'media'} costs ${cost} Golden Coin${cost === 1 ? '' : 's'}. Top up before sending.`, 'error');
+                openChatCoinStore();
+                return;
+            }
+            if (media && text.length > 500) {
+                showToast('Media captions must be 500 characters or fewer.', 'error');
+                return;
+            }
+            communityGroupChatSending = true;
+            const submit = document.getElementById('communityGroupSendButton');
+            submit.disabled = true;
+            submit.textContent = 'Sending securely…';
             try {
-                await firebaseFunctions.httpsCallable('sendCommunityGroupMessage')({
-                    groupId: selectedCommunityGroup.id, text
+                let payload = communityGroupChatSendRetry;
+                if (!payload) {
+                    const messageId = crypto.randomUUID().replace(/-/g, '').slice(0, 20);
+                    payload = {
+                        groupId: selectedCommunityGroup.id,
+                        messageId,
+                        type,
+                        text,
+                        mediaPath: ''
+                    };
+                    communityGroupChatSendRetry = payload;
+                }
+                if (payload.type !== 'text') {
+                    if (!payload.mediaReserved) {
+                        const extension = payload.type === 'voice'
+                            ? (media.type.includes('mp4') ? 'mp4' : 'webm')
+                            : (media.name.split('.').pop() || 'bin')
+                                .replace(/[^a-z0-9]/gi, '').slice(0, 8).toLowerCase();
+                        const reserved = await firebaseFunctions.httpsCallable(
+                            'reserveCommunityGroupMedia'
+                        )({
+                            groupId: payload.groupId,
+                            messageId: payload.messageId,
+                            type: payload.type,
+                            extension
+                        });
+                        payload.mediaPath = reserved.data.mediaPath;
+                        payload.mediaReserved = true;
+                    }
+                    if (!payload.mediaUploaded) {
+                        const ref = firebaseStorage.ref(payload.mediaPath);
+                        try {
+                            await ref.getMetadata();
+                            payload.mediaUploaded = true;
+                        } catch (error) {
+                            if (error.code !== 'storage/object-not-found') throw error;
+                            await ref.put(media, { contentType: media.type });
+                            payload.mediaUploaded = true;
+                        }
+                    }
+                }
+                const result = await firebaseFunctions.httpsCallable('sendCommunityGroupMessage')({
+                    groupId: payload.groupId,
+                    messageId: payload.messageId,
+                    type: payload.type,
+                    text: payload.text,
+                    mediaPath: payload.mediaPath
                 });
+                quizWallet.coins = result.data.coinsRemaining;
+                quizWalletLoaded = true;
+                communityGroupChatSendRetry = null;
+                clearCommunityGroupChatDraft();
                 input.value = '';
+                showToast(`Group message sent · ${result.data.coinsRemaining} coins left.`, 'success');
             } catch (error) {
+                console.error('Unable to send group message.', error);
                 showToast(error.message || 'Group message could not be sent.', 'error');
+                if (communityGroupChatSendRetry?.mediaReserved &&
+                    communityGroupChatSendRetry?.mediaPath &&
+                    !communityGroupChatSendRetry?.mediaUploaded) {
+                    try {
+                        await firebaseFunctions.httpsCallable(
+                            'cancelCommunityGroupMediaReservation'
+                        )({
+                            groupId: communityGroupChatSendRetry.groupId,
+                            messageId: communityGroupChatSendRetry.messageId
+                        });
+                        communityGroupChatSendRetry = null;
+                    } catch (cleanupError) {
+                        console.error('Unable to release group media reservation.', cleanupError);
+                    }
+                }
+            } finally {
+                communityGroupChatSending = false;
+                submit.disabled = false;
+                updateCommunityGroupSendCost();
+            }
+        }
+
+        function updateCommunityGroupSendCost() {
+            if (communityGroupChatSending) return;
+            const submit = document.getElementById('communityGroupSendButton');
+            if (!submit) return;
+            const media = pendingCommunityGroupVoiceBlob || pendingCommunityGroupChatMedia[0]?.file;
+            const type = pendingCommunityGroupVoiceBlob
+                ? 'voice'
+                : media ? (media.type.startsWith('video/') ? 'video' : 'image') : 'text';
+            const cost = { text: 1, image: 2, video: 4, voice: 3 }[type];
+            submit.textContent = `Send · ${cost} coin${cost === 1 ? '' : 's'}`;
+        }
+
+        function clearCommunityGroupChatDraft() {
+            const retry = communityGroupChatSendRetry;
+            if (retry?.mediaReserved) {
+                firebaseFunctions.httpsCallable('cancelCommunityGroupMediaReservation')({
+                    groupId: retry.groupId,
+                    messageId: retry.messageId
+                }).catch(error => console.error('Unable to cancel group media reservation.', error));
+            }
+            pendingCommunityGroupChatMedia.forEach(item => URL.revokeObjectURL(item.url));
+            pendingCommunityGroupChatMedia = [];
+            pendingCommunityGroupVoiceBlob = null;
+            communityGroupChatSendRetry = null;
+            document.getElementById('communityGroupChatMediaInput').value = '';
+            document.getElementById('communityGroupVoiceStatus').classList.add('hidden');
+            renderCommunityGroupChatPendingFiles();
+        }
+
+        function previewCommunityGroupChatMedia(event) {
+            const files = Array.from(event.target.files || []);
+            if (!files.length) return;
+            if (pendingCommunityGroupVoiceBlob) {
+                event.target.value = '';
+                return showToast('Cancel the voice note before attaching media.', 'info');
+            }
+            const file = files[0];
+            if ((!file.type.startsWith('image/') && !file.type.startsWith('video/')) ||
+                file.size <= 0 ||
+                (file.type.startsWith('image/') && file.size > 5 * 1024 * 1024) ||
+                (file.type.startsWith('video/') && file.size > 50 * 1024 * 1024)) {
+                event.target.value = '';
+                return showToast('Choose an image up to 5 MB or a video up to 50 MB.', 'error');
+            }
+            pendingCommunityGroupChatMedia.forEach(item => URL.revokeObjectURL(item.url));
+            pendingCommunityGroupChatMedia = [{
+                file,
+                url: URL.createObjectURL(file)
+            }];
+            event.target.value = '';
+            renderCommunityGroupChatPendingFiles();
+        }
+
+        function renderCommunityGroupChatPendingFiles() {
+            const container = document.getElementById('communityGroupChatPendingFiles');
+            container.replaceChildren();
+            const item = pendingCommunityGroupChatMedia[0];
+            const voice = pendingCommunityGroupVoiceBlob;
+            container.classList.toggle('hidden', !item && !voice);
+            if (!item && !voice) return updateCommunityGroupSendCost();
+            const row = document.createElement('div');
+            row.className = 'flex items-center gap-2 rounded-lg bg-darkBg p-2';
+            if (item) {
+                const media = document.createElement(item.file.type.startsWith('video/') ? 'video' : 'img');
+                media.src = item.url;
+                media.className = 'h-12 w-12 rounded-lg object-cover';
+                if (media.tagName === 'VIDEO') media.muted = true;
+                row.appendChild(media);
+            } else {
+                const audio = document.createElement('audio');
+                audio.src = URL.createObjectURL(voice);
+                audio.controls = true;
+                audio.className = 'min-w-0 flex-1';
+                row.appendChild(audio);
+            }
+            const label = document.createElement('p');
+            label.className = 'min-w-0 flex-1 truncate text-[10px] text-gray-300';
+            label.textContent = voice
+                ? 'Voice note ready · 3 coins'
+                : `${item.file.name} · ${item.file.type.startsWith('video/') ? 4 : 2} coins`;
+            row.appendChild(label);
+            const cancel = document.createElement('button');
+            cancel.type = 'button';
+            cancel.className = 'h-8 w-8 flex-shrink-0 rounded-lg border border-red-400/30 text-red-300';
+            cancel.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+            cancel.setAttribute('aria-label', 'Cancel attached media or voice note');
+            cancel.addEventListener('click', clearCommunityGroupChatDraft);
+            row.appendChild(cancel);
+            container.appendChild(row);
+            updateCommunityGroupSendCost();
+        }
+
+        function toggleCommunityGroupChatEmojiPanel() {
+            const panel = document.getElementById('communityGroupChatEmojiPanel');
+            panel.innerHTML = communityGroupChatEmojiValues.map(emoji =>
+                `<button type="button" onclick="insertCommunityGroupChatEmoji('${emoji}')" class="rounded-lg p-2 text-xl hover:bg-darkCard">${emoji}</button>`
+            ).join('');
+            panel.classList.toggle('hidden');
+            panel.classList.toggle('flex');
+        }
+
+        function insertCommunityGroupChatEmoji(emoji) {
+            const input = document.getElementById('communityGroupMessageInput');
+            const start = input.selectionStart;
+            input.value = `${input.value.slice(0, start)}${emoji}${input.value.slice(input.selectionEnd)}`;
+            input.focus();
+            input.selectionStart = input.selectionEnd = start + emoji.length;
+            updateCommunityGroupSendCost();
+        }
+
+        async function toggleCommunityGroupVoiceRecording() {
+            if (communityGroupVoiceRecorder?.state === 'recording') {
+                communityGroupVoiceRecorder.stop();
+                return;
+            }
+            if (pendingCommunityGroupChatMedia.length) {
+                showToast('Cancel the attached photo or video before recording.', 'info');
+                return;
+            }
+            if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+                showToast('Voice notes are not supported in this browser.', 'error');
+                return;
+            }
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                const mimeType = typeof MediaRecorder.isTypeSupported === 'function'
+                    ? ['audio/webm;codecs=opus', 'audio/mp4']
+                        .find(value => MediaRecorder.isTypeSupported(value))
+                    : '';
+                communityGroupVoiceRecorder = mimeType
+                    ? new MediaRecorder(stream, { mimeType })
+                    : new MediaRecorder(stream);
+                communityGroupVoiceChunks = [];
+                communityGroupVoiceBytes = 0;
+                communityGroupVoiceRecorder.addEventListener('dataavailable', event => {
+                    if (!event.data.size) return;
+                    communityGroupVoiceChunks.push(event.data);
+                    communityGroupVoiceBytes += event.data.size;
+                    if (communityGroupVoiceBytes >= 25 * 1024 * 1024) {
+                        communityGroupVoiceRecorder.stop();
+                    }
+                });
+                communityGroupVoiceRecorder.addEventListener('stop', () => {
+                    stream.getTracks().forEach(track => track.stop());
+                    const button = document.getElementById('communityGroupVoiceRecordButton');
+                    button.classList.remove('border-red-500', 'text-red-300');
+                    button.setAttribute('aria-label', 'Record group voice note');
+                    if (discardCommunityGroupVoiceOnStop) {
+                        discardCommunityGroupVoiceOnStop = false;
+                        communityGroupVoiceChunks = [];
+                        communityGroupVoiceRecorder = null;
+                        return;
+                    }
+                    const blob = new Blob(communityGroupVoiceChunks, {
+                        type: communityGroupVoiceRecorder.mimeType || 'audio/webm'
+                    });
+                    communityGroupVoiceRecorder = null;
+                    if (!blob.size || blob.size > 25 * 1024 * 1024) {
+                        showToast('Voice notes must be non-empty and 25 MB or smaller.', 'error');
+                        return;
+                    }
+                    pendingCommunityGroupVoiceBlob = blob;
+                    document.getElementById('communityGroupVoiceStatus').textContent =
+                        `Voice note ready · ${Math.ceil(blob.size / 1024)} KB · 3 coins`;
+                    document.getElementById('communityGroupVoiceStatus').classList.remove('hidden');
+                    renderCommunityGroupChatPendingFiles();
+                }, { once: true });
+                communityGroupVoiceRecorder.start(1000);
+                const button = document.getElementById('communityGroupVoiceRecordButton');
+                button.classList.add('border-red-500', 'text-red-300');
+                button.setAttribute('aria-label', 'Stop recording group voice note');
+                const status = document.getElementById('communityGroupVoiceStatus');
+                status.textContent = 'Recording group voice note… tap microphone to stop.';
+                status.classList.remove('hidden');
+            } catch (error) {
+                console.error('Unable to record group voice note.', error);
+                showToast('Microphone access was denied or unavailable.', 'error');
             }
         }
 
