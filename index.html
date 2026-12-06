@@ -30,6 +30,143 @@
             navigator.serviceWorker.register('/sw.js', { scope: '/' })
                 .catch(error => console.error('Unable to register the Golden Eagle service worker.', error));
         }
+
+        function startActiveGoldenChatCall(type) {
+            if (isActiveGoldenChatBlocked()) {
+                showToast('This member is blocked. Unblock them from their profile to call.', 'info');
+                return;
+            }
+            goldenCalls.start(type);
+        }
+
+        function goldenChatBlockedUserIds() {
+            try {
+                const values = JSON.parse(localStorage.getItem(
+                    `goldenEagle_blockedChatUsers:${currentUser?.uid || 'guest'}`
+                ) || '[]');
+                return new Set(Array.isArray(values)
+                    ? values.filter(uid => typeof uid === 'string')
+                    : []);
+            } catch (error) {
+                console.warn('Blocked chat users could not be loaded.', error);
+                return new Set();
+            }
+        }
+
+        function saveGoldenChatBlockedUserIds(uids) {
+            try {
+                localStorage.setItem(
+                    `goldenEagle_blockedChatUsers:${currentUser?.uid || 'guest'}`,
+                    JSON.stringify([...uids])
+                );
+            } catch (error) {
+                console.warn('Blocked chat users could not be saved.', error);
+                showToast('This block preference could not be saved on this device.', 'error');
+            }
+        }
+
+        function goldenChatDeletedConversationIds() {
+            try {
+                const values = JSON.parse(localStorage.getItem(
+                    `goldenEagle_deletedChats:${currentUser?.uid || 'guest'}`
+                ) || '[]');
+                return new Set(Array.isArray(values)
+                    ? values.filter(chatId => typeof chatId === 'string')
+                    : []);
+            } catch (error) {
+                console.warn('Deleted chat preferences could not be loaded.', error);
+                return new Set();
+            }
+        }
+
+        function saveGoldenChatDeletedConversationIds(chatIds) {
+            try {
+                localStorage.setItem(
+                    `goldenEagle_deletedChats:${currentUser?.uid || 'guest'}`,
+                    JSON.stringify([...chatIds])
+                );
+            } catch (error) {
+                console.warn('Deleted chat preferences could not be saved.', error);
+                showToast('This conversation could not be deleted on this device.', 'error');
+            }
+        }
+
+        function isActiveGoldenChatBlocked() {
+            const partnerUid = resolveActiveChatPartnerUid();
+            return Boolean(partnerUid && goldenChatBlockedUserIds().has(partnerUid));
+        }
+
+        async function findGoldenChatIdForProfile(profileUid) {
+            if (profileReturnChatContext?.chatData?.participantIds?.includes(profileUid)) {
+                return profileReturnChatContext.chatId;
+            }
+            if (!currentUser || !profileUid) return null;
+            const snapshot = await firebaseFirestore.collection('goldenChats')
+                .where('participantIds', 'array-contains', currentUser.uid)
+                .get();
+            return snapshot.docs.find(doc =>
+                doc.data().participantIds?.includes(profileUid)
+            )?.id || null;
+        }
+
+        function updateViewedProfileChatControls(profileUid, name) {
+            const button = document.getElementById('viewedProfileBlockChatButton');
+            if (!button || viewedProfileUid !== profileUid) return;
+            const blocked = goldenChatBlockedUserIds().has(profileUid);
+            button.textContent = `${blocked ? 'Unblock' : 'Block'} ${name}`;
+            button.classList.toggle('border-blue-400/40', blocked);
+            button.classList.toggle('text-blue-200', blocked);
+            button.classList.toggle('border-red-400/40', !blocked);
+            button.classList.toggle('text-red-300', !blocked);
+            button.setAttribute('aria-pressed', String(blocked));
+        }
+
+        async function toggleViewedProfileChatBlock(profileUid, name) {
+            if (!currentUser || !profileUid || profileUid === currentUser.uid) return;
+            const blockedUsers = goldenChatBlockedUserIds();
+            const nowBlocked = !blockedUsers.has(profileUid);
+            if (nowBlocked) blockedUsers.add(profileUid);
+            else blockedUsers.delete(profileUid);
+            saveGoldenChatBlockedUserIds(blockedUsers);
+            updateViewedProfileChatControls(profileUid, name);
+            if (nowBlocked && activeGoldenChatPartnerUid === profileUid) {
+                if (goldenChatMessagesUnsubscribe) goldenChatMessagesUnsubscribe();
+                if (goldenChatCallHistoryUnsubscribe) goldenChatCallHistoryUnsubscribe();
+                goldenChatMessagesUnsubscribe = null;
+                goldenChatCallHistoryUnsubscribe = null;
+            }
+            renderGoldenChatListFromCurrent();
+            showToast(nowBlocked
+                ? `${name} is blocked on this device.`
+                : `${name} is unblocked.`, 'success');
+        }
+
+        async function deleteViewedProfileChat(profileUid) {
+            if (!currentUser || !profileUid || profileUid === currentUser.uid) return;
+            const chatId = profileConversationChatId || await findGoldenChatIdForProfile(profileUid);
+            if (!chatId) {
+                showToast('There is no conversation to delete yet.', 'info');
+                return;
+            }
+            if (!window.confirm('Delete this conversation from your chat list on this device?')) return;
+            const deletedChats = typeof goldenChatDeletedConversationIds === 'function'
+                ? goldenChatDeletedConversationIds()
+                : new Set();
+            deletedChats.add(chatId);
+            saveGoldenChatDeletedConversationIds(deletedChats);
+            profileConversationChatId = chatId;
+            if (activeGoldenChatId === chatId) {
+                activeGoldenChatId = null;
+                activeGoldenChatData = null;
+                activeGoldenChatPartnerUid = null;
+                if (goldenChatMessagesUnsubscribe) goldenChatMessagesUnsubscribe();
+                if (goldenChatCallHistoryUnsubscribe) goldenChatCallHistoryUnsubscribe();
+                goldenChatMessagesUnsubscribe = null;
+                goldenChatCallHistoryUnsubscribe = null;
+            }
+            renderGoldenChatListFromCurrent();
+            showToast('Conversation deleted from this device.', 'success');
+        }
     </script>
 
     <script>
@@ -874,8 +1011,8 @@
                             <button id="chatFullscreenToggle" type="button" onclick="toggleGoldenChatFullscreen()" title="Expand Golden Chat" class="h-9 w-9 rounded-lg border border-darkBorder text-gray-300 hover:text-gold" aria-label="Expand Golden Chat to full screen">
                                 <i id="chatFullscreenIcon" class="fa-solid fa-expand" aria-hidden="true"></i>
                             </button>
-                            <button type="button" onclick="goldenCalls.start('voice')" title="Start a free voice call" class="h-9 w-9 rounded-lg border border-darkBorder text-gray-300 hover:text-gold" aria-label="Start voice call"><i class="fa-solid fa-phone"></i></button>
-                            <button type="button" onclick="goldenCalls.start('video')" title="Start a free video call" class="h-9 w-9 rounded-lg border border-darkBorder text-gray-300 hover:text-gold" aria-label="Start video call"><i class="fa-solid fa-video"></i></button>
+                            <button type="button" onclick="startActiveGoldenChatCall('voice')" title="Start a free voice call" class="h-9 w-9 rounded-lg border border-darkBorder text-gray-300 hover:text-gold" aria-label="Start voice call"><i class="fa-solid fa-phone"></i></button>
+                            <button type="button" onclick="startActiveGoldenChatCall('video')" title="Start a free video call" class="h-9 w-9 rounded-lg border border-darkBorder text-gray-300 hover:text-gold" aria-label="Start video call"><i class="fa-solid fa-video"></i></button>
                         </div>
                     </header>
                     <div id="chatEscrowWarning" class="hidden border-b border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-100" role="alert">
@@ -2697,6 +2834,7 @@
         let activeGoldenChatPartnerUid = null;
         let lastChatPartnerProfileNavigationMs = 0;
         let profileReturnChatContext = null;
+        let profileConversationChatId = null;
         let goldenChatReplyTarget = null;
         let goldenChatOpenRevision = 0;
         const goldenCalls = createGoldenCalls({
@@ -7855,6 +7993,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 : 'profile';
             accountBackProfileUid = viewedProfileUid || currentUser.uid;
             viewedProfileUid = profileUid;
+            profileConversationChatId = null;
             showAccountSection('profile');
             updateChatProfileViewChrome();
             if (profileUid === currentUser.uid) {
@@ -8070,6 +8209,26 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 messageButton.innerHTML = '<i class="fa-solid fa-message mr-1"></i> Message';
                 messageButton.addEventListener('click', () => openChatPage(profileUid));
                 header.appendChild(messageButton);
+                const chatActions = document.createElement('div');
+                chatActions.className = 'flex w-full flex-wrap items-center gap-2 sm:w-auto';
+                const blockButton = document.createElement('button');
+                blockButton.id = 'viewedProfileBlockChatButton';
+                blockButton.type = 'button';
+                blockButton.className =
+                    'rounded-lg border border-red-400/40 px-3 py-2 text-xs font-bold text-red-300';
+                blockButton.textContent = `${goldenChatBlockedUserIds().has(profileUid) ? 'Unblock' : 'Block'} ${name}`;
+                blockButton.addEventListener('click', () =>
+                    toggleViewedProfileChatBlock(profileUid, name));
+                const deleteChatButton = document.createElement('button');
+                deleteChatButton.type = 'button';
+                deleteChatButton.className =
+                    'rounded-lg border border-darkBorder px-3 py-2 text-xs font-bold text-gray-300 hover:border-red-400/40 hover:text-red-300';
+                deleteChatButton.textContent = 'Delete Chat';
+                deleteChatButton.addEventListener('click', () =>
+                    deleteViewedProfileChat(profileUid));
+                chatActions.append(blockButton, deleteChatButton);
+                header.appendChild(chatActions);
+                updateViewedProfileChatControls(profileUid, name);
             }
             if (isOwnProfile) {
                 const postStoryButton = document.createElement('button');
@@ -8178,6 +8337,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('editOwnProfileButton').classList.toggle('hidden', !isOwnProfile);
             subscribeToProfilePresence(profileUid);
             loadPublicProfileStats(profileUid, true);
+            updateViewedProfileChatControls(profileUid, name);
+            if (!isOwnProfile) {
+                findGoldenChatIdForProfile(profileUid)
+                    .then(chatId => { profileConversationChatId = chatId; })
+                    .catch(error => console.error('Unable to find this profile conversation.', error));
+            }
         }
 
         function openVerifiedDealerBadgeSettings() {
@@ -8787,6 +8952,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 }
                 chatData = snapshot.data();
             }
+            if (goldenChatDeletedConversationIds().has(context.chatId)) {
+                showToast('The conversation was deleted from this device. Open the profile to start a new chat.', 'info');
+                return;
+            }
             selectGoldenChat(context.chatId, chatData);
             requestAnimationFrame(() => document.getElementById('chatThreadPane')?.scrollIntoView({
                 behavior: 'smooth',
@@ -8953,6 +9122,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 return;
             }
             if (!otherUid || otherUid === currentUser?.uid) return;
+            if (typeof goldenChatBlockedUserIds === 'function' &&
+                goldenChatBlockedUserIds().has(otherUid)) {
+                showToast('Unblock this member from their profile before starting a conversation.', 'info');
+                return;
+            }
             if (chatSending) {
                 showToast('Wait for the current message to finish sending before switching conversations.', 'info');
                 return;
@@ -8968,6 +9142,15 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 if (revision !== goldenChatOpenRevision || currentUser?.uid !== uid ||
                     document.getElementById('chatPage').classList.contains('hidden')) return;
                 if (!snapshot.exists) throw new Error('The conversation could not be loaded after it was created.');
+                const deletedChats = typeof goldenChatDeletedConversationIds === 'function'
+                    ? goldenChatDeletedConversationIds()
+                    : new Set();
+                if (deletedChats.has(snapshot.id)) {
+                    deletedChats.delete(snapshot.id);
+                    if (typeof saveGoldenChatDeletedConversationIds === 'function') {
+                        saveGoldenChatDeletedConversationIds(deletedChats);
+                    }
+                }
                 selectGoldenChat(snapshot.id, snapshot.data());
             } catch (error) {
                 if (revision !== goldenChatOpenRevision || currentUser?.uid !== uid) return;
@@ -9057,8 +9240,22 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 .where('participantIds', 'array-contains', uid)
                 .onSnapshot(snapshot => {
                     if (currentUser?.uid !== uid) return;
+                    const deletedChats = typeof goldenChatDeletedConversationIds === 'function'
+                        ? goldenChatDeletedConversationIds()
+                        : new Set();
+                    const blockedUsers = typeof goldenChatBlockedUserIds === 'function'
+                        ? goldenChatBlockedUserIds()
+                        : new Set();
                     updateGoldenChatUnreadBadges(
-                        snapshot.docs.map(document => document.data()),
+                        snapshot.docs
+                            .filter(document => !deletedChats.has(document.id))
+                            .map(document => ({ id: document.id, ...document.data() }))
+                            .filter(chat => {
+                                const partnerUid = chat.participantIds?.find(
+                                    participantUid => participantUid !== uid
+                                );
+                                return !partnerUid || !blockedUsers.has(partnerUid);
+                            }),
                         uid
                     );
                 }, error => {
@@ -9133,8 +9330,19 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const list = document.getElementById('chatConversationList');
             const previousScrollTop = list.scrollTop;
             list.replaceChildren();
+            const deletedChats = typeof goldenChatDeletedConversationIds === 'function'
+                ? goldenChatDeletedConversationIds()
+                : new Set();
+            const blockedUsers = typeof goldenChatBlockedUserIds === 'function'
+                ? goldenChatBlockedUserIds()
+                : new Set();
             const chats = snapshot.docs
                 .map(document => ({ id: document.id, ...document.data() }))
+                .filter(chat => !deletedChats.has(chat.id))
+                .filter(chat => {
+                    const otherUid = chat.participantIds?.find(uid => uid !== currentUser?.uid);
+                    return !otherUid || !blockedUsers.has(otherUid);
+                })
                 .sort((left, right) => {
                     const leftTime = left.lastMessageAt?.toMillis?.() || 0;
                     const rightTime = right.lastMessageAt?.toMillis?.() || 0;
@@ -9184,6 +9392,19 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function selectGoldenChat(chatId, chatData) {
+            if (typeof goldenChatDeletedConversationIds === 'function' &&
+                goldenChatDeletedConversationIds().has(chatId)) {
+                showToast('Start a new conversation from the member profile to restore this chat.', 'info');
+                return;
+            }
+            const otherUidBeforeSelection = chatData.participantIds?.find(
+                uid => uid !== currentUser?.uid
+            );
+            if (otherUidBeforeSelection && typeof goldenChatBlockedUserIds === 'function' &&
+                goldenChatBlockedUserIds().has(otherUidBeforeSelection)) {
+                showToast('Unblock this member from their profile before opening the conversation.', 'info');
+                return;
+            }
             if (chatSending && activeGoldenChatId !== chatId) {
                 showToast('Wait for the current message to finish sending before switching conversations.', 'info');
                 return;
@@ -9929,6 +10150,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             }
             if (!activeGoldenChatId || !currentUser || chatSending) {
                 if (!activeGoldenChatId) showToast('Open a member conversation before sending a message.', 'info');
+                return;
+            }
+            if (typeof isActiveGoldenChatBlocked === 'function' &&
+                isActiveGoldenChatBlocked()) {
+                showToast('This member is blocked. Unblock them from their profile to send messages.', 'info');
                 return;
             }
             const chatId = activeGoldenChatId;
