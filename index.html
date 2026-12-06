@@ -7482,24 +7482,35 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         function subscribeActiveStories() {
             if (activeStoriesUnsubscribe) activeStoriesUnsubscribe();
             const now = firebase.firestore.Timestamp.now();
+            const applySnapshot = snapshot => {
+                activeStoryByUid.clear();
+                snapshot.docs.forEach(doc => {
+                    const story = { id: doc.id, ...doc.data() };
+                    const expiresMs = story.expiresAt?.toMillis?.() || 0;
+                    if (!story.ownerUid || story.expired === true || expiresMs <= Date.now()) return;
+                    const current = activeStoryByUid.get(story.ownerUid);
+                    if (!current || (story.createdAt?.toMillis?.() || 0) >
+                        (current.createdAt?.toMillis?.() || 0)) {
+                        activeStoryByUid.set(story.ownerUid, story);
+                    }
+                });
+                applyActiveStoryRings();
+                document.querySelectorAll('[data-story-tray]').forEach(renderStoryTray);
+            };
             activeStoriesUnsubscribe = firebaseFirestore.collection('activeStories')
                 .where('expiresAt', '>', now)
                 .orderBy('expiresAt', 'asc').limit(300)
-                .onSnapshot(snapshot => {
-                    activeStoryByUid.clear();
-                    snapshot.docs.forEach(doc => {
-                        const story = { id: doc.id, ...doc.data() };
-                        const expiresMs = story.expiresAt?.toMillis?.() || 0;
-                        if (!story.ownerUid || story.expired === true || expiresMs <= Date.now()) return;
-                        const current = activeStoryByUid.get(story.ownerUid);
-                        if (!current || (story.createdAt?.toMillis?.() || 0) >
-                            (current.createdAt?.toMillis?.() || 0)) {
-                            activeStoryByUid.set(story.ownerUid, story);
-                        }
-                    });
-                    applyActiveStoryRings();
-                    document.querySelectorAll('[data-story-tray]').forEach(renderStoryTray);
-                }, error => console.error('Unable to load active stories.', error));
+                .onSnapshot(applySnapshot, error => {
+                    if (error.code !== 'failed-precondition' && !/index/i.test(error.message || '')) {
+                        console.error('Unable to load active stories.', error);
+                        return;
+                    }
+                    console.warn('Active story index is building; using a client-filtered fallback.', error);
+                    if (activeStoriesUnsubscribe) activeStoriesUnsubscribe();
+                    activeStoriesUnsubscribe = firebaseFirestore.collection('activeStories')
+                        .limit(500).onSnapshot(applySnapshot, fallbackError =>
+                            console.error('Unable to load active stories with fallback.', fallbackError));
+                });
         }
 
         function storyTimestampMs(value) {
@@ -7727,20 +7738,33 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             }
         }
 
+        async function getUserStoryDocuments(uid, activeOnly) {
+            const storiesRef = firebaseFirestore.collection('users').doc(uid).collection('stories');
+            try {
+                const query = activeOnly
+                    ? storiesRef.where('expiresAt', '>', firebase.firestore.Timestamp.now())
+                        .orderBy('expiresAt', 'asc').limit(100)
+                    : storiesRef.orderBy('createdAt', 'desc').limit(100);
+                return await query.get();
+            } catch (error) {
+                if (error.code !== 'failed-precondition' && !/index/i.test(error.message || '')) {
+                    throw error;
+                }
+                console.warn('Story index is building; loading stories with a client-side filter.', error);
+                return storiesRef.limit(250).get();
+            }
+        }
+
         async function openUserStories(uid, activeOnly = true) {
             if (!uid) return;
             try {
-                let snapshot;
-                if (activeOnly) {
-                    snapshot = await firebaseFirestore.collection('users').doc(uid)
-                        .collection('stories').where('expiresAt', '>', firebase.firestore.Timestamp.now())
-                        .orderBy('expiresAt', 'asc').limit(50).get();
-                } else {
-                    snapshot = await firebaseFirestore.collection('users').doc(uid)
-                        .collection('stories').orderBy('createdAt', 'desc').limit(100).get();
-                }
+                const snapshot = await getUserStoryDocuments(uid, activeOnly);
                 let stories = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-                stories = stories.filter(story => !activeOnly || story.expired !== true);
+                stories = stories.filter(story => !activeOnly ||
+                    (story.expired !== true && storyTimestampMs(story.expiresAt) > Date.now()));
+                stories.sort((left, right) => activeOnly
+                    ? storyTimestampMs(left.expiresAt) - storyTimestampMs(right.expiresAt)
+                    : storyTimestampMs(right.createdAt) - storyTimestampMs(left.createdAt));
                 if (!stories.length) {
                     if (activeOnly) await openUserStories(uid, false);
                     else showToast('No stories posted yet.', 'info');
@@ -7943,9 +7967,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (!target || !uid) return;
             target.textContent = 'Loading stories…';
             try {
-                const snapshot = await firebaseFirestore.collection('users').doc(uid)
-                    .collection('stories').orderBy('createdAt', 'desc').limit(100).get();
+                const snapshot = await getUserStoryDocuments(uid, false);
                 const stories = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                stories.sort((left, right) =>
+                    storyTimestampMs(right.createdAt) - storyTimestampMs(left.createdAt));
                 target.innerHTML = stories.length
                     ? stories.map((story, index) => `<button type="button" data-profile-story-index="${index}" class="story-grid-item text-left"><div class="absolute left-2 top-2 z-10 rounded-full bg-black/70 px-2 py-1 text-[9px] font-bold text-white">${storyTimestampMs(story.expiresAt) > Date.now() && story.expired !== true ? 'ACTIVE' : 'ARCHIVE'}</div><div data-profile-story-media="${index}" class="h-[180px] bg-darkBg"></div><div class="p-2"><p class="line-clamp-2 text-xs text-white">${escapeHtml(story.caption || 'Story')}</p><p class="mt-1 text-[9px] text-gray-400">${escapeHtml(new Date(storyTimestampMs(story.createdAt)).toLocaleDateString())}</p></div></button>`).join('')
                     : '<p class="col-span-full text-sm text-gray-400">No stories posted yet.</p>';

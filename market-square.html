@@ -235,11 +235,21 @@
     }
     function subscribeActiveStories(){
       activeStoryUnsubscribe?.();
-      activeStoryUnsubscribe=db.collection("activeStories").where("expiresAt",">",firebase.firestore.Timestamp.now()).orderBy("expiresAt","asc").limit(300).onSnapshot(snapshot=>{
+      const applySnapshot=snapshot=>{
         activeStories.clear();
         snapshot.docs.forEach(doc=>{const story={id:doc.id,...doc.data()};if(story.expired!==true&&storyMillis(story.expiresAt)>Date.now()&&story.ownerUid)activeStories.set(story.ownerUid,story)});
         renderStoryStrip();renderProducts();
-      },error=>{console.error("Unable to load active stories.",error);$("marketStoryStrip").textContent="Stories could not load."});
+      };
+      activeStoryUnsubscribe=db.collection("activeStories").where("expiresAt",">",firebase.firestore.Timestamp.now()).orderBy("expiresAt","asc").limit(300).onSnapshot(applySnapshot,error=>{
+        if(error.code!=="failed-precondition"&&!/index/i.test(error.message||"")){
+          console.error("Unable to load active stories.",error);$("marketStoryStrip").textContent="Stories could not load.";return;
+        }
+        console.warn("Active story index is building; using a client-filtered fallback.",error);
+        activeStoryUnsubscribe?.();
+        activeStoryUnsubscribe=db.collection("activeStories").limit(500).onSnapshot(applySnapshot,fallbackError=>{
+          console.error("Unable to load active stories with fallback.",fallbackError);$("marketStoryStrip").textContent="Stories could not load.";
+        });
+      });
     }
     function renderStoryStrip(){
       $("marketStoryStrip").innerHTML=[...activeStories.values()].map(story=>`<button class="story-circle story-avatar-ring" data-story-uid="${escapeHtml(story.ownerUid)}" type="button" aria-label="View ${escapeHtml(story.ownerName||"member")} story">${escapeHtml(String(story.ownerName||"S").charAt(0).toUpperCase())}</button>`).join("")||'<p class="muted">No active stories. Post yours from the main marketplace.</p>';
@@ -247,10 +257,18 @@
     }
     async function openStories(uid,activeOnly=true){
       try{
-        let query=db.collection("users").doc(uid).collection("stories");
-        query=activeOnly?query.where("expiresAt",">",firebase.firestore.Timestamp.now()).orderBy("expiresAt","asc"):query.orderBy("createdAt","desc");
-        const snapshot=await query.limit(50).get();
-        storyItems=snapshot.docs.map(doc=>({id:doc.id,...doc.data()})).filter(story=>!activeOnly||story.expired!==true);
+        const storiesRef=db.collection("users").doc(uid).collection("stories");
+        let snapshot;
+        try{
+          const query=activeOnly?storiesRef.where("expiresAt",">",firebase.firestore.Timestamp.now()).orderBy("expiresAt","asc"):storiesRef.orderBy("createdAt","desc");
+          snapshot=await query.limit(100).get();
+        }catch(error){
+          if(error.code!=="failed-precondition"&&!/index/i.test(error.message||""))throw error;
+          console.warn("Story index is building; using a client-filtered fallback.",error);
+          snapshot=await storiesRef.limit(250).get();
+        }
+        storyItems=snapshot.docs.map(doc=>({id:doc.id,...doc.data()})).filter(story=>!activeOnly||(story.expired!==true&&storyMillis(story.expiresAt)>Date.now()));
+        storyItems.sort((left,right)=>activeOnly?storyMillis(left.expiresAt)-storyMillis(right.expiresAt):storyMillis(right.createdAt)-storyMillis(left.createdAt));
         if(!storyItems.length)return activeOnly?openStories(uid,false):alert("No stories posted yet.");
         storyIndex=0;renderStoryViewer();
       }catch(error){console.error("Unable to open stories.",error);alert(error.message||"Stories could not load.")}

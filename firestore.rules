@@ -533,11 +533,6 @@ service cloud.firestore {
           || data.boostedAt is timestamp);
     }
 
-    match /{userPath=**}/stories/{storyId} {
-      allow read: if true;
-      allow write: if false;
-    }
-
     match /activeStories/{uid} {
       allow read: if true;
       allow write: if false;
