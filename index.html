@@ -2116,23 +2116,18 @@
         </section>
     </div>
 
-    <div id="communityPostModal" class="fixed inset-0 z-[55] hidden items-center justify-center overflow-y-auto bg-black/80 p-4" role="dialog" aria-modal="true" aria-labelledby="communityPostHeading" onclick="if (event.target === this) closeCommunityPostModal()">
-        <div class="my-8 max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-darkBorder bg-darkCard p-5 shadow-2xl sm:p-6">
-            <div class="mb-5 flex items-start justify-between gap-3 border-b border-darkBorder pb-4">
-                <div>
-                    <h2 id="communityPostHeading" class="text-xl font-extrabold text-white">Create a community post</h2>
-                    <p id="communityPostVideoHelp" class="mt-1 text-xs text-gray-400">Share as many photos as you like. Vendors can share one video up to 10 seconds; buyers can share one video of any duration, up to 500 MB.</p>
-                </div>
-                <button type="button" onclick="closeCommunityPostModal()" class="rounded-lg p-2 text-gray-400 hover:text-white" aria-label="Close post composer"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <form id="communityPostForm" onsubmit="submitCommunityPost(event)" class="space-y-4">
+    <div id="communityPostModal" class="fixed inset-0 z-[55] hidden items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-label="Create community post media options" onclick="if (event.target === this) closeCommunityPostModal()">
+        <div class="w-full max-w-lg overflow-hidden rounded-[28px] border border-white/15 bg-[#1b1d20]/95 shadow-2xl backdrop-blur-xl">
+            <h2 id="communityPostHeading" class="hidden">Create a community post</h2>
+            <p id="communityPostVideoHelp" class="hidden"></p>
+            <form id="communityPostForm" onsubmit="submitCommunityPost(event)">
                 <textarea id="communityPostCaption" maxlength="1000" rows="3" class="hidden"></textarea>
-                <div>
-                    <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                        <button type="button" onclick="openCommunityPostLibrary()" class="flex items-center justify-center gap-2 rounded-xl border border-gold/40 bg-gold/10 px-3 py-3 text-xs font-bold text-gold hover:bg-gold/20"><i class="fa-regular fa-images"></i>Photo Library</button>
-                        <button type="button" onclick="document.getElementById('communityPostCamera').click()" class="flex items-center justify-center gap-2 rounded-xl border border-darkBorder bg-darkBg px-3 py-3 text-xs font-bold text-white hover:border-gold/40"><i class="fa-solid fa-camera"></i>Take Photo or Video</button>
-                        <button type="button" onclick="document.getElementById('communityPostFiles').click()" class="flex items-center justify-center gap-2 rounded-xl border border-darkBorder bg-darkBg px-3 py-3 text-xs font-bold text-white hover:border-gold/40"><i class="fa-solid fa-folder-open"></i>Choose Files</button>
-                    </div>
+                <div class="divide-y divide-white/10">
+                    <button type="button" onclick="openCommunityPostLibrary()" class="flex w-full items-center gap-4 px-7 py-6 text-left text-lg font-medium text-white hover:bg-white/5"><i class="fa-regular fa-images w-8 text-xl text-gray-200"></i><span>Photo Library</span></button>
+                    <button type="button" onclick="document.getElementById('communityPostCamera').click()" class="flex w-full items-center gap-4 px-7 py-6 text-left text-lg font-medium text-white hover:bg-white/5"><i class="fa-solid fa-camera w-8 text-xl text-gray-200"></i><span>Take Photo or Video</span></button>
+                    <button type="button" onclick="document.getElementById('communityPostFiles').click()" class="flex w-full items-center gap-4 px-7 py-6 text-left text-lg font-medium text-white hover:bg-white/5"><i class="fa-regular fa-folder-open w-8 text-xl text-gray-200"></i><span>Choose Files</span></button>
+                </div>
+                <div class="hidden">
                     <input id="communityPostFiles" type="file" accept="image/*,video/*" multiple class="hidden">
                     <input id="communityPostCamera" type="file" accept="image/*,video/*" capture="environment" class="hidden">
                     <button id="communityPostAddMore" type="button" class="hidden" aria-hidden="true" tabindex="-1" onclick="openCommunityPostLibrary()"></button>
@@ -2140,7 +2135,7 @@
                     <p id="communityPostStatus" class="mt-2 hidden text-xs text-gray-300" role="status" aria-live="polite"></p>
                 </div>
                 <div id="communityMusicPicker" class="hidden"></div>
-                <button id="publishCommunityPostButton" type="submit" class="hidden w-full rounded-xl gold-gradient-bg py-3 text-sm font-extrabold text-black">Publish post</button>
+                <button id="publishCommunityPostButton" type="submit" class="hidden">Publish post</button>
             </form>
         </div>
     </div>
@@ -12465,8 +12460,6 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 openAuthModal('signin');
                 return;
             }
-            document.getElementById('communityPostVideoHelp').textContent =
-                'Share as many photos as you like and one standard-length video, up to 500 MB.';
             const modal = document.getElementById('communityPostModal');
             modal.classList.remove('hidden');
             modal.classList.add('flex');
