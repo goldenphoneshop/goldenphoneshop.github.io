@@ -11255,14 +11255,40 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 document.getElementById('chatPage').classList.contains('hidden') ||
                 goldenChatReadRequests.get(chatId) === messageId) return;
             goldenChatReadRequests.set(chatId, messageId);
-            firebaseFunctions.httpsCallable('markGoldenChatRead')({ chatId, messageId })
-                .catch(error => {
+            const uid = currentUser.uid;
+            const retryableCodes = new Set([
+                'aborted', 'cancelled', 'deadline-exceeded', 'internal',
+                'resource-exhausted', 'unavailable'
+            ]);
+            const attempt = async remaining => {
+                try {
+                    const chatRef = firebaseFirestore.collection('goldenChats').doc(chatId);
+                    await firebaseFirestore.runTransaction(async transaction => {
+                        const snapshot = await transaction.get(chatRef);
+                        if (!snapshot.exists) return;
+                        const data = snapshot.data();
+                        if (!data.participantIds?.includes(uid)) return;
+                        const unreadCounts = data.unreadCounts &&
+                            typeof data.unreadCounts === 'object'
+                            ? { ...data.unreadCounts }
+                            : {};
+                        if (!Number.isSafeInteger(unreadCounts[uid]) ||
+                            unreadCounts[uid] <= 0) return;
+                        unreadCounts[uid] = 0;
+                        transaction.set(chatRef, { unreadCounts }, { merge: true });
+                    });
+                } catch (error) {
+                    if (remaining > 0 && (retryableCodes.has(error.code) || !navigator.onLine)) {
+                        window.setTimeout(() => attempt(remaining - 1), (3 - remaining) * 750 + 500);
+                        return;
+                    }
                     if (goldenChatReadRequests.get(chatId) === messageId) {
                         goldenChatReadRequests.delete(chatId);
                     }
-                    console.error('Unable to mark the Golden Chat conversation as read.', error);
-                    showToast('The unread-message count could not be updated. Check your connection and try again.', 'error');
-                });
+                    console.warn('Golden Chat background read receipt could not be synchronized.', error);
+                }
+            };
+            return attempt(2);
         }
 
         document.addEventListener('visibilitychange', () => {
