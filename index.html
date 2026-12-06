@@ -1173,6 +1173,10 @@
                         </div>
                         <div id="communityGroupMessages" class="min-h-[260px] flex-1 space-y-2 overflow-y-auto p-3" aria-live="polite"></div>
                         <form id="communityGroupMessageForm" class="border-t border-darkBorder p-3" onsubmit="sendCommunityGroupMessage(event)">
+                            <div id="communityGroupReplyPreview" class="mb-2 hidden items-center justify-between gap-2 rounded-lg border-l-2 border-gold bg-darkBg p-2">
+                                <div class="min-w-0"><p id="communityGroupReplyAuthor" class="truncate text-[10px] font-bold text-gold"></p><p id="communityGroupReplyText" class="truncate text-xs text-gray-300"></p></div>
+                                <button type="button" onclick="clearCommunityGroupReply()" class="h-8 w-8 flex-shrink-0 text-gray-400 hover:text-white" aria-label="Cancel group reply"><i class="fa-solid fa-xmark"></i></button>
+                            </div>
                             <div id="communityGroupChatPendingFiles" class="hidden border-b border-darkBorder pb-2"></div>
                             <div id="communityGroupChatEmojiPanel" class="mb-2 hidden max-h-36 flex-wrap gap-1 overflow-y-auto rounded-xl border border-darkBorder bg-darkBg p-2" aria-label="Group chat emojis"></div>
                             <input id="communityGroupMessageInput" maxlength="2000" oninput="updateCommunityGroupSendCost()" placeholder="Message the group…" class="w-full rounded-xl border border-darkBorder bg-darkBg px-3 py-2 text-sm text-white">
@@ -2979,6 +2983,8 @@
         let discardCommunityGroupVoiceOnStop = false;
         let communityGroupChatSendRetry = null;
         let communityGroupChatSending = false;
+        let communityGroupReplyTarget = null;
+        let communityGroupMessageMenuContext = null;
         const communityGroupChatEmojiValues = ['😀','😃','😂','🤣','😊','😍','🥰','😎','🤔','😮','😢','😡','❤️','👍','👏','🙏','🔥','🎉','✅','🏆','📱','🛒','🦅','💯'];
         const communityGroupApprovalCache = new Map();
         let postEditorKind = '';
@@ -4502,19 +4508,346 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     const target = document.getElementById('communityGroupMessages');
                     target.innerHTML = snapshot.docs.map(doc => {
                         const message = doc.data();
+                        if (communityGroupMessageIsLocallyDeleted(doc.id)) return '';
+                        const localReply = communityGroupMessageState()[doc.id]?.replyTo;
+                        if (localReply && !message.replyTo) message.replyTo = localReply;
+                        const displayText = communityGroupMessageDisplayText(doc.id, message.text || '');
                         const own = message.senderUid === currentUser?.uid;
+                        const edited = displayText !== (message.text || '');
+                        const reactionHtml = renderCommunityGroupMessageReactions(doc.id);
                         const media = message.mediaPath
                             ? `<div data-community-group-media="${escapeHtml(message.mediaPath)}" data-community-group-media-type="${escapeHtml(message.type || '')}" class="mt-2"></div>`
                             : '';
-                        return `<article class="max-w-[90%] rounded-xl border px-3 py-2 text-xs ${own ? 'ml-auto border-gold/30 bg-gold/10' : 'border-darkBorder bg-darkBg'}"><div class="flex items-start justify-between gap-2"><p class="font-bold text-gold">${escapeHtml(message.senderName || 'Member')}</p>${selectedCommunityGroupMembership?.role === 'admin' ? `<button type="button" onclick="deleteCommunityGroupContent('message','${doc.id}')" class="text-[10px] text-red-300">Remove</button>` : ''}</div>${message.text ? `<p class="mt-1 whitespace-pre-wrap break-words text-gray-200">${escapeHtml(message.text)}</p>` : ''}${media}<p class="mt-1 text-[9px] text-gray-500">${Number(message.coinCost) || 0} coin${Number(message.coinCost) === 1 ? '' : 's'}</p></article>`;
+                        return `<article data-community-group-message-id="${escapeHtml(doc.id)}" class="max-w-[90%] rounded-xl border px-3 py-2 text-xs ${own ? 'ml-auto border-gold/30 bg-gold/10' : 'border-darkBorder bg-darkBg'}"><div class="flex items-start justify-between gap-2"><p class="font-bold text-gold">${escapeHtml(message.senderName || 'Member')}</p><button type="button" data-community-group-message-menu="${escapeHtml(doc.id)}" class="h-7 w-7 rounded-lg text-gray-400 hover:bg-darkBg hover:text-white" aria-label="Group message actions"><i class="fa-solid fa-ellipsis"></i></button></div>${communityGroupReplyMarkup(message)}${displayText ? `<p data-community-group-message-text="${escapeHtml(doc.id)}" class="mt-1 whitespace-pre-wrap break-words text-gray-200">${escapeHtml(displayText)}${edited ? ' <span class=\"text-[9px] text-gray-500\">edited</span>' : ''}</p>` : ''}${media}<div data-community-group-reactions="${escapeHtml(doc.id)}" class="mt-1">${reactionHtml}</div><p class="mt-1 text-[9px] text-gray-500">${Number(message.coinCost) || 0} coin${Number(message.coinCost) === 1 ? '' : 's'}</p></article>`;
                     }).join('') || '<p class="text-xs text-gray-500">No group messages yet.</p>';
                     target.querySelectorAll('[data-community-group-media]').forEach(loadCommunityGroupChatMedia);
+                    target.querySelectorAll('[data-community-group-message-id]').forEach(bubble => {
+                        const id = bubble.dataset.communityGroupMessageId;
+                        const source = snapshot.docs.find(doc => doc.id === id);
+                        if (source) enableCommunityGroupMessageMenu(bubble, id, source.data());
+                    });
                     target.scrollTop = target.scrollHeight;
                 }, error => {
                     console.error('Unable to load group chat.', error);
                     document.getElementById('communityGroupMessages').textContent =
                         'Group messages could not load.';
                 });
+        }
+
+        function communityGroupMessageStateKey() {
+            return `goldenEagle_groupMessageState:${currentUser?.uid || 'guest'}:${selectedCommunityGroup?.id || 'none'}`;
+        }
+
+        function communityGroupMessageState() {
+            try {
+                const value = JSON.parse(localStorage.getItem(communityGroupMessageStateKey()) || '{}');
+                return value && typeof value === 'object' ? value : {};
+            } catch (error) {
+                console.warn('Group message preferences could not be loaded.', error);
+                return {};
+            }
+        }
+
+        function saveCommunityGroupMessageState(state) {
+            try {
+                localStorage.setItem(communityGroupMessageStateKey(), JSON.stringify(state));
+            } catch (error) {
+                console.warn('Group message preferences could not be saved.', error);
+                showToast('This group message action could not be saved on this device.', 'error');
+            }
+        }
+
+        function communityGroupMessageDisplayText(id, fallback = '') {
+            return typeof communityGroupMessageState()[id]?.text === 'string'
+                ? communityGroupMessageState()[id].text
+                : fallback;
+        }
+
+        function communityGroupMessageIsLocallyDeleted(id) {
+            return communityGroupMessageState()[id]?.deleted === true;
+        }
+
+        function renderCommunityGroupMessageReactions(id) {
+            const reactions = communityGroupMessageState()[id]?.reactions || {};
+            return Object.entries(reactions)
+                .filter(([, count]) => Number(count) > 0)
+                .map(([emoji, count]) =>
+                    `<span class="mr-1 inline-flex items-center rounded-full border border-white/10 bg-black/20 px-1.5 py-0.5">${emoji} ${Number(count)}</span>`
+                ).join('');
+        }
+
+        function communityGroupReplyMarkup(message) {
+            if (!message.replyTo) return '';
+            return `<div class="mt-2 rounded border-l-2 border-gold bg-darkBg/70 p-2"><p class="text-[9px] font-bold text-gold">Reply to ${escapeHtml(message.replyTo.senderName || 'Member')}</p><p class="truncate text-[10px] text-gray-400">${escapeHtml(message.replyTo.preview || 'Message')}</p></div>`;
+        }
+
+        function enableCommunityGroupMessageMenu(bubble, messageId, message) {
+            const open = event => {
+                event?.preventDefault();
+                event?.stopPropagation();
+                showCommunityGroupMessageMenu(bubble, messageId, message);
+            };
+            bubble.addEventListener('contextmenu', open);
+            bubble.querySelector('[data-community-group-message-menu]')?.addEventListener('click', open);
+            let timer = null;
+            bubble.addEventListener('pointerdown', event => {
+                if (event.target.closest('button,a,audio,video,input,textarea')) return;
+                timer = setTimeout(() => {
+                    showCommunityGroupMessageMenu(bubble, messageId, message);
+                    navigator.vibrate?.(25);
+                }, 520);
+            });
+            ['pointerup', 'pointercancel', 'pointermove'].forEach(name =>
+                bubble.addEventListener(name, event => {
+                    if (name !== 'pointermove' || Math.abs(event.movementX || 0) + Math.abs(event.movementY || 0) > 4) {
+                        clearTimeout(timer);
+                    }
+                }));
+        }
+
+        function showCommunityGroupMessageMenu(bubble, messageId, message) {
+            const own = message.senderUid === currentUser?.uid;
+            const canEdit = own && message.type === 'text';
+            const admin = selectedCommunityGroupMembership?.role === 'admin';
+            const label = message.type === 'voice' ? 'Voice note'
+                : message.type === 'image' ? 'Photo'
+                    : message.type === 'video' ? 'Video' : communityGroupMessageDisplayText(messageId, message.text || 'Message');
+            communityGroupMessageMenuContext = { bubble, messageId, message, label };
+            chatMessageMenu.innerHTML = `
+                <div class="mb-2 flex flex-wrap justify-center gap-1 border-b border-darkBorder pb-2">${goldenChatEmojiReplies.map(emoji =>
+                    `<button type="button" class="rounded-lg px-2 py-1 text-xl hover:bg-darkBg" data-group-message-emoji="${emoji}" aria-label="React with ${emoji}">${emoji}</button>`).join('')}</div>
+                <div class="grid grid-cols-4 gap-1">
+                    <button type="button" data-group-message-action="reply" class="rounded-lg px-2 py-2 text-xs text-white hover:bg-darkBg">Reply</button>
+                    <button type="button" data-group-message-action="forward" class="rounded-lg px-2 py-2 text-xs text-white hover:bg-darkBg">Forward</button>
+                    <button type="button" data-group-message-action="copy" class="rounded-lg px-2 py-2 text-xs text-white hover:bg-darkBg">Copy</button>
+                    <button type="button" data-group-message-action="more" class="rounded-lg px-2 py-2 text-xs text-white hover:bg-darkBg">••• More</button>
+                    ${canEdit ? '<button type="button" data-group-message-action="edit" class="col-span-4 rounded-lg px-2 py-2 text-xs font-bold text-gold hover:bg-gold/10">Edit on this device</button>' : ''}
+                </div>`;
+            chatMessageMenu.classList.remove('hidden');
+            const rect = bubble.getBoundingClientRect();
+            chatMessageMenu.style.left = `${Math.min(innerWidth - chatMessageMenu.offsetWidth - 12, Math.max(12, rect.left))}px`;
+            chatMessageMenu.style.top = `${Math.max(12, rect.top - chatMessageMenu.offsetHeight - 8)}px`;
+            chatMessageMenu.querySelectorAll('[data-group-message-emoji]').forEach(button =>
+                button.onclick = () => toggleCommunityGroupMessageReaction(messageId, button.dataset.groupMessageEmoji));
+            chatMessageMenu.querySelector('[data-group-message-action="reply"]').onclick = () => {
+                setCommunityGroupReply(messageId, message);
+                closeGoldenChatMessageMenus();
+            };
+            chatMessageMenu.querySelector('[data-group-message-action="copy"]').onclick = async () => {
+                try {
+                    await navigator.clipboard.writeText(label);
+                    showToast('Message copied.', 'success');
+                } catch (error) {
+                    showToast('Copy is unavailable in this browser.', 'error');
+                }
+                closeGoldenChatMessageMenus();
+            };
+            chatMessageMenu.querySelector('[data-group-message-action="forward"]').onclick =
+                () => showCommunityGroupForwardMenu(label);
+            chatMessageMenu.querySelector('[data-group-message-action="edit"]')?.addEventListener('click',
+                () => editCommunityGroupMessageInline(bubble, messageId, message));
+            chatMessageMenu.querySelector('[data-group-message-action="more"]').onclick = event =>
+                showCommunityGroupMoreMenu(event.currentTarget, messageId, message, own, admin, label);
+        }
+
+        function toggleCommunityGroupMessageReaction(messageId, emoji) {
+            const state = communityGroupMessageState();
+            const entry = state[messageId] ||= {};
+            const reactions = entry.reactions ||= {};
+            reactions[emoji] = reactions[emoji] > 0 ? 0 : 1;
+            saveCommunityGroupMessageState(state);
+            const holder = document.querySelector(
+                `[data-community-group-reactions="${CSS.escape(messageId)}"]`
+            );
+            if (holder) holder.innerHTML = renderCommunityGroupMessageReactions(messageId);
+            closeGoldenChatMessageMenus();
+        }
+
+        function setCommunityGroupReply(messageId, message) {
+            communityGroupReplyTarget = { messageId, senderName: message.senderName || 'Member',
+                preview: communityGroupMessageDisplayText(messageId, message.text || message.type || 'Message').slice(0, 200) };
+            document.getElementById('communityGroupReplyAuthor').textContent =
+                `Replying to ${communityGroupReplyTarget.senderName}`;
+            document.getElementById('communityGroupReplyText').textContent =
+                communityGroupReplyTarget.preview;
+            const preview = document.getElementById('communityGroupReplyPreview');
+            preview.classList.remove('hidden');
+            preview.classList.add('flex');
+            document.getElementById('communityGroupMessageInput').focus();
+        }
+
+        function clearCommunityGroupReply() {
+            communityGroupReplyTarget = null;
+            const preview = document.getElementById('communityGroupReplyPreview');
+            preview.classList.add('hidden');
+            preview.classList.remove('flex');
+        }
+
+        function editCommunityGroupMessageInline(bubble, messageId, message) {
+            closeGoldenChatMessageMenus();
+            const textNode = bubble.querySelector(
+                `[data-community-group-message-text="${CSS.escape(messageId)}"]`
+            );
+            if (!textNode) return;
+            const wrap = document.createElement('div');
+            wrap.className = 'mt-2 space-y-2';
+            const input = document.createElement('textarea');
+            input.className = 'w-full rounded-lg border border-darkBorder bg-darkBg p-2 text-xs text-white';
+            input.rows = 3;
+            input.maxLength = 2000;
+            input.value = communityGroupMessageDisplayText(messageId, message.text || '');
+            const actions = document.createElement('div');
+            actions.className = 'flex justify-end gap-2';
+            const cancel = document.createElement('button');
+            cancel.type = 'button';
+            cancel.className = 'rounded-lg border border-darkBorder px-2 py-1 text-[10px] text-gray-300';
+            cancel.textContent = 'Cancel';
+            cancel.onclick = () => textNode.replaceWith(wrap.original);
+            const save = document.createElement('button');
+            save.type = 'button';
+            save.className = 'rounded-lg gold-gradient-bg px-2 py-1 text-[10px] font-bold text-black';
+            save.textContent = 'Save locally';
+            save.onclick = () => {
+                const text = input.value.trim();
+                if (!text) return showToast('Message text cannot be empty.', 'error');
+                const state = communityGroupMessageState();
+                state[messageId] = { ...(state[messageId] || {}), text };
+                saveCommunityGroupMessageState(state);
+                const replacement = document.createElement('p');
+                replacement.dataset.communityGroupMessageText = messageId;
+                replacement.className = 'mt-1 whitespace-pre-wrap break-words text-gray-200';
+                replacement.textContent = `${text} `;
+                const edited = document.createElement('span');
+                edited.className = 'text-[9px] text-gray-500';
+                edited.textContent = 'edited';
+                replacement.appendChild(edited);
+                wrap.replaceWith(replacement);
+                showToast('Message updated on this device.', 'success');
+            };
+            actions.append(cancel, save);
+            wrap.append(input, actions);
+            wrap.original = textNode.cloneNode(true);
+            textNode.replaceWith(wrap);
+            input.focus();
+        }
+
+        async function showCommunityGroupForwardMenu(label) {
+            const context = communityGroupMessageMenuContext;
+            if (!context) return;
+            closeGoldenChatMessageMenus();
+            chatMessageMenu.innerHTML = '<p class="px-2 py-1 text-[10px] text-gray-400">Loading secure destinations…</p>';
+            chatMessageMenu.classList.remove('hidden');
+            chatMessageMenu.style.left = '12px';
+            chatMessageMenu.style.top = '72px';
+            try {
+                const [chatSnapshot, groupDocs] = await Promise.all([
+                    firebaseFirestore.collection('goldenChats')
+                        .where('participantIds', 'array-contains', currentUser.uid)
+                        .limit(12).get(),
+                    firebaseFirestore.collection('communityGroups')
+                        .orderBy('createdAt', 'desc').limit(12).get()
+                ]);
+                const chats = chatSnapshot.docs.map(doc => ({
+                    kind: 'chat',
+                    id: doc.id,
+                    otherUid: doc.data().participantIds.find(uid => uid !== currentUser.uid),
+                    name: (() => {
+                        const data = doc.data();
+                        const otherUid = data.participantIds.find(uid => uid !== currentUser.uid);
+                        return data.participants?.[otherUid]?.name || 'Golden Chat';
+                    })()
+                }));
+                const groups = groupDocs.map(doc => ({
+                    kind: 'group', id: doc.id, name: doc.data().name || 'Group'
+                }));
+                const destinations = [...chats, ...groups];
+                chatMessageMenu.innerHTML = `
+                    <div class="mb-2 border-b border-darkBorder pb-2"><strong class="block text-xs text-white">Forward message</strong><p class="mt-1 text-[10px] text-gray-400">Choose a secured chat or group destination.</p></div>
+                    <div class="max-h-64 space-y-1 overflow-y-auto">${destinations.map((destination, index) =>
+                        `<button type="button" data-forward-index="${index}" class="block w-full rounded-lg px-3 py-2 text-left text-xs text-white hover:bg-darkBg"><strong class="block truncate">${escapeHtml(destination.name)}</strong><span class="text-[9px] text-gray-400">${destination.kind === 'chat' ? 'Golden Chat' : 'Group'}</span></button>`
+                    ).join('') || '<p class="p-2 text-xs text-gray-400">No destinations available.</p>'}</div>`;
+                chatMessageMenu.querySelectorAll('[data-forward-index]').forEach(button =>
+                    button.onclick = () => forwardCommunityGroupMessage(
+                        destinations[Number(button.dataset.forwardIndex)], label
+                    ));
+            } catch (error) {
+                console.error('Unable to load forwarding destinations.', error);
+                closeGoldenChatMessageMenus();
+                showToast('Forward destinations could not load.', 'error');
+            }
+        }
+
+        async function forwardCommunityGroupMessage(destination, text) {
+            closeGoldenChatMessageMenus();
+            try {
+                if (destination.kind === 'group') {
+                    const membership = await firebaseFirestore.collection('communityGroups')
+                        .doc(destination.id).collection('members').doc(currentUser.uid).get();
+                    if (!membership.exists || membership.data().status !== 'approved') {
+                        throw new Error('Join that group before forwarding to it.');
+                    }
+                    const messageId = crypto.randomUUID().replace(/-/g, '').slice(0, 20);
+                    const result = await firebaseFunctions.httpsCallable('sendCommunityGroupMessage')({
+                        groupId: destination.id, messageId, type: 'text', text
+                    });
+                    quizWallet.coins = result.data.coinsRemaining;
+                } else {
+                    const result = await firebaseFunctions.httpsCallable('getOrCreateGoldenChat')({
+                        otherUid: destination.otherUid, productId: ''
+                    });
+                    const messageId = crypto.randomUUID().replace(/-/g, '').slice(0, 20);
+                    const sent = await firebaseFunctions.httpsCallable('sendGoldenChatMessage')({
+                        chatId: result.data.chatId, messageId, type: 'text', text
+                    });
+                    quizWallet.coins = sent.data.coinsRemaining;
+                }
+                showToast(`Forwarded to ${destination.name}.`, 'success');
+            } catch (error) {
+                showToast(error.message || 'Message could not be forwarded.', 'error');
+            }
+        }
+
+        function showCommunityGroupMoreMenu(anchor, messageId, message, own, admin, label) {
+            chatMessageMoreMenu.innerHTML = `
+                <button type="button" data-group-more-action="report" class="block w-full rounded-lg px-3 py-2 text-left text-xs text-red-300 hover:bg-red-500/10">Report</button>
+                <button type="button" data-group-more-action="translate" class="block w-full rounded-lg px-3 py-2 text-left text-xs text-white hover:bg-darkBg">Translate</button>
+                ${(own || admin) ? '<button type="button" data-group-more-action="delete" class="mt-1 block w-full rounded-lg border-t border-darkBorder px-3 py-2 pt-2 text-left text-xs font-bold text-red-300 hover:bg-red-500/10">Delete</button>' : ''}`;
+            const rect = anchor.getBoundingClientRect();
+            chatMessageMoreMenu.classList.remove('hidden');
+            chatMessageMoreMenu.style.left = `${Math.min(innerWidth - chatMessageMoreMenu.offsetWidth - 12,
+                Math.max(12, rect.left))}px`;
+            chatMessageMoreMenu.style.top = `${Math.min(innerHeight - chatMessageMoreMenu.offsetHeight - 12,
+                rect.bottom + 6)}px`;
+            chatMessageMoreMenu.querySelector('[data-group-more-action="report"]').onclick = () => {
+                closeGoldenChatMessageMenus();
+                openComplaintModal(`${message.senderName || 'Member'} · group ${selectedCommunityGroup.id} · message ${messageId}`);
+            };
+            chatMessageMoreMenu.querySelector('[data-group-more-action="translate"]').onclick = () => {
+                closeGoldenChatMessageMenus();
+                if (!label.trim()) return showToast('There is no text to translate.', 'info');
+                window.open(`https://translate.google.com/?sl=auto&tl=en&text=${encodeURIComponent(label)}&op=translate`,
+                    '_blank', 'noopener,noreferrer');
+            };
+            chatMessageMoreMenu.querySelector('[data-group-more-action="delete"]')?.addEventListener('click',
+                () => deleteCommunityGroupMessageFromMenu(messageId, own, admin));
+        }
+
+        async function deleteCommunityGroupMessageFromMenu(messageId, own, admin) {
+            closeGoldenChatMessageMenus();
+            if (!confirm('Delete this group message?')) return;
+            if (admin) {
+                await deleteCommunityGroupContent('message', messageId);
+                return;
+            }
+            if (own) {
+                const state = communityGroupMessageState();
+                state[messageId] = { ...(state[messageId] || {}), deleted: true };
+                saveCommunityGroupMessageState(state);
+                document.querySelector(
+                    `[data-community-group-message-id="${CSS.escape(messageId)}"]`
+                )?.remove();
+                showToast('Message hidden on this device.', 'success');
+            }
         }
 
         async function loadCommunityGroupChatMedia(container) {
@@ -4961,12 +5294,28 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     messageId: payload.messageId,
                     type: payload.type,
                     text: payload.text,
-                    mediaPath: payload.mediaPath
+                    mediaPath: payload.mediaPath,
+                    ...(communityGroupReplyTarget ? {
+                        replyTo: {
+                            messageId: communityGroupReplyTarget.messageId,
+                            senderName: communityGroupReplyTarget.senderName,
+                            preview: communityGroupReplyTarget.preview
+                        }
+                    } : {})
                 });
                 quizWallet.coins = result.data.coinsRemaining;
                 quizWalletLoaded = true;
+                if (communityGroupReplyTarget) {
+                    const state = communityGroupMessageState();
+                    state[payload.messageId] = {
+                        ...(state[payload.messageId] || {}),
+                        replyTo: { ...communityGroupReplyTarget }
+                    };
+                    saveCommunityGroupMessageState(state);
+                }
                 communityGroupChatSendRetry = null;
                 clearCommunityGroupChatDraft();
+                clearCommunityGroupReply();
                 input.value = '';
                 showToast(`Group message sent · ${result.data.coinsRemaining} coins left.`, 'success');
             } catch (error) {
@@ -5018,6 +5367,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             pendingCommunityGroupChatMedia = [];
             pendingCommunityGroupVoiceBlob = null;
             communityGroupChatSendRetry = null;
+            clearCommunityGroupReply();
             document.getElementById('communityGroupChatMediaInput').value = '';
             document.getElementById('communityGroupVoiceStatus').classList.add('hidden');
             renderCommunityGroupChatPendingFiles();
