@@ -555,6 +555,30 @@
             width: 100%;
             max-width: none;
         }
+
+        #communityGroupChatThread.community-group-chat-expanded {
+            position: fixed;
+            inset: 0;
+            z-index: 92;
+            height: 100dvh;
+            min-height: 100dvh;
+            border: 0;
+            border-radius: 0;
+            background: #0b0f19;
+        }
+
+        #communityGroupChatThread.community-group-chat-expanded #communityGroupMessages {
+            max-height: none;
+        }
+
+        #communityGroupCallVideos video {
+            width: 100%;
+            min-height: 120px;
+            max-height: 34vh;
+            border-radius: 0.75rem;
+            background: #05070d;
+            object-fit: cover;
+        }
         /* Custom scrollbar */
         ::-webkit-scrollbar {
             width: 8px;
@@ -1123,9 +1147,30 @@
                     </div>
                     <div id="communityGroupMembers" class="space-y-2"></div>
                 </div>
-                <div class="grid min-h-[420px] grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(320px,0.8fr)]">
-                    <section class="flex min-h-0 flex-col border-b border-darkBorder md:border-b-0 md:border-r">
-                        <h3 class="border-b border-darkBorder px-4 py-3 text-sm font-bold text-white">Group chat</h3>
+                <div id="communityGroupContentGrid" class="grid min-h-[420px] grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(320px,0.8fr)]">
+                    <section id="communityGroupChatThread" class="flex min-h-0 flex-col border-b border-darkBorder md:border-b-0 md:border-r">
+                        <header class="flex min-w-0 items-center justify-between gap-2 border-b border-darkBorder bg-darkBg/70 p-3">
+                            <button type="button" onclick="openCommunityGroupMembersView()" class="flex min-w-0 items-center gap-2 text-left" aria-label="View group members">
+                                <span id="communityGroupChatHeaderAvatar" class="flex h-10 w-10 flex-shrink-0 items-center justify-center overflow-hidden rounded-full border border-gold/40 bg-darkCard"></span>
+                                <span class="min-w-0"><strong id="communityGroupChatHeaderName" class="block truncate text-sm text-white">Group chat</strong><span id="communityGroupChatHeaderStatus" class="block text-[10px] text-gray-400">Members only</span></span>
+                            </button>
+                            <div class="flex flex-shrink-0 items-center gap-1">
+                                <button id="communityGroupCallVoiceButton" type="button" onclick="startOrJoinCommunityGroupCall('voice')" class="h-9 w-9 rounded-lg border border-darkBorder text-gray-300 hover:text-gold" aria-label="Start group voice call" title="Group voice call"><i class="fa-solid fa-phone"></i></button>
+                                <button id="communityGroupCallVideoButton" type="button" onclick="startOrJoinCommunityGroupCall('video')" class="h-9 w-9 rounded-lg border border-darkBorder text-gray-300 hover:text-gold" aria-label="Start group video call" title="Group video call"><i class="fa-solid fa-video"></i></button>
+                                <button id="communityGroupChatExpandButton" type="button" onclick="toggleCommunityGroupChatExpanded()" class="h-9 w-9 rounded-lg border border-darkBorder text-gray-300 hover:text-gold" aria-label="Expand group chat" title="Expand group chat"><i class="fa-solid fa-expand"></i></button>
+                                <button type="button" onclick="closeCommunityGroupChat()" class="h-9 w-9 rounded-lg border border-darkBorder text-gray-300 hover:border-red-400/40 hover:text-red-300" aria-label="Close group chat"><i class="fa-solid fa-xmark"></i></button>
+                            </div>
+                        </header>
+                        <div id="communityGroupCallPanel" class="hidden border-b border-darkBorder bg-black/30 p-3">
+                            <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                <div class="min-w-0"><p id="communityGroupCallStatus" class="truncate text-xs font-bold text-gold">Group call</p><p id="communityGroupCallParticipants" class="text-[10px] text-gray-400"></p></div>
+                                <div class="flex gap-2">
+                                    <button id="communityGroupCallActionButton" type="button" onclick="joinVisibleCommunityGroupCall()" class="rounded-lg gold-gradient-bg px-3 py-2 text-[10px] font-bold text-black">Join call</button>
+                                    <button id="communityGroupCallLeaveButton" type="button" onclick="leaveCommunityGroupCall()" class="hidden rounded-lg border border-red-400/40 px-3 py-2 text-[10px] font-bold text-red-300">Leave call</button>
+                                </div>
+                            </div>
+                            <div id="communityGroupCallVideos" class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"></div>
+                        </div>
                         <div id="communityGroupMessages" class="min-h-[260px] flex-1 space-y-2 overflow-y-auto p-3" aria-live="polite"></div>
                         <form id="communityGroupMessageForm" class="border-t border-darkBorder p-3" onsubmit="sendCommunityGroupMessage(event)">
                             <div class="flex gap-2"><input id="communityGroupMessageInput" maxlength="2000" placeholder="Message the group…" class="min-w-0 flex-1 rounded-lg border border-darkBorder bg-darkBg px-3 py-2 text-sm text-white"><button type="submit" class="rounded-lg gold-gradient-bg px-4 py-2 text-xs font-bold text-black">Send</button></div>
@@ -2905,6 +2950,15 @@
         let communityGroupMessagesUnsubscribe = null;
         let communityGroupPostsUnsubscribe = null;
         let communityGroupMembershipUnsubscribe = null;
+        let communityGroupCallsUnsubscribe = null;
+        let communityGroupCall = null;
+        let communityGroupVisibleCall = null;
+        let communityGroupCallSignalUnsubscribe = null;
+        let communityGroupCallParticipantUnsubscribe = null;
+        let communityGroupCallPreviousBodyOverflow = null;
+        const communityGroupCallPeers = new Map();
+        const communityGroupCallSignalsSeen = new Set();
+        const communityGroupCallCandidateQueues = new Map();
         const communityGroupApprovalCache = new Map();
         let postEditorKind = '';
         let postEditorFiles = [];
@@ -3996,9 +4050,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (communityGroupMessagesUnsubscribe) communityGroupMessagesUnsubscribe();
             if (communityGroupPostsUnsubscribe) communityGroupPostsUnsubscribe();
             if (communityGroupMembershipUnsubscribe) communityGroupMembershipUnsubscribe();
+            if (communityGroupCallsUnsubscribe) communityGroupCallsUnsubscribe();
             communityGroupMessagesUnsubscribe = null;
             communityGroupPostsUnsubscribe = null;
             communityGroupMembershipUnsubscribe = null;
+            communityGroupCallsUnsubscribe = null;
+            stopCommunityGroupCall(true);
         }
 
         function openCommunityGroupsPage() {
@@ -4221,6 +4278,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         async function openCommunityGroup(groupId) {
+            if (selectedCommunityGroup && selectedCommunityGroup.id !== groupId) {
+                if (communityGroupCall) await leaveCommunityGroupCall();
+                unsubscribeCommunityGroupDetail();
+            }
             const detail = document.getElementById('communityGroupDetail');
             const snapshot = await firebaseFirestore.collection('communityGroups').doc(groupId).get();
             if (!snapshot.exists) return showToast('This group is no longer available.', 'error');
@@ -4232,6 +4293,17 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('communityGroupDescription').textContent = selectedCommunityGroup.description;
             document.getElementById('communityGroupHeaderAvatar').innerHTML =
                 renderCommunityGroupAvatar(selectedCommunityGroup, 'h-16 w-16');
+            document.getElementById('communityGroupChatHeaderAvatar').innerHTML =
+                renderCommunityGroupAvatar(selectedCommunityGroup, 'h-10 w-10');
+            document.getElementById('communityGroupChatHeaderName').textContent =
+                selectedCommunityGroup.name || 'Community group';
+            document.getElementById('communityGroupChatHeaderStatus').textContent =
+                selectedCommunityGroup.locked ? 'Locked by an administrator' : 'Members only';
+            document.getElementById('communityGroupChatThread').classList.remove(
+                'hidden', 'community-group-chat-expanded'
+            );
+            document.getElementById('communityGroupContentGrid').classList.remove('grid-cols-1');
+            setCommunityGroupChatExpanded(false);
             document.getElementById('communityGroupVendorNotice').classList.toggle('hidden',
                 selectedCommunityGroup.type !== 'vendor');
             document.getElementById('communityGroupLockBadge').textContent =
@@ -4244,13 +4316,20 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             await refreshCommunityGroupMembership();
             if (!isCommunityGroupBlocked(groupId)) subscribeCommunityGroupPosts();
             detail.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            if (new URLSearchParams(location.search).get('groupChat') === '1') {
+                requestAnimationFrame(() => document.getElementById(
+                    'communityGroupChatThread'
+                ).scrollIntoView({ behavior: 'smooth', block: 'start' }));
+            }
         }
 
         function closeCommunityGroupDetail() {
+            if (communityGroupCall) leaveCommunityGroupCall();
             unsubscribeCommunityGroupDetail();
             selectedCommunityGroup = null;
             selectedCommunityGroupMembership = null;
             document.getElementById('communityGroupDetail').classList.add('hidden');
+            setCommunityGroupChatExpanded(false);
         }
 
         async function refreshCommunityGroupMembership() {
@@ -4275,6 +4354,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (!isCommunityGroupBlocked(selectedCommunityGroup.id) &&
                 selectedCommunityGroupMembership?.status === 'approved') {
                 subscribeCommunityGroupMessages();
+                subscribeCommunityGroupCalls();
                 if (selectedCommunityGroupMembership.role === 'admin') loadCommunityGroupMembers();
             }
         }
@@ -4291,6 +4371,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('communityGroupPhotoButton').classList.toggle('hidden', !admin);
             document.getElementById('communityGroupMessageForm').classList.toggle('hidden', !approved ||
                 selectedCommunityGroup?.locked === true);
+            ['communityGroupCallVoiceButton', 'communityGroupCallVideoButton'].forEach(id => {
+                const button = document.getElementById(id);
+                button.disabled = !approved || selectedCommunityGroup?.locked === true;
+                button.classList.toggle('opacity-40', button.disabled);
+            });
             document.getElementById('communityGroupLockButton').textContent =
                 selectedCommunityGroup?.locked ? 'Unlock group chat' : 'Lock group chat';
             if (approved) {
@@ -4393,6 +4478,345 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     document.getElementById('communityGroupMessages').textContent =
                         'Group messages could not load.';
                 });
+        }
+
+        function setCommunityGroupChatExpanded(expanded) {
+            const thread = document.getElementById('communityGroupChatThread');
+            if (!thread) return;
+            thread.classList.toggle('community-group-chat-expanded', expanded);
+            const button = document.getElementById('communityGroupChatExpandButton');
+            if (button) {
+                button.innerHTML = `<i class="fa-solid ${expanded ? 'fa-compress' : 'fa-expand'}"></i>`;
+                button.setAttribute('aria-label', expanded ? 'Restore group chat panel' : 'Expand group chat');
+                button.title = expanded ? 'Restore group chat panel' : 'Expand group chat';
+            }
+            if (expanded) {
+                communityGroupCallPreviousBodyOverflow = document.body.style.overflow;
+                document.body.style.overflow = 'hidden';
+            } else if (communityGroupCallPreviousBodyOverflow !== null) {
+                document.body.style.overflow = communityGroupCallPreviousBodyOverflow;
+                communityGroupCallPreviousBodyOverflow = null;
+            }
+        }
+
+        function toggleCommunityGroupChatExpanded() {
+            const thread = document.getElementById('communityGroupChatThread');
+            setCommunityGroupChatExpanded(!thread.classList.contains('community-group-chat-expanded'));
+        }
+
+        function closeCommunityGroupChat() {
+            if (communityGroupCall) leaveCommunityGroupCall();
+            setCommunityGroupChatExpanded(false);
+            closeCommunityGroupDetail();
+        }
+
+        function openCommunityGroupMembersView() {
+            if (!selectedCommunityGroup) return;
+            if (selectedCommunityGroupMembership?.role === 'admin') {
+                loadCommunityGroupMembers();
+                document.getElementById('communityGroupAdminPanel').scrollIntoView({
+                    behavior: 'smooth', block: 'center'
+                });
+            } else {
+                showToast(`${selectedCommunityGroup.name || 'This group'} · approved members only`, 'info');
+            }
+        }
+
+        function subscribeCommunityGroupCalls() {
+            if (!selectedCommunityGroup || !currentUser ||
+                selectedCommunityGroupMembership?.status !== 'approved' ||
+                communityGroupCallsUnsubscribe) return;
+            const groupId = selectedCommunityGroup.id;
+            communityGroupCallsUnsubscribe = firebaseFirestore.collection('communityGroups')
+                .doc(groupId).collection('calls')
+                .where('status', '==', 'active')
+                .limit(10)
+                .onSnapshot(snapshot => {
+                    if (selectedCommunityGroup?.id !== groupId) return;
+                    const calls = snapshot.docs
+                        .map(doc => ({ id: doc.id, ...doc.data() }))
+                        .sort((left, right) =>
+                            storyTimestampMs(right.createdAt) - storyTimestampMs(left.createdAt));
+                    communityGroupVisibleCall = calls.find(call => call.status === 'active') || null;
+                    renderCommunityGroupCallPanel();
+                    if (communityGroupCall && !calls.some(call => call.id === communityGroupCall.callId)) {
+                        stopCommunityGroupCall(false);
+                    }
+                }, error => console.error('Unable to load group calls.', error));
+        }
+
+        function renderCommunityGroupCallPanel() {
+            const panel = document.getElementById('communityGroupCallPanel');
+            const call = communityGroupCall || communityGroupVisibleCall;
+            panel.classList.toggle('hidden', !call);
+            if (!call) return;
+            document.getElementById('communityGroupCallStatus').textContent =
+                `${call.type === 'video' ? 'Video' : 'Voice'} group call${communityGroupCall ? ' · Connected controls' : ' is active'}`;
+            const joined = Boolean(communityGroupCall);
+            const action = document.getElementById('communityGroupCallActionButton');
+            action.classList.toggle('hidden', joined);
+            action.textContent = `Join ${call.type || 'group'} call`;
+            document.getElementById('communityGroupCallLeaveButton').classList.toggle('hidden', !joined);
+        }
+
+        async function startOrJoinCommunityGroupCall(type) {
+            if (!currentUser || !selectedCommunityGroup ||
+                selectedCommunityGroupMembership?.status !== 'approved' ||
+                isCommunityGroupBlocked(selectedCommunityGroup.id)) {
+                showToast('Join this group before starting or joining a group call.', 'info');
+                return;
+            }
+            if (communityGroupCall) {
+                showToast('You are already in the group call.', 'info');
+                return;
+            }
+            if (communityGroupVisibleCall) {
+                return joinCommunityGroupCall(communityGroupVisibleCall);
+            }
+            const callId = (crypto.randomUUID?.() || `${Date.now()}${Math.random()}`)
+                .replace(/[^A-Za-z0-9_-]/g, '').slice(0, 20).padEnd(20, '0');
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    audio: true, video: type === 'video'
+                });
+                await firebaseFunctions.httpsCallable('startCommunityGroupCall')({
+                    groupId: selectedCommunityGroup.id,
+                    callId,
+                    type
+                });
+                beginCommunityGroupCall({
+                    id: callId,
+                    groupId: selectedCommunityGroup.id,
+                    type,
+                    hostUid: currentUser.uid,
+                    status: 'active'
+                }, stream);
+            } catch (error) {
+                console.error('Unable to start group call.', error);
+                showToast(error.message || 'The group call could not start. Check microphone/camera permission.', 'error');
+            }
+        }
+
+        async function joinVisibleCommunityGroupCall() {
+            if (communityGroupVisibleCall) {
+                await joinCommunityGroupCall(communityGroupVisibleCall);
+            }
+        }
+
+        async function joinCommunityGroupCall(call) {
+            if (!call || communityGroupCall || !currentUser) return;
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    audio: true, video: call.type === 'video'
+                });
+                await firebaseFunctions.httpsCallable('joinCommunityGroupCall')({
+                    groupId: selectedCommunityGroup.id,
+                    callId: call.id
+                });
+                beginCommunityGroupCall(call, stream);
+            } catch (error) {
+                console.error('Unable to join group call.', error);
+                showToast(error.message || 'The group call could not be joined.', 'error');
+            }
+        }
+
+        function beginCommunityGroupCall(call, stream) {
+            communityGroupCall = { ...call, callId: call.id, stream, participants: new Set() };
+            communityGroupCallSignalsSeen.clear();
+            const videos = document.getElementById('communityGroupCallVideos');
+            videos.replaceChildren();
+            addCommunityGroupCallVideo(currentUser.uid, stream, true);
+            renderCommunityGroupCallPanel();
+            watchCommunityGroupCallParticipants();
+            watchCommunityGroupCallSignals();
+        }
+
+        function addCommunityGroupCallVideo(uid, stream, muted = false) {
+            const container = document.getElementById('communityGroupCallVideos');
+            let video = container.querySelector(`[data-group-call-video="${CSS.escape(uid)}"]`);
+            if (!video) {
+                video = document.createElement('video');
+                video.dataset.groupCallVideo = uid;
+                video.autoplay = true;
+                video.playsInline = true;
+                container.appendChild(video);
+            }
+            video.muted = muted;
+            video.srcObject = stream;
+            video.play().catch(() => {});
+        }
+
+        function watchCommunityGroupCallParticipants() {
+            if (communityGroupCallParticipantUnsubscribe) communityGroupCallParticipantUnsubscribe();
+            const call = communityGroupCall;
+            const groupId = selectedCommunityGroup?.id;
+            communityGroupCallParticipantUnsubscribe = firebaseFirestore.collection('communityGroups')
+                .doc(groupId).collection('calls').doc(call.callId)
+                .collection('participants')
+                .onSnapshot(snapshot => {
+                    const joined = snapshot.docs
+                        .map(doc => ({ uid: doc.id, ...doc.data() }))
+                        .filter(participant => participant.status === 'joined');
+                    communityGroupCall.participants = new Set(joined.map(participant => participant.uid));
+                    document.getElementById('communityGroupCallParticipants').textContent =
+                        `${joined.length} member${joined.length === 1 ? '' : 's'} in call`;
+                    joined.forEach(participant => {
+                        if (participant.uid !== currentUser.uid &&
+                            currentUser.uid.localeCompare(participant.uid) < 0) {
+                            createCommunityGroupCallOffer(participant.uid);
+                        }
+                    });
+                    communityGroupCallPeers.forEach((peer, uid) => {
+                        if (communityGroupCall.participants.has(uid)) return;
+                        peer.close();
+                        communityGroupCallPeers.delete(uid);
+                        document.querySelector(
+                            `[data-group-call-video="${CSS.escape(uid)}"]`
+                        )?.remove();
+                    });
+                }, error => console.error('Unable to load group call participants.', error));
+        }
+
+        function watchCommunityGroupCallSignals() {
+            if (communityGroupCallSignalUnsubscribe) communityGroupCallSignalUnsubscribe();
+            const call = communityGroupCall;
+            const groupId = selectedCommunityGroup?.id;
+            communityGroupCallSignalUnsubscribe = firebaseFirestore.collection('communityGroups')
+                .doc(groupId).collection('calls').doc(call.callId)
+                .collection('signals')
+                .where('recipientUid', '==', currentUser.uid)
+                .limit(200)
+                .onSnapshot(snapshot => {
+                    snapshot.docs.forEach(doc => {
+                        if (communityGroupCallSignalsSeen.has(doc.id)) return;
+                        communityGroupCallSignalsSeen.add(doc.id);
+                        processCommunityGroupCallSignal(doc.data()).catch(error =>
+                            console.error('Unable to process group call signal.', error));
+                    });
+                }, error => console.error('Unable to load group call signaling.', error));
+        }
+
+        function communityGroupCallSignalsRef() {
+            return firebaseFirestore.collection('communityGroups')
+                .doc(communityGroupCall.groupId)
+                .collection('calls').doc(communityGroupCall.callId)
+                .collection('signals');
+        }
+
+        function getCommunityGroupCallPeer(uid) {
+            if (communityGroupCallPeers.has(uid)) return communityGroupCallPeers.get(uid);
+            const peer = new RTCPeerConnection({
+                iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+            });
+            communityGroupCall.stream.getTracks().forEach(track =>
+                peer.addTrack(track, communityGroupCall.stream));
+            peer.addEventListener('icecandidate', event => {
+                if (!event.candidate || !communityGroupCall) return;
+                const candidate = event.candidate.toJSON();
+                communityGroupCallSignalsRef().add({
+                    senderUid: currentUser.uid,
+                    recipientUid: uid,
+                    kind: 'candidate',
+                    candidate: {
+                        candidate: candidate.candidate,
+                        sdpMid: candidate.sdpMid ?? null,
+                        sdpMLineIndex: candidate.sdpMLineIndex ?? null
+                    },
+                    createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                }).catch(error => console.error('Unable to send group call candidate.', error));
+            });
+            peer.addEventListener('track', event => {
+                addCommunityGroupCallVideo(uid, event.streams[0] || new MediaStream([event.track]));
+            });
+            communityGroupCallPeers.set(uid, peer);
+            return peer;
+        }
+
+        async function createCommunityGroupCallOffer(uid) {
+            if (!communityGroupCall || communityGroupCallPeers.has(uid)) return;
+            const peer = getCommunityGroupCallPeer(uid);
+            const offer = await peer.createOffer();
+            await peer.setLocalDescription(offer);
+            await communityGroupCallSignalsRef().add({
+                senderUid: currentUser.uid,
+                recipientUid: uid,
+                kind: 'offer',
+                description: { type: peer.localDescription.type, sdp: peer.localDescription.sdp },
+                createdAt: firebase.firestore.FieldValue.serverTimestamp()
+            });
+        }
+
+        async function processCommunityGroupCallSignal(signal) {
+            if (!communityGroupCall || !signal.senderUid ||
+                !['offer', 'answer', 'candidate'].includes(signal.kind)) return;
+            const peer = getCommunityGroupCallPeer(signal.senderUid);
+            if (signal.kind === 'offer') {
+                await peer.setRemoteDescription(signal.description);
+                const queue = communityGroupCallCandidateQueues.get(signal.senderUid) || [];
+                for (const candidate of queue) await peer.addIceCandidate(candidate);
+                communityGroupCallCandidateQueues.delete(signal.senderUid);
+                const answer = await peer.createAnswer();
+                await peer.setLocalDescription(answer);
+                await communityGroupCallSignalsRef().add({
+                    senderUid: currentUser.uid,
+                    recipientUid: signal.senderUid,
+                    kind: 'answer',
+                    description: { type: peer.localDescription.type, sdp: peer.localDescription.sdp },
+                    createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                return;
+            }
+            if (signal.kind === 'answer') {
+                await peer.setRemoteDescription(signal.description);
+                const queue = communityGroupCallCandidateQueues.get(signal.senderUid) || [];
+                for (const candidate of queue) await peer.addIceCandidate(candidate);
+                communityGroupCallCandidateQueues.delete(signal.senderUid);
+                return;
+            }
+            if (!peer.remoteDescription) {
+                const queue = communityGroupCallCandidateQueues.get(signal.senderUid) || [];
+                queue.push(signal.candidate);
+                communityGroupCallCandidateQueues.set(signal.senderUid, queue);
+            } else {
+                await peer.addIceCandidate(signal.candidate);
+            }
+        }
+
+        async function leaveCommunityGroupCall() {
+            if (!communityGroupCall) return;
+            const call = communityGroupCall;
+            try {
+                await firebaseFunctions.httpsCallable('leaveCommunityGroupCall')({
+                    groupId: call.groupId, callId: call.callId
+                });
+                if (call.hostUid === currentUser?.uid) {
+                    await firebaseFunctions.httpsCallable('endCommunityGroupCall')({
+                        groupId: call.groupId, callId: call.callId
+                    });
+                }
+            } catch (error) {
+                console.error('Unable to leave group call.', error);
+                showToast(error.message || 'The group call could not be ended cleanly.', 'error');
+            } finally {
+                stopCommunityGroupCall(false);
+            }
+        }
+
+        function stopCommunityGroupCall(skipRemote) {
+            if (communityGroupCallSignalUnsubscribe) communityGroupCallSignalUnsubscribe();
+            if (communityGroupCallParticipantUnsubscribe) communityGroupCallParticipantUnsubscribe();
+            communityGroupCallSignalUnsubscribe = null;
+            communityGroupCallParticipantUnsubscribe = null;
+            communityGroupCall?.stream?.getTracks().forEach(track => track.stop());
+            communityGroupCallPeers.forEach(peer => peer.close());
+            communityGroupCallPeers.clear();
+            communityGroupCallCandidateQueues.clear();
+            communityGroupCallSignalsSeen.clear();
+            communityGroupCall = null;
+            document.getElementById('communityGroupCallVideos')?.replaceChildren();
+            document.getElementById('communityGroupCallParticipants')?.replaceChildren();
+            renderCommunityGroupCallPanel();
+            if (skipRemote) return;
         }
 
         async function sendCommunityGroupMessage(event) {
