@@ -603,11 +603,38 @@
           role: "admin", status: "joined", joinedAt: timestamp
         });
         await batch.commit();
+        const createdChannel = {
+          id: channelId,
+          channelId, name, description, category, joinMode, avatar, banner,
+          creatorUid: currentUser.uid,
+          creatorName: currentProfileName || currentUser.displayName || "Football member",
+          membersCount: 1,
+          pendingCount: 0,
+          createdAt: new Date(),
+          updatedAt: new Date()
+        };
+        footballChannels = [
+          createdChannel,
+          ...footballChannels.filter(channel => channel.id !== channelId)
+        ];
+        footballChannelMemberships.set(channelId, {
+          uid: currentUser.uid,
+          name: createdChannel.creatorName,
+          role: "admin",
+          status: "joined",
+          joinedAt: new Date()
+        });
+        renderFootballChannelDirectory();
+        openFootballChannels();
         closeCreateChannelModal();
         await openFootballChannel(channelId);
+        createChannelStatus.textContent = "Channel created successfully.";
       } catch (error) {
         console.error("Unable to create football channel.", error);
-        createChannelStatus.textContent = error.message || "The channel could not be created.";
+        createChannelStatus.textContent = `Channel creation failed: ${
+          error.message || "The channel could not be created."
+        }`;
+        submitCreateChannel.textContent = "Create Channel";
       } finally {
         submitCreateChannel.disabled = false;
       }

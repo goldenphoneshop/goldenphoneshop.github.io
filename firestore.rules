@@ -54,7 +54,7 @@ service cloud.firestore {
     }
 
     function joinedFootballChannel(channelId) {
-      return verifiedAccount()
+      return signedIn()
         && exists(/databases/$(database)/documents/footballChannels/$(channelId)/members/$(request.auth.uid))
         && get(/databases/$(database)/documents/footballChannels/$(channelId)/members/$(request.auth.uid)).data.status == 'joined';
     }
@@ -89,7 +89,7 @@ service cloud.firestore {
 
     match /footballChannels/{channelId} {
       allow read: if true;
-      allow create: if verifiedAccount()
+      allow create: if signedIn()
         && channelId.matches('^channel_[a-f0-9]{32}$')
         && request.resource.data.keys().hasOnly([
           'channelId',
@@ -141,7 +141,7 @@ service cloud.firestore {
         && (
           (footballChannelAdmin(channelId)
             && request.resource.data.membersCount == resource.data.membersCount + 1)
-          || (verifiedAccount()
+          || (signedIn()
             && resource.data.joinMode == 'open'
             && request.resource.data.membersCount == resource.data.membersCount + 1
             && !exists(/databases/$(database)/documents/footballChannels/$(channelId)/members/$(request.auth.uid))
@@ -157,7 +157,7 @@ service cloud.firestore {
 
       match /members/{uid} {
         allow read: if true;
-        allow create: if verifiedAccount()
+        allow create: if signedIn()
           && uid == request.auth.uid
           && request.resource.data.keys().hasOnly([
             'uid', 'name', 'role', 'status', 'joinedAt', 'requestedAt'
@@ -166,22 +166,24 @@ service cloud.firestore {
           && request.resource.data.name is string
           && request.resource.data.name.size() > 0
           && request.resource.data.name.size() <= 120
-          && request.resource.data.requestedAt == request.time
           && (
             (getAfter(/databases/$(database)/documents/footballChannels/$(channelId)).data.creatorUid == request.auth.uid
               && request.resource.data.role == 'admin'
               && request.resource.data.status == 'joined'
-              && request.resource.data.joinedAt == request.time)
+              && request.resource.data.joinedAt == request.time
+              && !request.resource.data.keys().hasAny(['requestedAt']))
             || (exists(/databases/$(database)/documents/footballChannels/$(channelId))
               && request.resource.data.role == 'member'
               && get(/databases/$(database)/documents/footballChannels/$(channelId)).data.joinMode == 'open'
               && request.resource.data.status == 'joined'
-              && request.resource.data.joinedAt == request.time)
+              && request.resource.data.joinedAt == request.time
+              && request.resource.data.requestedAt == request.time)
             || (exists(/databases/$(database)/documents/footballChannels/$(channelId))
               && request.resource.data.role == 'member'
               && get(/databases/$(database)/documents/footballChannels/$(channelId)).data.joinMode == 'approval'
               && request.resource.data.status == 'pending'
-              && request.resource.data.joinedAt == null)
+              && request.resource.data.joinedAt == null
+              && request.resource.data.requestedAt == request.time)
           );
         allow update: if footballChannelAdmin(channelId)
           && resource.data.status == 'pending'
@@ -195,7 +197,7 @@ service cloud.firestore {
           && request.resource.data.requestedAt == resource.data.requestedAt
           && request.resource.data.joinedAt == request.time
           && request.resource.data.approvedBy == request.auth.uid;
-        allow delete: if (verifiedAccount()
+        allow delete: if (signedIn()
             && request.auth.uid == uid
             && request.auth.uid != get(/databases/$(database)/documents/footballChannels/$(channelId)).data.creatorUid)
           || (footballChannelAdmin(channelId) && resource.data.status == 'pending');
