@@ -5488,6 +5488,31 @@ function groupRef(groupId) {
   return db.collection("communityGroups").doc(groupId);
 }
 
+const COMMUNITY_GROUP_CHAT_COSTS = { text: 1, image: 2, video: 4, voice: 3 };
+const COMMUNITY_GROUP_MEDIA_RESERVATION_MS = 10 * 60 * 1000;
+
+function communityGroupWallet(uid) {
+  const data = uid ? db.collection("quizWallets").doc(uid) : null;
+  return data;
+}
+
+function normalizedCommunityGroupWallet(data = {}) {
+  return {
+    likes: Number.isInteger(data.likes) && data.likes >= 0 ? data.likes : 0,
+    loves: Number.isInteger(data.loves) && data.loves >= 0 ? data.loves : 0,
+    hates: Number.isInteger(data.hates) && data.hates >= 0 ? data.hates : 0,
+    coins: typeof data.coins === "number" && data.coins >= 0 &&
+      Number.isSafeInteger(data.coins * 2) ? data.coins : 0
+  };
+}
+
+function communityGroupMediaReservationRef(groupId, messageId) {
+  return db.collection("communityGroupMediaReservations")
+    .doc(groupId)
+    .collection("messages")
+    .doc(messageId);
+}
+
 async function requireGroupMember(groupId, uid, requireAdmin = false) {
   if (!validGroupId(groupId)) throw new HttpsError("invalid-argument", "Choose a valid group.");
   const [group, membership] = await Promise.all([
@@ -5656,26 +5681,360 @@ exports.manageCommunityGroup = onCall(async request => {
 exports.sendCommunityGroupMessage = onCall(async request => {
   const auth = requireVerifiedUser(request);
   const groupId = String(request.data?.groupId || "");
+  const messageId = request.data?.messageId === undefined
+    ? crypto.randomBytes(10).toString("hex")
+    : request.data?.messageId;
+  const type = request.data?.type || "text";
   const text = String(request.data?.text || "").trim();
-  if (!text || text.length > 2000) {
-    throw new HttpsError("invalid-argument", "Enter group message text up to 2,000 characters.");
+  const mediaPath = String(request.data?.mediaPath || "");
+  if (!validGroupId(groupId) ||
+      typeof messageId !== "string" || !/^[A-Za-z0-9_-]{20}$/.test(messageId) ||
+      !["text", "image", "video", "voice"].includes(type) ||
+      (type === "text" && (!text || text.length > 2000)) ||
+      (type !== "text" && (!mediaPath || text.length > 500))) {
+    throw new HttpsError("invalid-argument", "The group chat message is invalid.");
   }
-  const { group } = await requireGroupMember(groupId, auth.uid);
-  if (group.data().locked === true) {
-    throw new HttpsError("failed-precondition", "This group chat is locked by an administrator.");
+  let mediaMetadata = null;
+  let reservation = null;
+  const reservationRef = type === "text"
+    ? null
+    : communityGroupMediaReservationRef(groupId, messageId);
+  if (type !== "text") {
+    const reservationSnapshot = await reservationRef.get();
+    reservation = reservationSnapshot.exists ? reservationSnapshot.data() : null;
+    if (!reservation || reservation.uid !== auth.uid ||
+        reservation.groupId !== groupId ||
+        reservation.messageId !== messageId ||
+        reservation.type !== type ||
+        reservation.status !== "pending" ||
+        reservation.expiresAtMs <= Date.now() ||
+        reservation.mediaPath !== mediaPath) {
+      throw new HttpsError("failed-precondition", "The group media reservation expired. Prepare the media again.");
+    }
+    try {
+      const [metadata] = await getStorage().bucket().file(mediaPath).getMetadata();
+      const size = Number(metadata.size);
+      const contentType = metadata.contentType || "";
+      const validImage = type === "image" &&
+        /^image\/(jpeg|png|webp|gif)$/.test(contentType) &&
+        size > 0 && size <= MAX_CHAT_IMAGE_BYTES;
+      const validVoice = type === "voice" &&
+        /^audio\/(webm|ogg|mp4|mpeg|wav|x-wav)(;.*)?$/.test(contentType) &&
+        size > 0 && size <= MAX_CHAT_VOICE_BYTES;
+      const validVideo = type === "video" &&
+        /^video\/(mp4|webm|quicktime)$/.test(contentType) &&
+        size > 0 && size <= MAX_CHAT_VIDEO_BYTES;
+      if (!validImage && !validVoice && !validVideo) {
+        throw new HttpsError("invalid-argument", "The uploaded group chat media type or size is not allowed.");
+      }
+      mediaMetadata = { contentType, size };
+    } catch (error) {
+      if (error instanceof HttpsError) throw error;
+      logger.warn("Group chat media could not be verified.", { groupId, messageId, error });
+      throw new HttpsError("failed-precondition", "Upload the group chat media again before sending.");
+    }
   }
   const profile = await db.collection("users").doc(auth.uid).get();
-  const messageRef = groupRef(groupId).collection("messages").doc();
-  await messageRef.set({
-    senderUid: auth.uid,
-    senderName: String(profile.data()?.name || "Marketplace member").slice(0, 120),
-    text, createdAt: FieldValue.serverTimestamp()
+  const messageRef = groupRef(groupId).collection("messages").doc(messageId);
+  const walletRef = communityGroupWallet(auth.uid);
+  const cost = COMMUNITY_GROUP_CHAT_COSTS[type];
+  let coinsRemaining = 0;
+  let duplicate = false;
+  await db.runTransaction(async transaction => {
+    const messageSnapshot = await transaction.get(messageRef);
+    if (messageSnapshot.exists) {
+      if (messageSnapshot.data().senderUid !== auth.uid) {
+        throw new HttpsError("already-exists", "This group message ID is already in use.");
+      }
+      duplicate = true;
+      return;
+    }
+    const [groupSnapshot, memberSnapshot, walletSnapshot] = await Promise.all([
+      transaction.get(groupRef(groupId)),
+      transaction.get(groupRef(groupId).collection("members").doc(auth.uid)),
+      transaction.get(walletRef)
+    ]);
+    if (!groupSnapshot.exists || !memberSnapshot.exists ||
+        memberSnapshot.data().status !== "approved") {
+      throw new HttpsError("permission-denied", "Join approval is required for this group.");
+    }
+    if (groupSnapshot.data().locked === true) {
+      throw new HttpsError("failed-precondition", "This group chat is locked by an administrator.");
+    }
+    const wallet = normalizedCommunityGroupWallet(walletSnapshot.data());
+    if (type === "text" && wallet.coins < cost) {
+      throw new HttpsError(
+        "failed-precondition",
+        `This group message costs ${cost} Golden Coin. Top up before sending it.`
+      );
+    }
+    if (type !== "text") {
+      const reservationSnapshot = await transaction.get(reservationRef);
+      const currentReservation = reservationSnapshot.data();
+      if (!reservationSnapshot.exists ||
+          currentReservation.uid !== auth.uid ||
+          currentReservation.type !== type ||
+          currentReservation.status !== "pending" ||
+          currentReservation.mediaPath !== mediaPath ||
+          currentReservation.expiresAtMs <= Date.now()) {
+        throw new HttpsError("failed-precondition", "The group media reservation expired. Prepare the media again.");
+      }
+    }
+    if (type === "text") {
+      transaction.set(walletRef, {
+        ...wallet,
+        coins: wallet.coins - cost,
+        updatedAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+    } else {
+      transaction.delete(reservationRef);
+    }
+    transaction.create(messageRef, {
+      senderUid: auth.uid,
+      senderName: String(profile.data()?.name || "Marketplace member").slice(0, 120),
+      type,
+      text,
+      mediaPath: mediaPath || "",
+      mediaContentType: mediaMetadata?.contentType || "",
+      mediaSize: mediaMetadata?.size || 0,
+      coinCost: cost,
+      createdAt: FieldValue.serverTimestamp()
+    });
+    transaction.update(groupRef(groupId), {
+      lastMessage: (type === "text" ? text : type === "voice" ? "Voice note" :
+        type === "video" ? "Video clip" : "Photo").slice(0, 180),
+      lastMessageType: type,
+      lastMessageAt: FieldValue.serverTimestamp()
+    });
+    coinsRemaining = wallet.coins - (type === "text" ? cost : 0);
   });
-  await groupRef(groupId).set({
-    lastMessage: text.slice(0, 180),
-    lastMessageAt: FieldValue.serverTimestamp()
-  }, { merge: true });
-  return { messageId: messageRef.id };
+  if (duplicate) {
+    coinsRemaining = normalizedCommunityGroupWallet((await walletRef.get()).data()).coins;
+  }
+  return { sent: true, duplicate, messageId, coinsRemaining };
+});
+
+exports.reserveCommunityGroupMedia = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  const groupId = String(request.data?.groupId || "");
+  const messageId = String(request.data?.messageId || "");
+  const type = request.data?.type;
+  const extension = String(request.data?.extension || "").toLowerCase();
+  const allowedExtensions = {
+    image: ["jpg", "jpeg", "png", "webp", "gif"],
+    video: ["mp4", "webm", "mov"],
+    voice: ["webm", "mp4"]
+  };
+  if (!validGroupId(groupId) || !/^[A-Za-z0-9_-]{20}$/.test(messageId) ||
+      !["image", "video", "voice"].includes(type) ||
+      !allowedExtensions[type].includes(extension)) {
+    throw new HttpsError("invalid-argument", "The group media reservation is invalid.");
+  }
+  const group = await requireGroupMember(groupId, auth.uid);
+  if (group.group.data().locked === true) {
+    throw new HttpsError("failed-precondition", "This group chat is locked by an administrator.");
+  }
+  const reservationRef = communityGroupMediaReservationRef(groupId, messageId);
+  const walletRef = communityGroupWallet(auth.uid);
+  const cost = COMMUNITY_GROUP_CHAT_COSTS[type];
+  const now = Date.now();
+  const mediaPath = `community-group-media/${groupId}/${auth.uid}/${messageId}.${extension}`;
+  let coinsRemaining = 0;
+  await db.runTransaction(async transaction => {
+    const [groupSnapshot, memberSnapshot, reservationSnapshot, walletSnapshot] = await Promise.all([
+      transaction.get(groupRef(groupId)),
+      transaction.get(groupRef(groupId).collection("members").doc(auth.uid)),
+      transaction.get(reservationRef),
+      transaction.get(walletRef)
+    ]);
+    if (!groupSnapshot.exists || !memberSnapshot.exists ||
+        memberSnapshot.data().status !== "approved") {
+      throw new HttpsError("permission-denied", "Join approval is required for this group.");
+    }
+    if (groupSnapshot.data().locked === true) {
+      throw new HttpsError("failed-precondition", "This group chat is locked by an administrator.");
+    }
+    const wallet = normalizedCommunityGroupWallet(walletSnapshot.data());
+    if (reservationSnapshot.exists) {
+      const current = reservationSnapshot.data();
+      if (current.uid !== auth.uid || current.type !== type ||
+          current.mediaPath !== mediaPath || current.status !== "pending" ||
+          current.expiresAtMs <= now) {
+        throw new HttpsError("failed-precondition", "This group media reservation expired. Prepare the media again.");
+      }
+      coinsRemaining = wallet.coins;
+      return;
+    }
+    if (wallet.coins < cost) {
+      throw new HttpsError("failed-precondition",
+        `This group ${type === "voice" ? "voice note" : type} costs ${cost} Golden Coins.`);
+    }
+    const expiresAtMs = now + COMMUNITY_GROUP_MEDIA_RESERVATION_MS;
+    transaction.set(walletRef, {
+      ...wallet,
+      coins: wallet.coins - cost,
+      updatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+    transaction.create(reservationRef, {
+      uid: auth.uid,
+      groupId,
+      messageId,
+      type,
+      cost,
+      mediaPath,
+      status: "pending",
+      expiresAtMs,
+      expiresAt: new Date(expiresAtMs),
+      createdAt: FieldValue.serverTimestamp()
+    });
+    coinsRemaining = wallet.coins - cost;
+  });
+  return { reserved: true, cost, mediaPath, coinsRemaining };
+});
+
+exports.cancelCommunityGroupMediaReservation = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  const groupId = String(request.data?.groupId || "");
+  const messageId = String(request.data?.messageId || "");
+  if (!validGroupId(groupId) || !/^[A-Za-z0-9_-]{20}$/.test(messageId)) {
+    throw new HttpsError("invalid-argument", "The group media reservation ID is invalid.");
+  }
+  const reservationRef = communityGroupMediaReservationRef(groupId, messageId);
+  const walletRef = communityGroupWallet(auth.uid);
+  let mediaPath = "";
+  await db.runTransaction(async transaction => {
+    const reservationSnapshot = await transaction.get(reservationRef);
+    if (!reservationSnapshot.exists ||
+        reservationSnapshot.data().uid !== auth.uid ||
+        reservationSnapshot.data().status !== "pending") return;
+    const reservation = reservationSnapshot.data();
+    const walletSnapshot = await transaction.get(walletRef);
+    const wallet = normalizedCommunityGroupWallet(walletSnapshot.data());
+    transaction.set(walletRef, {
+      ...wallet,
+      coins: wallet.coins + reservation.cost,
+      updatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+    transaction.delete(reservationRef);
+    mediaPath = reservation.mediaPath || "";
+  });
+  if (mediaPath) {
+    try {
+      await getStorage().bucket().file(mediaPath).delete({ ignoreNotFound: true });
+    } catch (error) {
+      logger.warn("Cancelled group chat media could not be removed from Storage.", {
+        groupId, messageId, error
+      });
+    }
+  }
+  return { cancelled: Boolean(mediaPath) };
+});
+
+exports.startCommunityGroupCall = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  const groupId = String(request.data?.groupId || "");
+  const callId = String(request.data?.callId || "");
+  const type = request.data?.type;
+  if (!validGroupId(groupId) || !/^[A-Za-z0-9_-]{20}$/.test(callId) ||
+      !["voice", "video"].includes(type)) {
+    throw new HttpsError("invalid-argument", "Choose a valid group call.");
+  }
+  const group = await requireGroupMember(groupId, auth.uid);
+  if (group.group.data().locked === true) {
+    throw new HttpsError("failed-precondition", "This group chat is locked by an administrator.");
+  }
+  const callRef = groupRef(groupId).collection("calls").doc(callId);
+  await db.runTransaction(async transaction => {
+    const [currentGroup, membership, existing] = await Promise.all([
+      transaction.get(groupRef(groupId)),
+      transaction.get(groupRef(groupId).collection("members").doc(auth.uid)),
+      transaction.get(callRef)
+    ]);
+    if (!currentGroup.exists || !membership.exists ||
+        membership.data().status !== "approved") {
+      throw new HttpsError("permission-denied", "Join approval is required for this group.");
+    }
+    if (currentGroup.data().locked === true) {
+      throw new HttpsError("failed-precondition", "This group chat is locked by an administrator.");
+    }
+    if (existing.exists) {
+      if (existing.data().hostUid === auth.uid && existing.data().status === "active") return;
+      throw new HttpsError("already-exists", "This group call ID is already in use.");
+    }
+    transaction.create(callRef, {
+      callId, groupId, hostUid: auth.uid, type, status: "active",
+      createdAt: FieldValue.serverTimestamp()
+    });
+    transaction.create(callRef.collection("participants").doc(auth.uid), {
+      uid: auth.uid, status: "joined", joinedAt: FieldValue.serverTimestamp()
+    });
+  });
+  return { callId, groupId, status: "active" };
+});
+
+exports.joinCommunityGroupCall = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  const groupId = String(request.data?.groupId || "");
+  const callId = String(request.data?.callId || "");
+  if (!validGroupId(groupId) || !/^[A-Za-z0-9_-]{20}$/.test(callId)) {
+    throw new HttpsError("invalid-argument", "Choose a valid group call.");
+  }
+  const callRef = groupRef(groupId).collection("calls").doc(callId);
+  await db.runTransaction(async transaction => {
+    const [call, membership] = await Promise.all([
+      transaction.get(callRef),
+      transaction.get(groupRef(groupId).collection("members").doc(auth.uid))
+    ]);
+    if (!membership.exists || membership.data().status !== "approved") {
+      throw new HttpsError("permission-denied", "Join approval is required for this group.");
+    }
+    if (!call.exists || call.data().status !== "active") {
+      throw new HttpsError("not-found", "This group call is no longer active.");
+    }
+    transaction.set(callRef.collection("participants").doc(auth.uid), {
+      uid: auth.uid,
+      status: "joined",
+      joinedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+  });
+  return { callId, groupId, joined: true };
+});
+
+exports.leaveCommunityGroupCall = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  const groupId = String(request.data?.groupId || "");
+  const callId = String(request.data?.callId || "");
+  if (!validGroupId(groupId) || !/^[A-Za-z0-9_-]{20}$/.test(callId)) {
+    throw new HttpsError("invalid-argument", "Choose a valid group call.");
+  }
+  const participantRef = groupRef(groupId).collection("calls").doc(callId)
+    .collection("participants").doc(auth.uid);
+  const participant = await participantRef.get();
+  if (participant.exists) {
+    await participantRef.update({
+      status: "left",
+      leftAt: FieldValue.serverTimestamp()
+    });
+  }
+  return { callId, left: true };
+});
+
+exports.endCommunityGroupCall = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  const groupId = String(request.data?.groupId || "");
+  const callId = String(request.data?.callId || "");
+  if (!validGroupId(groupId) || !/^[A-Za-z0-9_-]{20}$/.test(callId)) {
+    throw new HttpsError("invalid-argument", "Choose a valid group call.");
+  }
+  const { membership } = await requireGroupMember(groupId, auth.uid);
+  const callRef = groupRef(groupId).collection("calls").doc(callId);
+  const call = await callRef.get();
+  if (!call.exists) return { ended: true, alreadyEnded: true };
+  if (call.data().hostUid !== auth.uid && membership.data().role !== "admin") {
+    throw new HttpsError("permission-denied", "Only the call host or a group administrator can end this call.");
+  }
+  await callRef.update({ status: "ended", endedAt: FieldValue.serverTimestamp(), endedBy: auth.uid });
+  return { ended: true, alreadyEnded: false };
 });
 
 exports.createCommunityGroupPost = onCall(async request => {

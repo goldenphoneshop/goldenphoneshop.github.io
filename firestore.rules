@@ -1197,7 +1197,81 @@ service cloud.firestore {
 
       match /messages/{messageId} {
         allow read: if approvedGroupMember(groupId);
-        allow write: if false;
+        allow create, update, delete: if false;
+      }
+
+      match /calls/{callId} {
+        allow read: if approvedGroupMember(groupId);
+        allow create, update, delete: if false;
+
+        match /participants/{participantUid} {
+          allow read: if approvedGroupMember(groupId);
+          allow create, update, delete: if false;
+        }
+
+        match /signals/{signalId} {
+          allow read: if approvedGroupMember(groupId)
+            && exists(/databases/$(database)/documents/communityGroups/$(groupId)/calls/$(callId)/participants/$(request.auth.uid));
+          allow create: if approvedGroupMember(groupId)
+            && exists(/databases/$(database)/documents/communityGroups/$(groupId)/calls/$(callId))
+            && get(/databases/$(database)/documents/communityGroups/$(groupId)/calls/$(callId)).data.status == 'active'
+            && exists(/databases/$(database)/documents/communityGroups/$(groupId)/calls/$(callId)/participants/$(request.auth.uid))
+            && request.resource.data.keys().hasOnly([
+              'senderUid', 'recipientUid', 'kind', 'description', 'candidate', 'createdAt'
+            ])
+            && request.resource.data.keys().hasAll([
+              'senderUid', 'kind', 'createdAt'
+            ])
+            && request.resource.data.senderUid == request.auth.uid
+            && request.resource.data.createdAt == request.time
+            && request.resource.data.kind in ['offer', 'answer', 'candidate', 'leave']
+            && (
+              !request.resource.data.keys().hasAny(['recipientUid'])
+              || (request.resource.data.recipientUid is string
+                && request.resource.data.recipientUid.size() > 0
+                && request.resource.data.recipientUid.size() <= 128
+                && request.resource.data.recipientUid != request.auth.uid)
+            )
+            && (
+              (
+                request.resource.data.kind in ['offer', 'answer']
+                && request.resource.data.description is map
+                && request.resource.data.description.keys().hasOnly(['type', 'sdp'])
+                && request.resource.data.description.keys().hasAll(['type', 'sdp'])
+                && request.resource.data.description.type ==
+                  request.resource.data.kind
+                && request.resource.data.description.sdp is string
+                && request.resource.data.description.sdp.size() > 0
+                && request.resource.data.description.sdp.size() <= 65536
+                && !request.resource.data.keys().hasAny(['candidate'])
+              )
+              || (
+                request.resource.data.kind == 'candidate'
+                && request.resource.data.candidate is map
+                && request.resource.data.candidate.keys().hasOnly([
+                  'candidate', 'sdpMid', 'sdpMLineIndex'
+                ])
+                && request.resource.data.candidate.keys().hasAll([
+                  'candidate', 'sdpMid', 'sdpMLineIndex'
+                ])
+                && request.resource.data.candidate.candidate is string
+                && request.resource.data.candidate.candidate.size() > 0
+                && request.resource.data.candidate.candidate.size() <= 4096
+                && (request.resource.data.candidate.sdpMid == null
+                  || (request.resource.data.candidate.sdpMid is string
+                    && request.resource.data.candidate.sdpMid.size() <= 256))
+                && (request.resource.data.candidate.sdpMLineIndex == null
+                  || (request.resource.data.candidate.sdpMLineIndex is int
+                    && request.resource.data.candidate.sdpMLineIndex >= 0))
+                && !request.resource.data.keys().hasAny(['description'])
+              )
+              || (
+                request.resource.data.kind == 'leave'
+                && !request.resource.data.keys().hasAny(['description', 'candidate'])
+              )
+            );
+          allow update, delete: if false;
+        }
       }
 
       match /posts/{postId} {
