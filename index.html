@@ -2128,13 +2128,14 @@
             <form id="communityPostForm" onsubmit="submitCommunityPost(event)" class="space-y-4">
                 <textarea id="communityPostCaption" maxlength="1000" rows="3" class="hidden"></textarea>
                 <div>
-                    <label for="communityPostFiles" class="mb-1 block text-xs font-semibold text-gray-300">Photos or short video</label>
-                    <div class="flex items-center gap-2 rounded-xl border border-darkBorder bg-darkBg p-2">
-                        <button type="button" onclick="document.getElementById('communityPostFiles').click()" class="flex-1 rounded-lg bg-gold px-3 py-2 text-xs font-extrabold text-black">Choose Files</button>
-                        <button id="communityPostAddMore" type="button" onclick="document.getElementById('communityPostFiles').click()" aria-label="Add more photos or video" title="Add more" class="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-gold/60 bg-gold/10 text-xl font-bold text-gold">+</button>
+                    <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                        <button type="button" onclick="openCommunityPostLibrary()" class="flex items-center justify-center gap-2 rounded-xl border border-gold/40 bg-gold/10 px-3 py-3 text-xs font-bold text-gold hover:bg-gold/20"><i class="fa-regular fa-images"></i>Photo Library</button>
+                        <button type="button" onclick="document.getElementById('communityPostCamera').click()" class="flex items-center justify-center gap-2 rounded-xl border border-darkBorder bg-darkBg px-3 py-3 text-xs font-bold text-white hover:border-gold/40"><i class="fa-solid fa-camera"></i>Take Photo or Video</button>
+                        <button type="button" onclick="document.getElementById('communityPostFiles').click()" class="flex items-center justify-center gap-2 rounded-xl border border-darkBorder bg-darkBg px-3 py-3 text-xs font-bold text-white hover:border-gold/40"><i class="fa-solid fa-folder-open"></i>Choose Files</button>
                     </div>
-                    <input id="communityPostFiles" type="file" accept="image/*,video/*" multiple aria-describedby="communityPostMediaHelp" class="hidden">
-                    <p id="communityPostMediaHelp" class="mt-2 text-[11px] text-gray-400">Choose as many JPG, PNG, WebP, or GIF photos as you like (5 MB each). Vendors can upload one video up to 10 seconds / 50 MB; buyers can upload one video of any duration / up to 500 MB.</p>
+                    <input id="communityPostFiles" type="file" accept="image/*,video/*" multiple class="hidden">
+                    <input id="communityPostCamera" type="file" accept="image/*,video/*" capture="environment" class="hidden">
+                    <button id="communityPostAddMore" type="button" class="hidden" aria-hidden="true" tabindex="-1" onclick="openCommunityPostLibrary()"></button>
                     <div id="communityPostPreview" class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3"></div>
                     <p id="communityPostStatus" class="mt-2 hidden text-xs text-gray-300" role="status" aria-live="polite"></p>
                 </div>
@@ -3031,6 +3032,8 @@
             if (groupPageMode === '1' || groupPageMode === 'blocked') {
                 showBlockedCommunityGroups = groupPageMode === 'blocked';
                 window.setTimeout(openCommunityGroupsPage, 0);
+            } else if (new URLSearchParams(location.search).get('communityPost') === 'create') {
+                window.setTimeout(openCommunityPostModal, 0);
             } else if (new URLSearchParams(location.search).get('story') === 'create') {
                 window.setTimeout(openStoryComposer, 0);
             } else if (new URLSearchParams(location.search).get('group')) {
@@ -3063,6 +3066,10 @@
                 await handleCommunityMediaSelection(event);
                 if (selectedCommunityMediaFiles.length) openPostMediaEditor('community');
             });
+            document.getElementById('communityPostCamera').addEventListener('change', async event => {
+                await handleCommunityMediaSelection(event);
+                if (selectedCommunityMediaFiles.length) openPostMediaEditor('community');
+            });
             document.getElementById('communityGroupPostMedia').addEventListener('change', event => {
                 const count = document.getElementById('communityGroupPostMedia').files.length;
                 document.getElementById('communityGroupPostStatus').textContent =
@@ -3075,6 +3082,7 @@
                 'productMusicPicker',
                 'groupMusicPicker'
             ].forEach(renderMusicPicker);
+            document.getElementById('communityMusicPicker').className = 'hidden';
             document.getElementById('groupMusicPicker').className = 'hidden';
             initializeGoldenAiLauncherDrag();
             ['profileNameInput', 'profileLocationInput', 'profileGenderInput', 'profileAgeRangeInput', 'profileDescriptionInput']
@@ -5651,6 +5659,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             editor.classList.add('flex');
             if (kind === 'community') {
                 document.getElementById('communityPostModal').classList.add('hidden');
+            }
+
+            function openCommunityPostLibrary() {
+                const input = document.getElementById('communityPostFiles');
+                input.value = '';
+                input.click();
             }
         }
 
@@ -12425,11 +12439,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 openAuthModal('signin');
                 return;
             }
-            const isBuyer = currentUser.role === 'Buyer';
             document.getElementById('communityPostVideoHelp').textContent =
                 'Share as many photos as you like and one standard-length video, up to 500 MB.';
-            document.getElementById('communityPostMediaHelp').textContent =
-                'Choose as many JPG, PNG, WebP, or GIF photos as you like (5 MB each), and one MP4, WebM, or MOV video up to 500 MB. Normal-duration community videos are allowed.';
             const modal = document.getElementById('communityPostModal');
             modal.classList.remove('hidden');
             modal.classList.add('flex');
@@ -12449,6 +12460,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             communityMediaObjectUrls.forEach(url => URL.revokeObjectURL(url));
             communityMediaObjectUrls.clear();
             document.getElementById('communityPostFiles').value = '';
+            const cameraInput = document.getElementById('communityPostCamera');
+            if (cameraInput) cameraInput.value = '';
             document.getElementById('communityPostPreview').replaceChildren();
         }
 
