@@ -1193,11 +1193,12 @@
                         </form>
                     </section>
                     <section class="min-w-0">
-                        <div class="flex items-center justify-between gap-2 border-b border-darkBorder px-4 py-3"><h3 class="text-sm font-bold text-white">Group posts</h3><button type="button" onclick="document.getElementById('communityGroupPostMedia').click()" class="rounded-lg border border-gold/40 px-3 py-2 text-[10px] font-bold text-gold">Add photos / videos</button></div>
+                        <div class="flex items-center justify-between gap-2 border-b border-darkBorder px-4 py-3"><h3 class="text-sm font-bold text-white">Group posts</h3><button type="button" onclick="openPostSourceMenu('group')" class="rounded-lg border border-gold/40 px-3 py-2 text-[10px] font-bold text-gold">Add photos / videos</button></div>
                         <div class="border-b border-darkBorder p-3">
                             <p class="text-xs text-gray-400">Choose photos or videos to open the media editor and publish your group post.</p>
                             <textarea id="communityGroupPostText" maxlength="2000" rows="2" placeholder="Post an update for the group…" class="hidden"></textarea>
                             <input id="communityGroupPostMedia" type="file" accept="image/*,video/*" multiple class="hidden">
+                            <input id="communityGroupPostCamera" type="file" accept="image/*,video/*" capture="environment" class="hidden">
                             <div id="groupMusicPicker" class="hidden"></div>
                             <p id="communityGroupPostStatus" class="mt-2 text-[10px] text-gray-400"></p>
                         </div>
@@ -2123,9 +2124,9 @@
             <form id="communityPostForm" onsubmit="submitCommunityPost(event)">
                 <textarea id="communityPostCaption" maxlength="1000" rows="3" class="hidden"></textarea>
                 <div class="divide-y divide-white/10">
-                    <button type="button" onclick="openCommunityPostLibrary()" class="flex w-full items-center gap-4 px-7 py-6 text-left text-lg font-medium text-white hover:bg-white/5"><i class="fa-regular fa-images w-8 text-xl text-gray-200"></i><span>Photo Library</span></button>
-                    <button type="button" onclick="document.getElementById('communityPostCamera').click()" class="flex w-full items-center gap-4 px-7 py-6 text-left text-lg font-medium text-white hover:bg-white/5"><i class="fa-solid fa-camera w-8 text-xl text-gray-200"></i><span>Take Photo or Video</span></button>
-                    <button type="button" onclick="document.getElementById('communityPostFiles').click()" class="flex w-full items-center gap-4 px-7 py-6 text-left text-lg font-medium text-white hover:bg-white/5"><i class="fa-regular fa-folder-open w-8 text-xl text-gray-200"></i><span>Choose Files</span></button>
+                    <button type="button" onclick="openPostSourcePicker('library')" class="flex w-full items-center gap-4 px-7 py-6 text-left text-lg font-medium text-white hover:bg-white/5"><i class="fa-regular fa-images w-8 text-xl text-gray-200"></i><span>Photo Library</span></button>
+                    <button type="button" onclick="openPostSourcePicker('camera')" class="flex w-full items-center gap-4 px-7 py-6 text-left text-lg font-medium text-white hover:bg-white/5"><i class="fa-solid fa-camera w-8 text-xl text-gray-200"></i><span>Take Photo or Video</span></button>
+                    <button type="button" onclick="openPostSourcePicker('files')" class="flex w-full items-center gap-4 px-7 py-6 text-left text-lg font-medium text-white hover:bg-white/5"><i class="fa-regular fa-folder-open w-8 text-xl text-gray-200"></i><span>Choose Files</span></button>
                 </div>
                 <div class="hidden">
                     <input id="communityPostFiles" type="file" accept="image/*,video/*" multiple class="hidden">
@@ -2984,6 +2985,7 @@
         const communityGroupChatEmojiValues = ['😀','😃','😂','🤣','😊','😍','🥰','😎','🤔','😮','😢','😡','❤️','👍','👏','🙏','🔥','🎉','✅','🏆','📱','🛒','🦅','💯'];
         const communityGroupApprovalCache = new Map();
         let postEditorKind = '';
+        let postSourceKind = 'community';
         let postEditorFiles = [];
         let postEditorIndex = 0;
         let postEditorUrls = [];
@@ -3069,6 +3071,10 @@
                 const count = document.getElementById('communityGroupPostMedia').files.length;
                 document.getElementById('communityGroupPostStatus').textContent =
                     count ? `${count} media file${count === 1 ? '' : 's'} selected.` : '';
+                if (count) openPostMediaEditor('group', Array.from(event.target.files));
+            });
+            document.getElementById('communityGroupPostCamera').addEventListener('change', event => {
+                const count = event.target.files.length;
                 if (count) openPostMediaEditor('group', Array.from(event.target.files));
             });
             [
@@ -5655,12 +5661,45 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (kind === 'community') {
                 document.getElementById('communityPostModal').classList.add('hidden');
             }
+        }
 
-            function openCommunityPostLibrary() {
-                const input = document.getElementById('communityPostFiles');
-                input.value = '';
-                input.click();
+        function openPostSourceMenu(kind = 'community') {
+            if (!currentUser) {
+                showToast('Sign in before creating a post.', 'info');
+                openAuthModal('signin');
+                return;
             }
+            if (kind === 'group' &&
+                selectedCommunityGroupMembership?.status !== 'approved') {
+                showToast('Only approved group members can publish posts.', 'error');
+                return;
+            }
+            postSourceKind = kind;
+            const modal = document.getElementById('communityPostModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closePostSourceMenu() {
+            const modal = document.getElementById('communityPostModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function openPostSourcePicker(source) {
+            const group = postSourceKind === 'group';
+            const inputId = source === 'camera'
+                ? (group ? 'communityGroupPostCamera' : 'communityPostCamera')
+                : (group ? 'communityGroupPostMedia' : 'communityPostFiles');
+            const input = document.getElementById(inputId);
+            input.value = '';
+            closePostSourceMenu();
+            input.click();
+        }
+
+        function openCommunityPostLibrary() {
+            postSourceKind = 'community';
+            openPostSourcePicker('library');
         }
 
         function closePostMediaEditor() {
@@ -5669,9 +5708,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             postEditorUrls.forEach(url => URL.revokeObjectURL(url));
             postEditorUrls = [];
             if (postEditorKind === 'community') {
-                document.getElementById('communityPostModal').classList.remove('hidden');
-                document.getElementById('communityPostModal').classList.add('flex');
+                openPostSourceMenu('community');
             }
+            if (postEditorKind === 'group') openPostSourceMenu('group');
         }
 
         function renderPostEditorMedia() {
@@ -12455,20 +12494,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function openCommunityPostModal() {
-            if (!currentUser) {
-                showToast('Sign in before creating a community post.', 'info');
-                openAuthModal('signin');
-                return;
-            }
-            const modal = document.getElementById('communityPostModal');
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
+            openPostSourceMenu('community');
         }
 
         function closeCommunityPostModal() {
-            const modal = document.getElementById('communityPostModal');
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
+            closePostSourceMenu();
             clearCommunityMediaSelection();
             document.getElementById('communityPostForm').reset();
             document.getElementById('communityPostStatus').classList.add('hidden');
