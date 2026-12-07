@@ -865,7 +865,7 @@
                     <button type="button" onclick="openMemberSearch()" class="rounded-xl border border-gold/40 bg-gold/10 px-4 py-2.5 text-xs font-bold text-gold hover:bg-gold/20">
                         <i class="fa-solid fa-users mr-1"></i> Find members
                     </button>
-                    <button type="button" onclick="openCommunityPostModal()" class="rounded-xl gold-gradient-bg px-4 py-2.5 text-xs font-bold text-black">
+                    <button type="button" onclick="openCommunityPostTrigger()" class="rounded-xl gold-gradient-bg px-4 py-2.5 text-xs font-bold text-black">
                         <i class="fa-solid fa-circle-plus mr-1"></i> Create post
                     </button>
                 </div>
@@ -2117,16 +2117,16 @@
         </section>
     </div>
 
-    <div id="communityPostModal" class="fixed inset-0 z-[55] hidden items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-label="Create community post media options" onclick="if (event.target === this) closeCommunityPostModal()">
-        <div class="w-full max-w-lg overflow-hidden rounded-[28px] border border-white/15 bg-[#1b1d20]/95 shadow-2xl backdrop-blur-xl">
+    <div id="communityPostModal" class="fixed inset-0 z-[55] hidden items-center justify-center bg-transparent p-4" role="dialog" aria-modal="true" aria-label="Create post media options" onclick="if (event.target === this) closeCommunityPostModal()">
+        <div class="w-[min(260px,calc(100vw-32px))] overflow-hidden rounded-xl border border-white/15 bg-[#1b1d20]/95 shadow-2xl">
             <h2 id="communityPostHeading" class="hidden">Create a community post</h2>
             <p id="communityPostVideoHelp" class="hidden"></p>
             <form id="communityPostForm" onsubmit="submitCommunityPost(event)">
                 <textarea id="communityPostCaption" maxlength="1000" rows="3" class="hidden"></textarea>
-                <div class="divide-y divide-white/10">
-                    <button type="button" onclick="openPostSourcePicker('library')" class="flex w-full items-center gap-4 px-7 py-6 text-left text-lg font-medium text-white hover:bg-white/5"><i class="fa-regular fa-images w-8 text-xl text-gray-200"></i><span>Photo Library</span></button>
-                    <button type="button" onclick="openPostSourcePicker('camera')" class="flex w-full items-center gap-4 px-7 py-6 text-left text-lg font-medium text-white hover:bg-white/5"><i class="fa-solid fa-camera w-8 text-xl text-gray-200"></i><span>Take Photo or Video</span></button>
-                    <button type="button" onclick="openPostSourcePicker('files')" class="flex w-full items-center gap-4 px-7 py-6 text-left text-lg font-medium text-white hover:bg-white/5"><i class="fa-regular fa-folder-open w-8 text-xl text-gray-200"></i><span>Choose Files</span></button>
+                <div>
+                    <button type="button" onclick="openPostSourcePicker('library')" class="flex w-full items-center gap-3 border-b border-white/10 px-4 py-3 text-left text-sm font-medium text-white hover:bg-white/5"><i class="fa-regular fa-images w-6 text-base text-gray-200"></i><span>Photo Library</span></button>
+                    <button type="button" onclick="openPostSourcePicker('camera')" class="flex w-full items-center gap-3 border-b border-white/10 px-4 py-3 text-left text-sm font-medium text-white hover:bg-white/5"><i class="fa-solid fa-camera w-6 text-base text-gray-200"></i><span>Take Photo or Video</span></button>
+                    <button type="button" onclick="openPostSourcePicker('files')" class="flex w-full items-center gap-3 px-4 py-3 text-left text-sm font-medium text-white hover:bg-white/5"><i class="fa-regular fa-folder-open w-6 text-base text-gray-200"></i><span>Choose Files</span></button>
                 </div>
                 <div class="hidden">
                     <input id="communityPostFiles" type="file" accept="image/*,video/*" multiple class="hidden">
@@ -3030,7 +3030,7 @@
                 showBlockedCommunityGroups = groupPageMode === 'blocked';
                 window.setTimeout(openCommunityGroupsPage, 0);
             } else if (new URLSearchParams(location.search).get('communityPost') === 'create') {
-                window.setTimeout(openCommunityPostModal, 0);
+                window.setTimeout(openCommunityPostTrigger, 0);
             } else if (new URLSearchParams(location.search).get('story') === 'create') {
                 window.setTimeout(openStoryComposer, 0);
             } else if (new URLSearchParams(location.search).get('group')) {
@@ -5680,6 +5680,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             modal.classList.add('flex');
         }
 
+        function openCommunityPostTrigger() {
+            openPostSourceMenu('community');
+        }
+
         function closePostSourceMenu() {
             const modal = document.getElementById('communityPostModal');
             modal.classList.add('hidden');
@@ -5707,10 +5711,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('postMediaEditor').classList.remove('flex');
             postEditorUrls.forEach(url => URL.revokeObjectURL(url));
             postEditorUrls = [];
-            if (postEditorKind === 'community') {
-                openPostSourceMenu('community');
-            }
-            if (postEditorKind === 'group') openPostSourceMenu('group');
+            postSourceKind = postEditorKind;
         }
 
         function renderPostEditorMedia() {
@@ -12494,7 +12495,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function openCommunityPostModal() {
-            openPostSourceMenu('community');
+            openCommunityPostTrigger();
         }
 
         function closeCommunityPostModal() {
@@ -12773,7 +12774,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             }
 
             if (currentUser.role === 'Buyer') {
-                openCommunityPostModal();
+                openCommunityPostTrigger();
                 return;
             }
 
