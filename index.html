@@ -53,6 +53,36 @@
             }
         }
 
+        async function loadGoldenChatStoryContacts() {
+            if (!currentUser) return;
+            const uid = currentUser.uid;
+            try {
+                const userRef = firebaseFirestore.collection('users').doc(uid);
+                const [followingSnapshot, followersSnapshot] = await Promise.all([
+                    userRef.collection('following').get(),
+                    userRef.collection('followers').get()
+                ]);
+                if (currentUser?.uid !== uid) return;
+                goldenChatContacts.following = followingSnapshot.docs
+                    .filter(doc => doc.id !== uid)
+                    .map(doc => ({
+                        uid: doc.id,
+                        name: String(doc.data().memberName || ''),
+                        role: doc.data().memberRole === 'Buyer' ? 'Buyer' : 'Vendor'
+                    }));
+                goldenChatContacts.followers = followersSnapshot.docs
+                    .filter(doc => doc.id !== uid)
+                    .map(doc => ({
+                        uid: doc.id,
+                        name: String(doc.data().followerName || ''),
+                        role: doc.data().followerRole === 'Vendor' ? 'Vendor' : 'Buyer'
+                    }));
+                document.querySelectorAll('[data-story-tray]').forEach(renderStoryTray);
+            } catch (error) {
+                console.warn('Golden Chat story contacts could not refresh.', error);
+            }
+        }
+
         function saveGoldenChatBlockedUserIds(uids) {
             try {
                 localStorage.setItem(
@@ -758,11 +788,6 @@
             <p class="mt-1 text-xs text-gray-400">The invitation must be attached within 24 hours of account creation.</p>
             <button type="button" onclick="openAuthModal('register')" class="mt-3 rounded-lg gold-gradient-bg px-4 py-2 text-xs font-bold text-black">Create account</button>
         </div>
-        <section class="mb-6 rounded-2xl border border-darkBorder bg-darkCard p-3" aria-label="Active Stories">
-            <div class="flex items-center justify-between gap-3"><h2 class="text-sm font-extrabold text-white">Stories</h2><button type="button" onclick="openStoryComposer()" class="rounded-lg border border-gold/40 px-3 py-1.5 text-xs font-bold text-gold"><i class="fa-solid fa-plus mr-1"></i>Post Story</button></div>
-            <div id="marketplaceStoryTray" data-story-tray class="mt-3 flex min-h-14 items-center gap-3 overflow-x-auto px-1 py-2"><p class="text-xs text-gray-500">Loading stories…</p></div>
-        </section>
-
         <!-- Hero Banner -->
         <div class="relative rounded-2xl overflow-hidden mb-8 border border-darkBorder bg-gradient-to-r from-darkCard via-darkBg to-darkCard p-6 sm:p-10 shadow-2xl">
             <div class="absolute -right-10 -bottom-10 w-64 h-64 bg-gold/10 rounded-full blur-3xl pointer-events-none"></div>
@@ -973,6 +998,13 @@
                             </div>
                         </section>
                     </div>
+                    <section class="flex-none border-b border-darkBorder px-3 pb-3 pt-2" aria-label="Golden Chat stories">
+                        <div class="flex items-center justify-between gap-2">
+                            <h2 class="text-[10px] font-bold uppercase tracking-wider text-gray-500">Stories</h2>
+                            <button type="button" onclick="openStoryComposer()" class="rounded-lg border border-gold/40 px-2 py-1 text-[10px] font-bold text-gold"><i class="fa-solid fa-plus mr-1"></i>Post Story</button>
+                        </div>
+                        <div id="chatStoryTray" data-story-tray class="mt-2 flex min-h-14 items-center gap-3 overflow-x-auto px-1 py-1"><p class="text-xs text-gray-500">Loading stories…</p></div>
+                    </section>
                     <div id="chatConversationSection">
                     <div class="flex flex-none items-center justify-between gap-2 px-3 pb-2 pt-3">
                         <div class="flex items-center gap-2">
@@ -9194,9 +9226,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         function renderStoryTray(root) {
             const target = typeof root === 'string' ? document.getElementById(root) : root;
             if (!target) return;
-            const entries = [...activeStoryByUid.entries()];
+            const entries = [...activeStoryByUid.entries()].filter(([uid]) =>
+                uid === currentUser?.uid ||
+                followedMemberIds.has(uid) ||
+                goldenChatContacts.following.some(contact => contact.uid === uid) ||
+                goldenChatContacts.followers.some(contact => contact.uid === uid)
+            );
             target.innerHTML = entries.map(([uid, story]) =>
-                `<button type="button" data-story-profile-uid="${escapeHtml(uid)}" class="story-tray-avatar flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-full gold-gradient-bg text-sm font-extrabold text-black">${escapeHtml(String(story.ownerName || 'S').charAt(0).toUpperCase())}</button>`
+                `<button type="button" data-story-profile-uid="${escapeHtml(uid)}" class="story-tray-avatar flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full gold-gradient-bg text-xs font-extrabold text-black" aria-label="View ${escapeHtml(story.ownerName || 'member')} story">${escapeHtml(String(story.ownerName || 'S').charAt(0).toUpperCase())}</button>`
             ).join('') || '<p class="text-xs text-gray-500">No active stories right now.</p>';
             applyActiveStoryRings(target);
         }
@@ -10226,6 +10263,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                             role: data.followerRole === 'Vendor' ? 'Vendor' : 'Buyer'
                         };
                     });
+                document.querySelectorAll('[data-story-tray]').forEach(renderStoryTray);
                 renderChatContacts();
             } catch (error) {
                 if (revision !== goldenChatContactsRevision || currentUser?.uid !== uid) return;
@@ -10331,6 +10369,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 toggleChatWalletDetails();
             }
             subscribeToGoldenChats();
+            loadGoldenChatStoryContacts();
             window.scrollTo({ top: 0, behavior: 'smooth' });
 
             if (otherUid) startGoldenChat(otherUid, productId);
@@ -14575,6 +14614,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     renderProducts();
                     renderCommunityPosts();
                     updateMemberFollowButtons();
+                    document.querySelectorAll('[data-story-tray]').forEach(renderStoryTray);
                 }, error => {
                     console.error('Unable to load followed vendors.', error);
                     showToast('Your following list could not load. Check Firebase setup and Firestore rules.', 'error');
