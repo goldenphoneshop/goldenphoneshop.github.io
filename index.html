@@ -1193,7 +1193,7 @@
                         </form>
                     </section>
                     <section class="min-w-0">
-                        <div class="flex items-center justify-between gap-2 border-b border-darkBorder px-4 py-3"><h3 class="text-sm font-bold text-white">Group posts</h3><button type="button" onclick="openPostSourceMenu('group',this)" class="rounded-lg border border-gold/40 px-3 py-2 text-[10px] font-bold text-gold">Add photos / videos</button></div>
+                        <div class="flex items-center justify-between gap-2 border-b border-darkBorder px-4 py-3"><h3 class="text-sm font-bold text-white">Group posts</h3><button type="button" onclick="openCommunityGroupPostLibrary()" class="rounded-lg border border-gold/40 px-3 py-2 text-[10px] font-bold text-gold">Add photos / videos</button></div>
                         <div class="border-b border-darkBorder p-3">
                             <p class="text-xs text-gray-400">Choose photos or videos to open the media editor and publish your group post.</p>
                             <textarea id="communityGroupPostText" maxlength="2000" rows="2" placeholder="Post an update for the group…" class="hidden"></textarea>
@@ -5726,6 +5726,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         function openCommunityPostLibrary() {
             postSourceKind = 'community';
+            openPostSourcePicker('library');
+        }
+
+        function openCommunityGroupPostLibrary() {
+            postSourceKind = 'group';
             openPostSourcePicker('library');
         }
 
