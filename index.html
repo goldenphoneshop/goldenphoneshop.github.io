@@ -865,7 +865,7 @@
                     <button type="button" onclick="openMemberSearch()" class="rounded-xl border border-gold/40 bg-gold/10 px-4 py-2.5 text-xs font-bold text-gold hover:bg-gold/20">
                         <i class="fa-solid fa-users mr-1"></i> Find members
                     </button>
-                    <button type="button" onclick="openCommunityPostTrigger(this)" class="rounded-xl gold-gradient-bg px-4 py-2.5 text-xs font-bold text-black">
+                    <button type="button" onclick="openCommunityPostLibrary()" class="rounded-xl gold-gradient-bg px-4 py-2.5 text-xs font-bold text-black">
                         <i class="fa-solid fa-circle-plus mr-1"></i> Create post
                     </button>
                 </div>
@@ -3031,9 +3031,7 @@
                 showBlockedCommunityGroups = groupPageMode === 'blocked';
                 window.setTimeout(openCommunityGroupsPage, 0);
             } else if (new URLSearchParams(location.search).get('communityPost') === 'create') {
-                window.setTimeout(() => openCommunityPostTrigger(
-                    document.getElementById('desktopPostActionLabel')?.closest('button')
-                ), 0);
+                window.setTimeout(openCommunityPostTrigger, 0);
             } else if (new URLSearchParams(location.search).get('story') === 'create') {
                 window.setTimeout(openStoryComposer, 0);
             } else if (new URLSearchParams(location.search).get('group')) {
@@ -5705,7 +5703,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function openCommunityPostTrigger(anchor = null) {
-            openPostSourceMenu('community', anchor);
+            postSourceKind = 'community';
+            openPostSourcePicker('library');
         }
 
         function closePostSourceMenu() {
@@ -12519,7 +12518,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function openCommunityPostModal() {
-            openCommunityPostTrigger(document.getElementById('heroPostActionLabel')?.closest('button'));
+            openCommunityPostTrigger();
         }
 
         function closeCommunityPostModal() {
@@ -12798,7 +12797,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             }
 
             if (currentUser.role === 'Buyer') {
-                openCommunityPostTrigger();
+                openCommunityPostLibrary();
                 return;
             }
 
