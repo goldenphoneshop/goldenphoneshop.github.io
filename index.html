@@ -865,7 +865,7 @@
                     <button type="button" onclick="openMemberSearch()" class="rounded-xl border border-gold/40 bg-gold/10 px-4 py-2.5 text-xs font-bold text-gold hover:bg-gold/20">
                         <i class="fa-solid fa-users mr-1"></i> Find members
                     </button>
-                    <button type="button" onclick="openCommunityPostTrigger()" class="rounded-xl gold-gradient-bg px-4 py-2.5 text-xs font-bold text-black">
+                    <button type="button" onclick="openCommunityPostTrigger(this)" class="rounded-xl gold-gradient-bg px-4 py-2.5 text-xs font-bold text-black">
                         <i class="fa-solid fa-circle-plus mr-1"></i> Create post
                     </button>
                 </div>
@@ -1193,7 +1193,7 @@
                         </form>
                     </section>
                     <section class="min-w-0">
-                        <div class="flex items-center justify-between gap-2 border-b border-darkBorder px-4 py-3"><h3 class="text-sm font-bold text-white">Group posts</h3><button type="button" onclick="openPostSourceMenu('group')" class="rounded-lg border border-gold/40 px-3 py-2 text-[10px] font-bold text-gold">Add photos / videos</button></div>
+                        <div class="flex items-center justify-between gap-2 border-b border-darkBorder px-4 py-3"><h3 class="text-sm font-bold text-white">Group posts</h3><button type="button" onclick="openPostSourceMenu('group',this)" class="rounded-lg border border-gold/40 px-3 py-2 text-[10px] font-bold text-gold">Add photos / videos</button></div>
                         <div class="border-b border-darkBorder p-3">
                             <p class="text-xs text-gray-400">Choose photos or videos to open the media editor and publish your group post.</p>
                             <textarea id="communityGroupPostText" maxlength="2000" rows="2" placeholder="Post an update for the group…" class="hidden"></textarea>
@@ -2117,8 +2117,8 @@
         </section>
     </div>
 
-    <div id="communityPostModal" class="fixed inset-0 z-[55] hidden items-center justify-center bg-transparent p-4" role="dialog" aria-modal="true" aria-label="Create post media options" onclick="if (event.target === this) closeCommunityPostModal()">
-        <div class="w-[min(260px,calc(100vw-32px))] overflow-hidden rounded-xl border border-white/15 bg-[#1b1d20]/95 shadow-2xl">
+    <div id="communityPostModal" class="fixed inset-0 z-[55] hidden bg-transparent" role="dialog" aria-modal="true" aria-label="Create post media options" onclick="if (event.target === this) closeCommunityPostModal()">
+        <div id="postSourcePopover" class="absolute w-[min(220px,calc(100vw-24px))] overflow-hidden rounded-xl border border-white/15 bg-[#1b1d20]/95 shadow-2xl">
             <h2 id="communityPostHeading" class="hidden">Create a community post</h2>
             <p id="communityPostVideoHelp" class="hidden"></p>
             <form id="communityPostForm" onsubmit="submitCommunityPost(event)">
@@ -2986,6 +2986,7 @@
         const communityGroupApprovalCache = new Map();
         let postEditorKind = '';
         let postSourceKind = 'community';
+        let postSourceAnchor = null;
         let postEditorFiles = [];
         let postEditorIndex = 0;
         let postEditorUrls = [];
@@ -3030,7 +3031,9 @@
                 showBlockedCommunityGroups = groupPageMode === 'blocked';
                 window.setTimeout(openCommunityGroupsPage, 0);
             } else if (new URLSearchParams(location.search).get('communityPost') === 'create') {
-                window.setTimeout(openCommunityPostTrigger, 0);
+                window.setTimeout(() => openCommunityPostTrigger(
+                    document.getElementById('desktopPostActionLabel')?.closest('button')
+                ), 0);
             } else if (new URLSearchParams(location.search).get('story') === 'create') {
                 window.setTimeout(openStoryComposer, 0);
             } else if (new URLSearchParams(location.search).get('group')) {
@@ -3091,6 +3094,11 @@
             document.getElementById('profileGenderInput').addEventListener('change', updateProfileCompletionStatus);
             document.getElementById('profileAgeRangeInput').addEventListener('change', updateProfileCompletionStatus);
             document.addEventListener('visibilitychange', handlePresenceVisibilityChange);
+            window.addEventListener('resize', () => {
+                if (!document.getElementById('communityPostModal').classList.contains('hidden')) {
+                    positionPostSourcePopover();
+                }
+            });
             window.addEventListener('pagehide', () => {
                 goldenCalls.stop();
                 markPresenceInactive();
@@ -5663,7 +5671,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             }
         }
 
-        function openPostSourceMenu(kind = 'community') {
+        function openPostSourceMenu(kind = 'community', anchor = null) {
             if (!currentUser) {
                 showToast('Sign in before creating a post.', 'info');
                 openAuthModal('signin');
@@ -5675,13 +5683,29 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 return;
             }
             postSourceKind = kind;
+            postSourceAnchor = anchor || document.activeElement;
             const modal = document.getElementById('communityPostModal');
             modal.classList.remove('hidden');
-            modal.classList.add('flex');
+            modal.classList.remove('flex', 'items-center', 'justify-center');
+            positionPostSourcePopover();
         }
 
-        function openCommunityPostTrigger() {
-            openPostSourceMenu('community');
+        function positionPostSourcePopover() {
+            const popover = document.getElementById('postSourcePopover');
+            if (!popover) return;
+            const rect = postSourceAnchor?.getBoundingClientRect?.()
+                || { right: innerWidth / 2, bottom: innerHeight / 2, left: innerWidth / 2 };
+            const width = 220;
+            const left = Math.max(12, Math.min(innerWidth - width - 12,
+                rect.right - width));
+            const top = Math.max(12, Math.min(innerHeight - 172,
+                rect.bottom + 8));
+            popover.style.left = `${left}px`;
+            popover.style.top = `${top}px`;
+        }
+
+        function openCommunityPostTrigger(anchor = null) {
+            openPostSourceMenu('community', anchor);
         }
 
         function closePostSourceMenu() {
@@ -12495,7 +12519,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function openCommunityPostModal() {
-            openCommunityPostTrigger();
+            openCommunityPostTrigger(document.getElementById('heroPostActionLabel')?.closest('button'));
         }
 
         function closeCommunityPostModal() {
