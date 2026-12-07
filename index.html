@@ -8746,10 +8746,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             form.reset();
             document.getElementById('storyComposerPreview').replaceChildren();
             document.getElementById('storyComposerStatus').classList.add('hidden');
-            const modal = document.getElementById('storyComposerModal');
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
-            requestAnimationFrame(() => document.getElementById('storyMediaInput').click());
+            document.getElementById('storyMediaInput').value = '';
+            document.getElementById('storyMediaInput').click();
         }
 
         function closeStoryComposer() {
@@ -8850,7 +8848,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 thumbMedia.className = 'h-full w-full object-cover';
                 tile.appendChild(thumbMedia);
                 thumb.appendChild(tile);
+                const modal = document.getElementById('storyComposerModal');
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+                status.classList.add('hidden');
             } catch (error) {
+                const modal = document.getElementById('storyComposerModal');
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
                 status.textContent = error.message;
                 status.classList.remove('hidden', 'text-green-300');
                 status.classList.add('text-red-300');
