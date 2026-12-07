@@ -1225,7 +1225,7 @@
                         </form>
                     </section>
                     <section class="min-w-0">
-                        <div class="flex items-center justify-between gap-2 border-b border-darkBorder px-4 py-3"><h3 class="text-sm font-bold text-white">Group posts</h3><button type="button" onclick="openCommunityGroupPostLibrary()" class="rounded-lg border border-gold/40 px-3 py-2 text-[10px] font-bold text-gold">Add photos / videos</button></div>
+                        <div class="flex items-center justify-between gap-2 border-b border-darkBorder px-4 py-3"><h3 class="text-sm font-bold text-white">Group posts</h3><button id="communityGroupPostAddMediaButton" type="button" onclick="openCommunityGroupPostLibrary()" class="hidden rounded-lg border border-gold/40 px-3 py-2 text-[10px] font-bold text-gold">Add photos / videos</button></div>
                         <div class="border-b border-darkBorder p-3">
                             <p class="text-xs text-gray-400">Choose photos or videos to open the media editor and publish your group post.</p>
                             <textarea id="communityGroupPostText" maxlength="2000" rows="2" placeholder="Post an update for the group…" class="hidden"></textarea>
@@ -4454,6 +4454,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 selectedCommunityGroupMembership.role === 'admin';
             const approved = !blocked &&
                 selectedCommunityGroupMembership?.status === 'approved';
+            document.getElementById('communityGroupPostAddMediaButton')
+                .classList.toggle('hidden', !approved);
             document.getElementById('communityGroupAdminPanel').classList.toggle('hidden', !admin);
             document.getElementById('communityGroupPhotoButton').classList.toggle('hidden', !admin);
             document.getElementById('communityGroupMessageForm').classList.toggle('hidden', !approved ||
@@ -4670,7 +4672,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     <button type="button" data-group-message-action="forward" class="rounded-lg px-2 py-2 text-xs text-white hover:bg-darkBg">Forward</button>
                     <button type="button" data-group-message-action="copy" class="rounded-lg px-2 py-2 text-xs text-white hover:bg-darkBg">Copy</button>
                     <button type="button" data-group-message-action="more" class="rounded-lg px-2 py-2 text-xs text-white hover:bg-darkBg">••• More</button>
-                    ${canEdit ? '<button type="button" data-group-message-action="edit" class="col-span-4 rounded-lg px-2 py-2 text-xs font-bold text-gold hover:bg-gold/10">Edit on this device</button>' : ''}
+                    ${canEdit ? '<button type="button" data-group-message-action="edit" class="col-span-4 rounded-lg px-2 py-2 text-xs font-bold text-gold hover:bg-gold/10">Edit</button>' : ''}
                 </div>`;
             chatMessageMenu.classList.remove('hidden');
             const rect = bubble.getBoundingClientRect();
@@ -4755,7 +4757,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const save = document.createElement('button');
             save.type = 'button';
             save.className = 'rounded-lg gold-gradient-bg px-2 py-1 text-[10px] font-bold text-black';
-            save.textContent = 'Save locally';
+            save.textContent = 'Save';
             save.onclick = () => {
                 const text = input.value.trim();
                 if (!text) return showToast('Message text cannot be empty.', 'error');
@@ -5775,6 +5777,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function openCommunityGroupPostLibrary() {
+            if (selectedCommunityGroupMembership?.status !== 'approved') {
+                showToast('Join this group before posting photos or videos.', 'info');
+                return;
+            }
             postSourceKind = 'group';
             openPostSourcePicker('library');
         }
