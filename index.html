@@ -3023,6 +3023,7 @@
         let postEditorIndex = 0;
         let postEditorUrls = [];
         let postEditorMusicTrack = null;
+        let postEditorAttachedAudio = null;
         let postEditorProductSnapshot = null;
         let postEditorMediaOverlays = null;
         const communityGroupPhotoCache = new Map();
@@ -5707,6 +5708,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             productMediaOverlays.clear();
             document.getElementById('communityPostModal').classList.add('hidden');
             openProductMediaPreview(0);
+            playPostEditorAttachedTrack();
             const title = document.getElementById('productPreviewTitle');
             title.placeholder = kind === 'story' ? 'Add caption' : 'Add caption or link';
             title.value = kind === 'community'
@@ -5786,6 +5788,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function closePostMediaEditor() {
+            stopPostEditorAttachedAudio();
             document.getElementById('postMediaEditor').classList.add('hidden');
             document.getElementById('postMediaEditor').classList.remove('flex');
             postEditorUrls.forEach(url => URL.revokeObjectURL(url));
@@ -5914,6 +5917,24 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     : 'storyMusicPicker';
         }
 
+        function stopPostEditorAttachedAudio() {
+            if (!postEditorAttachedAudio) return;
+            postEditorAttachedAudio.pause();
+            postEditorAttachedAudio.currentTime = 0;
+            postEditorAttachedAudio = null;
+        }
+
+        function playPostEditorAttachedTrack() {
+            stopPostEditorAttachedAudio();
+            const url = postEditorMusicTrack?.url;
+            if (!url) return;
+            const audio = new Audio(url);
+            audio.loop = true;
+            postEditorAttachedAudio = audio;
+            audio.play().catch(error =>
+                console.warn('Attached post soundtrack could not autoplay; use the play preview button.', error));
+        }
+
         function selectPostEditorTrack(index) {
             postEditorMusicTrack = {
                 ...CURATED_MUSIC_TRACKS[index],
@@ -5929,6 +5950,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             musicPickerSources.set(postEditorMusicPickerId(), 'curated');
             document.getElementById('postEditorMusicSheet').classList.add('hidden');
             document.getElementById('postEditorMusicSheet').classList.remove('flex');
+            playPostEditorAttachedTrack();
         }
 
         async function publishPostMediaEditor() {
@@ -5954,6 +5976,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 closePostMediaEditor();
                 await publishUserStory({ preventDefault() {} });
             }
+            stopPostEditorAttachedAudio();
         }
 
         async function publishCommunityGroupPost() {
@@ -13318,7 +13341,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         function openProductPreviewMusic() {
             const sheet = document.getElementById('productPreviewMusicSheet');
-            const mute = document.querySelector('#productMusicPicker [data-music-mute]');
+            const pickerId = postEditorKind && postEditorKind !== 'product'
+                ? postEditorMusicPickerId()
+                : 'productMusicPicker';
+            const mute = document.querySelector(`#${pickerId} [data-music-mute]`);
             document.getElementById('productPreviewMuteToggle').checked = mute?.checked === true;
             document.getElementById('productMusicSearch').value = '';
             renderProductMusicSheet('');
@@ -13337,6 +13363,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         function syncProductPreviewMute(muted) {
             if (postEditorKind && postEditorKind !== 'product') {
                 document.getElementById('postEditorMute').checked = muted;
+                if (postEditorMusicTrack) postEditorMusicTrack.muteOriginalAudio = muted;
+                const picker = document.getElementById(postEditorMusicPickerId());
+                const muteInput = picker?.querySelector('[data-music-mute]');
+                if (muteInput) muteInput.checked = muted;
                 const video = document.querySelector('#productMediaPreviewStage video');
                 if (video) video.muted = muted;
                 return;
@@ -13638,6 +13668,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     document.getElementById('storyCaptionInput').value = caption;
                 }
                 closeProductPreviewMusic();
+                playPostEditorAttachedTrack();
                 const preview = document.getElementById('productMediaPreview');
                 preview.classList.add('hidden');
                 preview.classList.remove('flex');
