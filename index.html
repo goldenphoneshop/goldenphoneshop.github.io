@@ -2113,9 +2113,20 @@
         <section class="max-h-[88vh] w-full max-w-xl overflow-y-auto rounded-t-2xl border border-white/15 bg-[#111318] p-4 sm:rounded-2xl">
             <header class="flex items-center justify-between gap-3"><h2 id="productPreviewMusicTitle" class="text-sm font-extrabold text-white">Music & Sound</h2><button type="button" onclick="closeProductPreviewMusic()" class="grid h-8 w-8 place-items-center rounded-full bg-white/10 text-white" aria-label="Close music selector"><i class="fa-solid fa-xmark"></i></button></header>
             <div class="mt-3">
+                <label class="mb-3 flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-gold/35 bg-gold/10 px-4 py-3 text-xs font-bold text-gold hover:bg-gold/15" for="productMusicUploadInput">
+                    <i class="fa-solid fa-arrow-up-from-bracket"></i>
+                    <span>Upload Audio from Device</span>
+                </label>
+                <input id="productMusicUploadInput" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg" class="hidden" onchange="attachDeviceAudioToPost(event)">
+                <div id="productMusicUploadPreview" class="mb-3 hidden rounded-xl border border-white/10 bg-black/25 p-3">
+                    <p id="productMusicUploadName" class="mb-2 truncate text-xs font-bold text-white"></p>
+                    <audio id="productMusicDevicePreview" controls preload="metadata" class="w-full"></audio>
+                    <button type="button" onclick="closeProductPreviewMusic()" class="mt-2 w-full rounded-xl bg-gold px-3 py-2 text-xs font-bold text-black">Use This Audio</button>
+                </div>
                 <input id="productMusicSearch" type="search" placeholder="Search songs or artists" class="w-full rounded-full border border-white/10 bg-black/35 px-4 py-2.5 text-xs text-white" oninput="renderProductMusicSheet(this.value)">
                 <div class="mt-2 flex items-center gap-2 overflow-x-auto" role="tablist">
                     <button type="button" data-product-music-filter="Suggested" onclick="setProductMusicFilter('Suggested')" class="rounded-full bg-white px-3 py-1.5 text-[10px] font-bold text-black">Suggested</button>
+                    <button type="button" data-product-music-filter="Afrobeats & Vibes" onclick="setProductMusicFilter('Afrobeats & Vibes')" class="rounded-full bg-white/10 px-3 py-1.5 text-[10px] font-bold text-gray-300">Afrobeats & Vibes</button>
                     <button type="button" data-product-music-filter="Mood" onclick="setProductMusicFilter('Mood')" class="rounded-full bg-white/10 px-3 py-1.5 text-[10px] font-bold text-gray-300">Mood</button>
                     <button type="button" data-product-music-filter="Genre" onclick="setProductMusicFilter('Genre')" class="rounded-full bg-white/10 px-3 py-1.5 text-[10px] font-bold text-gray-300">Genre</button>
                     <button type="button" data-product-music-filter="Starred" onclick="setProductMusicFilter('Starred')" class="rounded-full bg-white/10 px-3 py-1.5 text-[10px] font-bold text-gray-300">Starred</button>
@@ -2852,11 +2863,18 @@
             { title: 'Sunshine', artist: 'Golden Eagle Sounds', duration: '3:10', group: 'Happy', mood: 'Bright', genre: 'Pop', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3' },
             { title: 'Chill', artist: 'Luna', duration: '2:34', group: 'Chill', mood: 'Chill', genre: 'Ambient', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3' },
             { title: 'Golden Evening', artist: 'Golden Eagle Sounds', duration: '3:42', group: 'Chill', mood: 'Relaxed', genre: 'Ambient', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-5.mp3' },
-            { title: 'Daylight Drift', artist: 'Eagle Waves', duration: '2:58', group: 'Chill', mood: 'Calm', genre: 'Instrumental', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-6.mp3' }
+            { title: 'Daylight Drift', artist: 'Eagle Waves', duration: '2:58', group: 'Chill', mood: 'Calm', genre: 'Instrumental', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-6.mp3' },
+            { title: 'Golden Rhythm', artist: 'FSM Team (CC BY 4.0)', duration: '2:35', group: 'Afrobeats & Vibes', mood: 'Uplifting', genre: 'Afrobeat', url: 'https://www.free-stock-music.com/music/fsm-team/mp3/fsm-team-golden-rhythm.mp3' },
+            { title: 'Inspiration', artist: 'Le Gang (CC BY 3.0)', duration: '2:08', group: 'Afrobeats & Vibes', mood: 'Calm', genre: 'Afrobeat', url: 'https://www.free-stock-music.com/music/le-gang/mp3/le-gang-inspiration.mp3' },
+            { title: 'Umoja', artist: 'Alexander Nakarada (CC BY 4.0)', duration: '3:35', group: 'Afrobeats & Vibes', mood: 'Uplifting', genre: 'African', url: 'https://www.free-stock-music.com/music/alexander-nakarada/mp3/alexander-nakarada-umoja.mp3' },
+            { title: 'Let Me Know', artist: 'Balynt (CC BY 3.0)', duration: '2:26', group: 'Afrobeats & Vibes', mood: 'Chill', genre: 'Afro House', url: 'https://www.free-stock-music.com/music/balynt/mp3/balynt-let-me-know.mp3' },
+            { title: 'Paradise', artist: 'Helkimer (CC BY-SA 3.0)', duration: '3:09', group: 'Afrobeats & Vibes', mood: 'Calm', genre: 'African Electronic', url: 'https://www.free-stock-music.com/music/helkimer/mp3/helkimer-paradise.mp3' },
+            { title: 'Something Music', artist: 'Helkimer (CC BY-ND 4.0)', duration: '2:07', group: 'Afrobeats & Vibes', mood: 'Dreamy', genre: 'Afrobeat', url: 'https://www.free-stock-music.com/music/helkimer/mp3/helkimer-something-music.mp3' }
         ]);
         const starredProductMusic = new Set();
         let productMusicFilter = 'Suggested';
         let previewMusicAudio = null;
+        let deviceMusicPreviewUrl = null;
         const musicPickerSources = new Map();
         const MAX_PROFILE_PHOTO_BYTES = 5 * 1024 * 1024;
         let searchQuery = '';
@@ -5914,7 +5932,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 ? 'communityMusicPicker'
                 : postEditorKind === 'group'
                     ? 'groupMusicPicker'
-                    : 'storyMusicPicker';
+                    : postEditorKind === 'story'
+                        ? 'storyMusicPicker'
+                        : 'productMusicPicker';
         }
 
         function stopPostEditorAttachedAudio() {
@@ -5942,6 +5962,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 muteOriginalAudio: document.getElementById('postEditorMute').checked
             };
             const picker = document.getElementById(postEditorMusicPickerId());
+            clearDeviceAudioPreview();
             picker.querySelector('[data-music-title]').value = postEditorMusicTrack.title;
             picker.querySelector('[data-music-artist]').value = postEditorMusicTrack.artist;
             picker.querySelector('[data-music-url]').value = postEditorMusicTrack.url;
@@ -8692,7 +8713,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             let storageRef = null;
             let resolvedSource = sourceType;
             if (file) {
-                if (!/^audio\/(mpeg|mp3|mp4|wav|x-wav|webm|ogg)$/.test(file.type) ||
+                const fileExtension = String(file.name.split('.').pop() || '').toLowerCase();
+                const knownAudioExtension = ['mp3', 'm4a', 'wav', 'webm', 'ogg'].includes(fileExtension);
+                if ((!/^audio\/(mpeg|mp3|mp4|m4a|x-m4a|aac|wav|x-wav|webm|ogg)$/.test(file.type) &&
+                        !(!file.type && knownAudioExtension)) ||
                     file.size <= 0 || file.size > 25 * 1024 * 1024) {
                     throw new Error('Upload an audio clip up to 25 MB (MP3, MP4, WAV, WebM, or OGG).');
                 }
@@ -8702,7 +8726,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 storageRef = firebaseStorage.ref(
                     `post-music/${currentUser.uid}/${crypto.randomUUID().replace(/-/g, '')}.${extension}`
                 );
-                await storageRef.put(file, { contentType: file.type });
+                const storageContentType = extension === 'm4a' ? 'audio/mp4' : file.type;
+                await storageRef.put(file, { contentType: storageContentType || 'audio/mpeg' });
                 url = await storageRef.getDownloadURL();
                 resolvedSource = 'upload';
             } else if (!url && muteOriginalAudio) {
@@ -13339,6 +13364,97 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             });
         }
 
+        function clearDeviceAudioPreview() {
+            const audio = document.getElementById('productMusicDevicePreview');
+            if (audio) {
+                audio.pause();
+                audio.removeAttribute('src');
+                audio.load();
+            }
+            if (deviceMusicPreviewUrl) {
+                URL.revokeObjectURL(deviceMusicPreviewUrl);
+                deviceMusicPreviewUrl = null;
+            }
+            const preview = document.getElementById('productMusicUploadPreview');
+            preview?.classList.add('hidden');
+            const uploadInput = document.getElementById('productMusicUploadInput');
+            if (uploadInput) uploadInput.value = '';
+        }
+
+        function attachDeviceAudioToPost(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const extension = String(file.name.split('.').pop() || '').toLowerCase();
+            const allowedExtensions = new Set(['mp3', 'm4a', 'wav', 'ogg']);
+            const validType = file.type.startsWith('audio/') || (!file.type && allowedExtensions.has(extension));
+            if (!validType || !allowedExtensions.has(extension) || file.size <= 0 || file.size > 15 * 1024 * 1024) {
+                event.target.value = '';
+                showToast('Choose an MP3, M4A, WAV, or OGG audio file no larger than 15 MB.', 'error');
+                return;
+            }
+
+            const pickerId = postEditorKind && postEditorKind !== 'product'
+                ? postEditorMusicPickerId()
+                : 'productMusicPicker';
+            const picker = document.getElementById(pickerId);
+            renderMusicPicker(pickerId);
+            if (!picker) {
+                event.target.value = '';
+                showToast('The music picker is not ready. Close this sheet and try again.', 'error');
+                return;
+            }
+
+            try {
+                const transfer = new DataTransfer();
+                transfer.items.add(file);
+                picker.querySelector('[data-music-file]').files = transfer.files;
+            } catch (error) {
+                console.error('Unable to attach the selected device audio file.', error);
+                event.target.value = '';
+                showToast('This browser could not attach the audio file. Try a current Chrome, Edge, Firefox, or Safari version.', 'error');
+                return;
+            }
+
+            const trackTitle = file.name
+                .replace(/\.[^.]+$/, '')
+                .replace(/[_-]+/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim() || 'Uploaded audio';
+            picker.querySelector('[data-music-curated]').value = '';
+            picker.querySelector('[data-music-url]').value = '';
+            picker.querySelector('[data-music-title]').value = trackTitle.slice(0, 80);
+            picker.querySelector('[data-music-artist]').value = 'Local audio';
+            musicPickerSources.set(pickerId, 'upload');
+            picker.dispatchEvent(new Event('change', { bubbles: true }));
+
+            clearDeviceAudioPreview();
+            deviceMusicPreviewUrl = URL.createObjectURL(file);
+            const previewAudio = document.getElementById('productMusicDevicePreview');
+            previewAudio.src = deviceMusicPreviewUrl;
+            document.getElementById('productMusicUploadName').textContent = file.name;
+            document.getElementById('productMusicUploadPreview').classList.remove('hidden');
+            previewAudio.play().catch(error =>
+                console.warn('Device audio preview needs a manual play action in this browser.', error));
+
+            if (postEditorKind && postEditorKind !== 'product') {
+                stopPostEditorAttachedAudio();
+                postEditorMusicTrack = {
+                    title: trackTitle.slice(0, 80),
+                    artist: 'Local audio',
+                    url: deviceMusicPreviewUrl,
+                    sourceType: 'upload',
+                    muteOriginalAudio: document.getElementById('productPreviewMuteToggle').checked
+                };
+                document.getElementById('postEditorMute').checked = postEditorMusicTrack.muteOriginalAudio;
+            }
+            const rows = document.getElementById('postEditorMusicRows');
+            if (rows) {
+                const sizeLabel = `${(file.size / (1024 * 1024)).toFixed(1)} MB`;
+                rows.innerHTML = `<div class="flex items-center gap-2 rounded-xl border border-gold/30 bg-gold/10 p-3"><span class="grid h-9 w-9 place-items-center rounded-lg bg-gold/20 text-gold"><i class="fa-solid fa-file-audio"></i></span><span class="min-w-0 flex-1"><strong class="block truncate text-xs text-white">${escapeHtml(file.name)}</strong><span class="text-[10px] text-gray-400">Attached from this device · ${sizeLabel}</span></span><i class="fa-solid fa-check text-gold"></i></div>`;
+            }
+            showToast(`${file.name} selected. It will upload when you publish.`, 'success');
+        }
+
         function openProductPreviewMusic() {
             const sheet = document.getElementById('productPreviewMusicSheet');
             const pickerId = postEditorKind && postEditorKind !== 'product'
@@ -13355,6 +13471,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         function closeProductPreviewMusic() {
             previewMusicAudio?.pause();
             previewMusicAudio = null;
+            document.getElementById('productMusicDevicePreview')?.pause();
             const sheet = document.getElementById('productPreviewMusicSheet');
             sheet.classList.add('hidden');
             sheet.classList.remove('flex');
@@ -13415,6 +13532,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 showToast(`${track.title} added to this post.`, 'success');
                 return;
             }
+            clearDeviceAudioPreview();
             const picker = document.getElementById('productMusicPicker');
             picker.querySelector('[data-music-title]').value = track.title;
             picker.querySelector('[data-music-artist]').value = track.artist;
@@ -13440,6 +13558,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const tracks = CURATED_MUSIC_TRACKS.map((track, index) => ({ track, index }))
                 .filter(({ track, index }) =>
                     (!search || `${track.title} ${track.artist} ${track.genre}`.toLowerCase().includes(search)) &&
+                    (productMusicFilter !== 'Afrobeats & Vibes' || track.group === 'Afrobeats & Vibes') &&
                     (productMusicFilter !== 'Starred' || starredProductMusic.has(index)));
             const groups = [...new Set(tracks.map(({ track }) => track.group))];
             target.innerHTML = groups.map(group => `
