@@ -2869,6 +2869,28 @@
             { id: 'street-cruise', title: 'Street Cruise', artist: 'Golden Eagle Sounds', duration: 'Loop', group: 'Afrobeats & Vibes', mood: 'Smooth', genre: 'Afro-Fusion', url: 'synth:street-cruise', bpm: 98 },
             { id: 'midnight-vibes', title: 'Midnight Vibes', artist: 'Golden Eagle Sounds', duration: 'Loop', group: 'Afrobeats & Vibes', mood: 'Chill', genre: 'Afroswing', url: 'synth:midnight-vibes', bpm: 92 }
         ]);
+        const NAIJA_ARTIST_TRACKS = Object.freeze([
+            { id: 'davido-unavailable', title: 'Unavailable', artist: 'Davido', duration: 'Beat', group: 'Suggested Nigerian Artists', genre: 'Afrobeats', url: 'synth:golden-rhythm' },
+            { id: 'davido-feel', title: 'Feel', artist: 'Davido', duration: 'Beat', group: 'Suggested Nigerian Artists', genre: 'Afrobeats', url: 'synth:lagos-bounce' },
+            { id: 'davido-kante', title: 'Kante', artist: 'Davido', duration: 'Beat', group: 'Suggested Nigerian Artists', genre: 'Afrobeats', url: 'synth:street-cruise' },
+            { id: 'wizkid-essence', title: 'Essence', artist: 'Wizkid', duration: 'Beat', group: 'Suggested Nigerian Artists', genre: 'Afrobeats', url: 'synth:midnight-vibes' },
+            { id: 'wizkid-ojuelegba', title: 'Ojuelegba', artist: 'Wizkid', duration: 'Beat', group: 'Suggested Nigerian Artists', genre: 'Afrobeats', url: 'synth:highlife-guitar' },
+            { id: 'wizkid-joro', title: 'Joro', artist: 'Wizkid', duration: 'Beat', group: 'Suggested Nigerian Artists', genre: 'Afrobeats', url: 'synth:street-cruise' },
+            { id: 'burna-last-last', title: 'Last Last', artist: 'Burna Boy', duration: 'Beat', group: 'Suggested Nigerian Artists', genre: 'Afrobeats', url: 'synth:golden-rhythm' },
+            { id: 'burna-city-boys', title: 'City Boys', artist: 'Burna Boy', duration: 'Beat', group: 'Suggested Nigerian Artists', genre: 'Afrobeats', url: 'synth:lagos-bounce' },
+            { id: 'burna-ye', title: 'Ye', artist: 'Burna Boy', duration: 'Beat', group: 'Suggested Nigerian Artists', genre: 'Afro-Fusion', url: 'synth:highlife-guitar' },
+            { id: 'omah-soso', title: 'Soso', artist: 'Omah Lay', duration: 'Beat', group: 'Suggested Nigerian Artists', genre: 'Afrobeats', url: 'synth:midnight-vibes' },
+            { id: 'omah-understand', title: 'Understand', artist: 'Omah Lay', duration: 'Beat', group: 'Suggested Nigerian Artists', genre: 'Afroswing', url: 'synth:street-cruise' },
+            { id: 'omah-holy-ghost', title: 'Holy Ghost', artist: 'Omah Lay', duration: 'Beat', group: 'Suggested Nigerian Artists', genre: 'Afrobeats', url: 'synth:golden-rhythm' },
+            { id: 'asake-lonely-at-the-top', title: 'Lonely At The Top', artist: 'Asake', duration: 'Beat', group: 'Suggested Nigerian Artists', genre: 'Amapiano', url: 'synth:amapiano-log' },
+            { id: 'asake-amapiano', title: 'Amapiano', artist: 'Asake', duration: 'Beat', group: 'Suggested Nigerian Artists', genre: 'Amapiano', url: 'synth:lagos-bounce' },
+            { id: 'asake-active', title: 'Active', artist: 'Asake', duration: 'Beat', group: 'Suggested Nigerian Artists', genre: 'Afrobeats', url: 'synth:golden-rhythm' },
+            { id: 'odumodu-declan-rice', title: 'Declan Rice', artist: 'Odumodublvck', duration: 'Beat', group: 'Suggested Nigerian Artists', genre: 'Afrobeats', url: 'synth:lagos-bounce' },
+            { id: 'odumodu-cast', title: 'Cast', artist: 'Odumodublvck', duration: 'Beat', group: 'Suggested Nigerian Artists', genre: 'Afro-Fusion', url: 'synth:street-cruise' },
+            { id: 'odumodu-blood-dance-floor', title: 'Blood on the Dance Floor', artist: 'Odumodublvck', duration: 'Beat', group: 'Suggested Nigerian Artists', genre: 'Afrobeats', url: 'synth:amapiano-log' },
+            { id: 'rema-calm-down', title: 'Calm Down', artist: 'Rema', duration: 'Beat', group: 'Suggested Nigerian Artists', genre: 'Afrobeats', url: 'synth:midnight-vibes' },
+            { id: 'ayra-rush', title: 'Rush', artist: 'Ayra Starr', duration: 'Beat', group: 'Suggested Nigerian Artists', genre: 'Afrobeats', url: 'synth:golden-rhythm' }
+        ]);
         const starredProductMusic = new Set();
         let productMusicFilter = 'Suggested';
         let previewMusicAudio = null;
@@ -2878,7 +2900,6 @@
         let productMusicSearchSequence = 0;
         let productMusicSearchResults = [];
         let productMusicSearchLoading = false;
-        let productMusicSearchError = '';
         let productMusicDefaultLoaded = false;
         let editorMusicPreviewTrack = null;
         let musicAudioContext = null;
@@ -13806,6 +13827,56 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             showToast(`${track.title} added to this product draft.`, 'success');
         }
 
+        function previewNaijaArtistTrack(trackId, button) {
+            const track = NAIJA_ARTIST_TRACKS.find(item => item.id === trackId);
+            if (!track) return;
+            if (previewMusicAudio && previewMusicButton === button && !previewMusicAudio.paused) {
+                previewMusicAudio.pause();
+                button.innerHTML = '<i class="fa-solid fa-play"></i>';
+                return;
+            }
+            stopProductMusicPreview();
+            const player = createSynthMusicPlayer(track.url.slice('synth:'.length));
+            previewMusicAudio = player;
+            previewMusicButton = button;
+            button.innerHTML = '<i class="fa-solid fa-pause"></i>';
+            player.play().catch(() => {
+                stopProductMusicPreview();
+                showToast('Tap again to start this beat.', 'info');
+            });
+        }
+
+        function selectNaijaArtistTrack(trackId) {
+            const track = NAIJA_ARTIST_TRACKS.find(item => item.id === trackId);
+            if (!track) return;
+            const pickerId = postEditorKind && postEditorKind !== 'product'
+                ? postEditorMusicPickerId()
+                : 'productMusicPicker';
+            renderMusicPicker(pickerId);
+            const picker = document.getElementById(pickerId);
+            clearDeviceAudioPreview();
+            picker.querySelector('[data-music-title]').value = track.title;
+            picker.querySelector('[data-music-artist]').value = track.artist;
+            picker.querySelector('[data-music-url]').value = track.url;
+            picker.querySelector('[data-music-file]').value = '';
+            picker.querySelector('[data-music-curated]').value = '';
+            picker.querySelector('[data-music-mute]').checked =
+                document.getElementById('productPreviewMuteToggle').checked;
+            musicPickerSources.set(pickerId, 'curated');
+            picker.dispatchEvent(new Event('change', { bubbles: true }));
+            const selectedTrack = {
+                ...track,
+                sourceType: 'curated',
+                muteOriginalAudio: document.getElementById('productPreviewMuteToggle').checked
+            };
+            if (postEditorKind && postEditorKind !== 'product') {
+                postEditorMusicTrack = selectedTrack;
+            }
+            closeProductPreviewMusic();
+            startEditorMusicPreview(selectedTrack);
+            showToast(`${track.title} added to this ${postEditorKind || 'product'} draft.`, 'success');
+        }
+
         function previewProductSearchTrack(trackId, button) {
             const track = productMusicSearchResults.find(item => String(item.trackId) === String(trackId));
             if (!track || !/^https:\/\//i.test(track.previewUrl)) return;
@@ -13931,7 +14002,6 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const term = String(query || '').trim();
             const sequence = ++productMusicSearchSequence;
             productMusicSearchLoading = true;
-            productMusicSearchError = '';
             renderProductMusicSheet(document.getElementById('productMusicSearch')?.value || '');
             try {
                 let mapped = [];
@@ -13967,10 +14037,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 }
                 if (isDefault) productMusicDefaultLoaded = true;
             } catch (error) {
-                console.error('Unable to search iTunes music.', error);
-                if (sequence === productMusicSearchSequence) {
-                    productMusicSearchError = 'Live music search is taking longer than expected. Try again or choose an audio from your device.';
-                }
+                console.warn('Optional iTunes music search was unavailable.', error);
             } finally {
                 if (sequence === productMusicSearchSequence) {
                     productMusicSearchLoading = false;
@@ -14001,6 +14068,20 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                             <button type="button" onclick="selectProductTrack(${index})" class="grid h-7 w-7 place-items-center rounded-full bg-white/10 text-white" aria-label="Select ${escapeHtml(track.title)}"><i class="fa-solid fa-arrow-right"></i></button>
                         </article>`).join('')}</div>
                 </section>`).join('');
+            const naijaTracks = NAIJA_ARTIST_TRACKS.filter(track =>
+                !search || `${track.title} ${track.artist} ${track.genre}`.toLowerCase().includes(search));
+            const naijaMarkup = naijaTracks.length &&
+                (productMusicFilter === 'Suggested' || search) ? `
+                <section>
+                    <div class="mb-1 flex items-center justify-between"><h3 class="text-xs font-extrabold text-white">Suggested Nigerian Artists</h3><span class="text-[9px] text-gray-500">Instant beats</span></div>
+                    <div class="space-y-1">${naijaTracks.map(track => `
+                        <article class="flex items-center gap-2 rounded-xl bg-black/15 p-2">
+                            <button type="button" onclick="previewNaijaArtistTrack('${track.id}',this)" class="grid h-10 w-10 flex-shrink-0 place-items-center overflow-hidden rounded-lg bg-gradient-to-br from-gold/50 to-green-500/40 text-white" aria-label="Preview ${escapeHtml(track.title)}"><i class="fa-solid fa-play"></i></button>
+                            <div class="min-w-0 flex-1"><p class="truncate text-[11px] font-bold text-white">${escapeHtml(track.title)}</p><p class="truncate text-[9px] text-gray-400">${escapeHtml(track.artist)} · ${escapeHtml(track.genre)}</p></div>
+                            <span class="text-[9px] text-gray-500">${escapeHtml(track.duration)}</span>
+                            <button type="button" onclick="selectNaijaArtistTrack('${track.id}')" class="grid h-7 w-7 place-items-center rounded-full bg-white/10 text-white" aria-label="Select ${escapeHtml(track.title)}"><i class="fa-solid fa-arrow-right"></i></button>
+                        </article>`).join('')}</div>
+                </section>` : '';
             const searchHeading = search ? `Results for “${escapeHtml(query.trim())}”` : 'Naija Trending';
             const searchMarkup = productMusicSearchResults.length ? `
                 <section>
@@ -14016,12 +14097,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                             <button type="button" onclick="selectProductSearchTrack('${escapeHtml(String(track.trackId))}')" class="grid h-7 w-7 place-items-center rounded-full bg-white/10 text-white" aria-label="Select ${escapeHtml(track.title)}"><i class="fa-solid fa-arrow-right"></i></button>
                         </article>`).join('')}</div>
                 </section>` : '';
-            const stateMarkup = productMusicSearchLoading
-                ? `<p class="py-4 text-center text-xs text-gray-500"><i class="fa-solid fa-circle-notch fa-spin mr-2"></i>Searching iTunes for Nigerian and global artists…</p>`
-                : productMusicSearchError
-                    ? `<p class="rounded-xl border border-red-400/20 bg-red-400/10 p-3 text-center text-[10px] text-red-200">${escapeHtml(productMusicSearchError)}</p>`
-                    : '';
-            target.innerHTML = `${curatedMarkup}${searchMarkup}${stateMarkup}` ||
+            target.innerHTML = `${curatedMarkup}${naijaMarkup}${searchMarkup}` ||
                 '<p class="py-6 text-center text-xs text-gray-500">No tracks match.</p>';
         }
 
