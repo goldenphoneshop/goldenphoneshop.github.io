@@ -2123,7 +2123,7 @@
                     <audio id="productMusicDevicePreview" controls preload="metadata" class="w-full"></audio>
                     <button type="button" onclick="closeProductPreviewMusic()" class="mt-2 w-full rounded-xl bg-gold px-3 py-2 text-xs font-bold text-black">Use This Audio</button>
                 </div>
-                <input id="productMusicSearch" type="search" placeholder="Search songs or artists" class="w-full rounded-full border border-white/10 bg-black/35 px-4 py-2.5 text-xs text-white" oninput="renderProductMusicSheet(this.value)">
+                <input id="productMusicSearch" type="search" placeholder="Search songs or artists" class="w-full rounded-full border border-white/10 bg-black/35 px-4 py-2.5 text-xs text-white" oninput="queueProductMusicSearch(this.value)">
                 <div class="mt-2 flex items-center gap-2 overflow-x-auto" role="tablist">
                     <button type="button" data-product-music-filter="Suggested" onclick="setProductMusicFilter('Suggested')" class="rounded-full bg-white px-3 py-1.5 text-[10px] font-bold text-black">Suggested</button>
                     <button type="button" data-product-music-filter="Afrobeats & Vibes" onclick="setProductMusicFilter('Afrobeats & Vibes')" class="rounded-full bg-white/10 px-3 py-1.5 text-[10px] font-bold text-gray-300">Afrobeats & Vibes</button>
@@ -2858,23 +2858,26 @@
         let currentPostMusicAudio = null;
         let currentPostMusicButton = null;
         const CURATED_MUSIC_TRACKS = Object.freeze([
-            { title: 'Sky and Sand', artist: 'Paul Kalkbrenner', duration: '3:26', group: 'Happy', mood: 'Happy', genre: 'Electronic', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3' },
-            { title: 'Monte Mambo', artist: 'The Bambooleos', duration: '2:48', group: 'Happy', mood: 'Happy', genre: 'Latin', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3' },
-            { title: 'Sunshine', artist: 'Golden Eagle Sounds', duration: '3:10', group: 'Happy', mood: 'Bright', genre: 'Pop', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3' },
-            { title: 'Chill', artist: 'Luna', duration: '2:34', group: 'Chill', mood: 'Chill', genre: 'Ambient', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3' },
-            { title: 'Golden Evening', artist: 'Golden Eagle Sounds', duration: '3:42', group: 'Chill', mood: 'Relaxed', genre: 'Ambient', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-5.mp3' },
-            { title: 'Daylight Drift', artist: 'Eagle Waves', duration: '2:58', group: 'Chill', mood: 'Calm', genre: 'Instrumental', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-6.mp3' },
-            { title: 'Golden Rhythm', artist: 'FSM Team (CC BY 4.0)', duration: '2:35', group: 'Afrobeats & Vibes', mood: 'Uplifting', genre: 'Afrobeat', url: 'https://www.free-stock-music.com/music/fsm-team/mp3/fsm-team-golden-rhythm.mp3' },
-            { title: 'Inspiration', artist: 'Le Gang (CC BY 3.0)', duration: '2:08', group: 'Afrobeats & Vibes', mood: 'Calm', genre: 'Afrobeat', url: 'https://www.free-stock-music.com/music/le-gang/mp3/le-gang-inspiration.mp3' },
-            { title: 'Umoja', artist: 'Alexander Nakarada (CC BY 4.0)', duration: '3:35', group: 'Afrobeats & Vibes', mood: 'Uplifting', genre: 'African', url: 'https://www.free-stock-music.com/music/alexander-nakarada/mp3/alexander-nakarada-umoja.mp3' },
-            { title: 'Let Me Know', artist: 'Balynt (CC BY 3.0)', duration: '2:26', group: 'Afrobeats & Vibes', mood: 'Chill', genre: 'Afro House', url: 'https://www.free-stock-music.com/music/balynt/mp3/balynt-let-me-know.mp3' },
-            { title: 'Paradise', artist: 'Helkimer (CC BY-SA 3.0)', duration: '3:09', group: 'Afrobeats & Vibes', mood: 'Calm', genre: 'African Electronic', url: 'https://www.free-stock-music.com/music/helkimer/mp3/helkimer-paradise.mp3' },
-            { title: 'Something Music', artist: 'Helkimer (CC BY-ND 4.0)', duration: '2:07', group: 'Afrobeats & Vibes', mood: 'Dreamy', genre: 'Afrobeat', url: 'https://www.free-stock-music.com/music/helkimer/mp3/helkimer-something-music.mp3' }
+            { id: 'golden-rhythm', title: 'Golden Rhythm', artist: 'Golden Eagle Sounds', duration: 'Loop', group: 'Naija Trending', mood: 'Uplifting', genre: 'Afrobeats', url: 'synth:golden-rhythm', bpm: 108 },
+            { id: 'lagos-bounce', title: 'Lagos Bounce', artist: 'Golden Eagle Sounds', duration: 'Loop', group: 'Naija Trending', mood: 'Energetic', genre: 'Afrobeats', url: 'synth:lagos-bounce', bpm: 116 },
+            { id: 'amapiano-log', title: 'Amapiano Log', artist: 'Golden Eagle Sounds', duration: 'Loop', group: 'Naija Trending', mood: 'Dance', genre: 'Amapiano', url: 'synth:amapiano-log', bpm: 112 },
+            { id: 'highlife-guitar', title: 'Highlife Guitar', artist: 'Golden Eagle Sounds', duration: 'Loop', group: 'Afrobeats & Vibes', mood: 'Bright', genre: 'Highlife', url: 'synth:highlife-guitar', bpm: 104 },
+            { id: 'street-cruise', title: 'Street Cruise', artist: 'Golden Eagle Sounds', duration: 'Loop', group: 'Afrobeats & Vibes', mood: 'Smooth', genre: 'Afro-Fusion', url: 'synth:street-cruise', bpm: 98 },
+            { id: 'midnight-vibes', title: 'Midnight Vibes', artist: 'Golden Eagle Sounds', duration: 'Loop', group: 'Afrobeats & Vibes', mood: 'Chill', genre: 'Afroswing', url: 'synth:midnight-vibes', bpm: 92 }
         ]);
         const starredProductMusic = new Set();
         let productMusicFilter = 'Suggested';
         let previewMusicAudio = null;
+        let previewMusicButton = null;
         let deviceMusicPreviewUrl = null;
+        let productMusicSearchTimer = null;
+        let productMusicSearchController = null;
+        let productMusicSearchSequence = 0;
+        let productMusicSearchResults = [];
+        let productMusicSearchLoading = false;
+        let productMusicSearchError = '';
+        let productMusicDefaultLoaded = false;
+        let musicAudioContext = null;
         const musicPickerSources = new Map();
         const MAX_PROFILE_PHOTO_BYTES = 5 * 1024 * 1024;
         let searchQuery = '';
@@ -5919,12 +5922,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function openPostEditorMusic() {
-            const rows = document.getElementById('postEditorMusicRows');
-            rows.innerHTML = CURATED_MUSIC_TRACKS.slice(0, 6).map((track, index) =>
-                `<button type="button" onclick="selectPostEditorTrack(${index})" class="flex w-full items-center gap-2 rounded-xl bg-black/20 p-2 text-left"><span class="grid h-10 w-10 place-items-center rounded-lg bg-gold/20 text-gold">▶</span><span class="min-w-0 flex-1"><strong class="block truncate text-xs text-white">${escapeHtml(track.title)}</strong><span class="text-[10px] text-gray-400">${escapeHtml(track.artist)} · ${escapeHtml(track.duration)}</span></span><i class="fa-solid fa-arrow-right text-white"></i></button>`
-            ).join('');
-            document.getElementById('postEditorMusicSheet').classList.remove('hidden');
-            document.getElementById('postEditorMusicSheet').classList.add('flex');
+            openProductPreviewMusic();
         }
 
         function postEditorMusicPickerId() {
@@ -5937,10 +5935,162 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         : 'productMusicPicker';
         }
 
+        function isSynthMusicUrl(url) {
+            const value = String(url || '');
+            return /^synth:[a-z0-9-]+$/i.test(value) &&
+                CURATED_MUSIC_TRACKS.some(track => track.url === value);
+        }
+
+        async function unlockMusicAudio() {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContextClass) throw new Error('Web Audio is not supported in this browser.');
+            if (!musicAudioContext) musicAudioContext = new AudioContextClass();
+            if (musicAudioContext.state === 'suspended') await musicAudioContext.resume();
+            return musicAudioContext;
+        }
+
+        function createSynthMusicPlayer(trackId) {
+            const trackIndex = CURATED_MUSIC_TRACKS.findIndex(track =>
+                track.id === trackId || track.url === `synth:${trackId}`);
+            const profile = CURATED_MUSIC_TRACKS[Math.max(0, trackIndex)] || CURATED_MUSIC_TRACKS[0];
+            let active = false;
+            let timer = null;
+            let step = 0;
+            let nextStepAt = 0;
+            let master = null;
+            const liveNodes = new Set();
+            const second = 60 / (profile.bpm || 108) / 4;
+
+            const registerNode = node => {
+                liveNodes.add(node);
+                node.addEventListener?.('ended', () => liveNodes.delete(node), { once: true });
+                return node;
+            };
+
+            const tone = (frequency, start, duration, gain, type = 'sine') => {
+                const context = musicAudioContext;
+                const oscillator = registerNode(context.createOscillator());
+                const envelope = registerNode(context.createGain());
+                oscillator.type = type;
+                oscillator.frequency.setValueAtTime(frequency, start);
+                envelope.gain.setValueAtTime(0.0001, start);
+                envelope.gain.exponentialRampToValueAtTime(gain, start + 0.012);
+                envelope.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+                oscillator.connect(envelope).connect(master);
+                oscillator.start(start);
+                oscillator.stop(start + duration + 0.03);
+            };
+
+            const kick = start => {
+                const context = musicAudioContext;
+                const oscillator = registerNode(context.createOscillator());
+                const envelope = registerNode(context.createGain());
+                oscillator.frequency.setValueAtTime(145, start);
+                oscillator.frequency.exponentialRampToValueAtTime(46, start + 0.18);
+                envelope.gain.setValueAtTime(0.34, start);
+                envelope.gain.exponentialRampToValueAtTime(0.0001, start + 0.24);
+                oscillator.connect(envelope).connect(master);
+                oscillator.start(start);
+                oscillator.stop(start + 0.26);
+            };
+
+            const noiseHit = (start, duration, volume, highpass = 0) => {
+                const context = musicAudioContext;
+                const buffer = context.createBuffer(1, Math.ceil(context.sampleRate * duration), context.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let index = 0; index < data.length; index += 1) {
+                    data[index] = (Math.random() * 2 - 1) * (1 - index / data.length);
+                }
+                const source = registerNode(context.createBufferSource());
+                const gain = registerNode(context.createGain());
+                source.buffer = buffer;
+                gain.gain.setValueAtTime(volume, start);
+                gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+                if (highpass) {
+                    const filter = context.createBiquadFilter();
+                    filter.type = 'highpass';
+                    filter.frequency.value = highpass;
+                    source.connect(filter).connect(gain);
+                } else {
+                    source.connect(gain);
+                }
+                gain.connect(master);
+                source.start(start);
+            };
+
+            const schedules = {
+                'golden-rhythm': [110, 146.83, 164.81, 130.81],
+                'lagos-bounce': [98, 123.47, 146.83, 110],
+                'amapiano-log': [82.41, 123.47, 146.83, 110],
+                'highlife-guitar': [130.81, 164.81, 196, 174.61],
+                'street-cruise': [98, 116.54, 146.83, 130.81],
+                'midnight-vibes': [82.41, 98, 123.47, 110]
+            };
+            const notes = schedules[trackId] || schedules['golden-rhythm'];
+            const kickSteps = profile.id === 'amapiano-log' ? [0, 7, 10] : [0, 6, 11];
+            const scheduleStep = (position, start) => {
+                if (kickSteps.includes(position)) kick(start);
+                if ([4, 12].includes(position)) noiseHit(start, 0.14, 0.08, 900);
+                if (position % 2 === 0) noiseHit(start, 0.035, 0.025, 5500);
+                if ([3, 10, 15].includes(position)) tone(220, start, 0.045, 0.025, 'square');
+                if (position % 2 === 0) {
+                    const note = notes[Math.floor(position / 2) % notes.length];
+                    tone(note / 2, start, 0.34, 0.09, 'sine');
+                }
+                if ([2, 5, 9, 13].includes(position)) {
+                    const note = notes[(position + Math.max(0, trackIndex)) % notes.length];
+                    tone(note * 2, start, 0.16, 0.025, 'triangle');
+                    tone(note * 2.5, start + 0.025, 0.12, 0.012, 'triangle');
+                }
+            };
+
+            const scheduleAhead = () => {
+                if (!active || !musicAudioContext) return;
+                while (nextStepAt < musicAudioContext.currentTime + 0.12) {
+                    scheduleStep(step % 16, nextStepAt);
+                    nextStepAt += second;
+                    step = (step + 1) % 16;
+                }
+            };
+
+            return {
+                get paused() { return !active; },
+                async play() {
+                    const context = await unlockMusicAudio();
+                    if (active) return;
+                    master = context.createGain();
+                    master.gain.value = 0.72;
+                    master.connect(context.destination);
+                    active = true;
+                    nextStepAt = context.currentTime + 0.025;
+                    scheduleAhead();
+                    timer = window.setInterval(scheduleAhead, 25);
+                },
+                pause() {
+                    active = false;
+                    if (timer) window.clearInterval(timer);
+                    timer = null;
+                    liveNodes.forEach(node => {
+                        try { node.stop?.(); } catch (error) {}
+                    });
+                    liveNodes.clear();
+                    if (master) {
+                        try { master.disconnect(); } catch (error) {}
+                        master = null;
+                    }
+                },
+                stop() { this.pause(); }
+            };
+        }
+
+        function stopMusicPlayer(player) {
+            if (!player) return;
+            if (typeof player.stop === 'function') player.stop();
+            else if (typeof player.pause === 'function') player.pause();
+        }
+
         function stopPostEditorAttachedAudio() {
-            if (!postEditorAttachedAudio) return;
-            postEditorAttachedAudio.pause();
-            postEditorAttachedAudio.currentTime = 0;
+            stopMusicPlayer(postEditorAttachedAudio);
             postEditorAttachedAudio = null;
         }
 
@@ -5948,10 +6098,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             stopPostEditorAttachedAudio();
             const url = postEditorMusicTrack?.url;
             if (!url) return;
-            const audio = new Audio(url);
-            audio.loop = true;
-            postEditorAttachedAudio = audio;
-            audio.play().catch(error =>
+            const player = isSynthMusicUrl(url)
+                ? createSynthMusicPlayer(url.slice('synth:'.length))
+                : Object.assign(new Audio(url), { loop: true });
+            postEditorAttachedAudio = player;
+            player.play().catch(error =>
                 console.warn('Attached post soundtrack could not autoplay; use the play preview button.', error));
         }
 
@@ -8691,9 +8842,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             }
         }
 
-        function validPostMusicUrl(value) {
+        function validPostMusicUrl(value, sourceType = 'url') {
             const url = String(value || '').trim();
             if (!url) return '';
+            if (sourceType === 'curated' && isSynthMusicUrl(url)) return url;
             const parsed = new URL(url);
             if (!/^https:$/.test(parsed.protocol) || url.length > 4096) {
                 throw new Error('Use an HTTPS music or sound URL.');
@@ -8709,7 +8861,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const titleInput = target.querySelector('[data-music-title]');
             const artistInput = target.querySelector('[data-music-artist]');
             const muteOriginalAudio = target.querySelector('[data-music-mute]').checked === true;
-            let url = validPostMusicUrl(target.querySelector('[data-music-url]').value);
+            let url = validPostMusicUrl(
+                target.querySelector('[data-music-url]').value,
+                sourceType
+            );
             let storageRef = null;
             let resolvedSource = sourceType;
             if (file) {
@@ -8749,11 +8904,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function stopPostMusic() {
-            if (currentPostMusicAudio) {
-                currentPostMusicAudio.pause();
-                currentPostMusicAudio.src = '';
-                currentPostMusicAudio = null;
-            }
+            stopMusicPlayer(currentPostMusicAudio);
+            currentPostMusicAudio = null;
             if (currentPostMusicButton) {
                 currentPostMusicButton.innerHTML =
                     '<i class="fa-solid fa-play mr-1"></i><span>Play soundtrack</span>';
@@ -8763,9 +8915,13 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         function togglePostMusic(button) {
             const url = String(button.dataset.musicUrl || '');
-            if (!/^https:\/\//i.test(url)) return;
+            if (!/^https:\/\//i.test(url) && !isSynthMusicUrl(url)) return;
             if (currentPostMusicButton === button && currentPostMusicAudio) {
-                if (currentPostMusicAudio.paused) currentPostMusicAudio.play().catch(() => {});
+                if (currentPostMusicAudio.paused) {
+                    currentPostMusicAudio.play().then(() => {
+                        button.innerHTML = '<i class="fa-solid fa-pause mr-1"></i><span>Pause soundtrack</span>';
+                    }).catch(() => {});
+                }
                 else {
                     currentPostMusicAudio.pause();
                     button.innerHTML = '<i class="fa-solid fa-play mr-1"></i><span>Play soundtrack</span>';
@@ -8773,17 +8929,18 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 return;
             }
             stopPostMusic();
-            const audio = new Audio(url);
-            audio.loop = true;
-            currentPostMusicAudio = audio;
+            const player = isSynthMusicUrl(url)
+                ? createSynthMusicPlayer(url.slice('synth:'.length))
+                : Object.assign(new Audio(url), { loop: true });
+            currentPostMusicAudio = player;
             currentPostMusicButton = button;
             button.innerHTML = '<i class="fa-solid fa-pause mr-1"></i><span>Pause soundtrack</span>';
-            audio.play().catch(error => {
+            player.play().catch(error => {
                 console.error('Unable to play soundtrack.', error);
                 stopPostMusic();
                 button.innerHTML = '<i class="fa-solid fa-play mr-1"></i><span>Try soundtrack</span>';
             });
-            audio.addEventListener('ended', stopPostMusic, { once: true });
+            player.addEventListener?.('ended', stopPostMusic, { once: true });
         }
 
         function renderPostMusicControl(track) {
@@ -13466,11 +13623,23 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             renderProductMusicSheet('');
             sheet.classList.remove('hidden');
             sheet.classList.add('flex');
+            if (!productMusicDefaultLoaded && !productMusicSearchResults.length &&
+                !productMusicSearchLoading) {
+                loadProductMusicSearch('afrobeats', true);
+            }
+        }
+
+        function stopProductMusicPreview() {
+            stopMusicPlayer(previewMusicAudio);
+            previewMusicAudio = null;
+            if (previewMusicButton) {
+                previewMusicButton.innerHTML = '<i class="fa-solid fa-play"></i>';
+                previewMusicButton = null;
+            }
         }
 
         function closeProductPreviewMusic() {
-            previewMusicAudio?.pause();
-            previewMusicAudio = null;
+            stopProductMusicPreview();
             document.getElementById('productMusicDevicePreview')?.pause();
             const sheet = document.getElementById('productPreviewMusicSheet');
             sheet.classList.add('hidden');
@@ -13509,17 +13678,24 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         function previewProductTrack(index, button) {
             const track = CURATED_MUSIC_TRACKS[index];
             if (!track) return;
-            if (previewMusicAudio) {
+            if (previewMusicAudio && previewMusicButton === button && !previewMusicAudio.paused) {
                 previewMusicAudio.pause();
-                previewMusicAudio = null;
-            }
-            const audio = new Audio(track.url);
-            previewMusicAudio = audio;
-            audio.play().catch(() => showToast('Track preview could not play.', 'error'));
-            button.innerHTML = '<i class="fa-solid fa-pause"></i>';
-            audio.addEventListener('ended', () => {
                 button.innerHTML = '<i class="fa-solid fa-play"></i>';
-                previewMusicAudio = null;
+                return;
+            }
+            stopProductMusicPreview();
+            const player = isSynthMusicUrl(track.url)
+                ? createSynthMusicPlayer(track.url.slice('synth:'.length))
+                : Object.assign(new Audio(track.url), { loop: true });
+            previewMusicAudio = player;
+            previewMusicButton = button;
+            button.innerHTML = '<i class="fa-solid fa-pause"></i>';
+            player.play().catch(() => {
+                showToast('Track preview could not play. Tap again to retry.', 'error');
+                stopProductMusicPreview();
+            });
+            player.addEventListener?.('ended', () => {
+                stopProductMusicPreview();
             }, { once: true });
         }
 
@@ -13545,10 +13721,128 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             showToast(`${track.title} added to this product draft.`, 'success');
         }
 
+        function previewProductSearchTrack(trackId, button) {
+            const track = productMusicSearchResults.find(item => String(item.trackId) === String(trackId));
+            if (!track || !/^https:\/\//i.test(track.previewUrl)) return;
+            if (previewMusicAudio && previewMusicButton === button && !previewMusicAudio.paused) {
+                previewMusicAudio.pause();
+                button.innerHTML = '<i class="fa-solid fa-play"></i>';
+                return;
+            }
+            stopProductMusicPreview();
+            const audio = new Audio(track.previewUrl);
+            audio.preload = 'auto';
+            previewMusicAudio = audio;
+            previewMusicButton = button;
+            button.innerHTML = '<i class="fa-solid fa-pause"></i>';
+            audio.addEventListener('ended', stopProductMusicPreview, { once: true });
+            audio.addEventListener('timeupdate', () => {
+                if (audio.currentTime >= 30) stopProductMusicPreview();
+            });
+            audio.play().catch(() => {
+                showToast('This preview could not play. Please try another song.', 'error');
+                stopProductMusicPreview();
+            });
+        }
+
+        function selectProductSearchTrack(trackId) {
+            const track = productMusicSearchResults.find(item => String(item.trackId) === String(trackId));
+            if (!track || !/^https:\/\//i.test(track.previewUrl)) {
+                showToast('This preview is unavailable. Choose another song.', 'error');
+                return;
+            }
+            const pickerId = postEditorKind && postEditorKind !== 'product'
+                ? postEditorMusicPickerId()
+                : 'productMusicPicker';
+            renderMusicPicker(pickerId);
+            const picker = document.getElementById(pickerId);
+            clearDeviceAudioPreview();
+            picker.querySelector('[data-music-title]').value = track.title.slice(0, 80);
+            picker.querySelector('[data-music-artist]').value = track.artist.slice(0, 80);
+            picker.querySelector('[data-music-url]').value = track.previewUrl;
+            picker.querySelector('[data-music-file]').value = '';
+            picker.querySelector('[data-music-curated]').value = '';
+            picker.querySelector('[data-music-mute]').checked =
+                document.getElementById('productPreviewMuteToggle').checked;
+            musicPickerSources.set(pickerId, 'url');
+            picker.dispatchEvent(new Event('change', { bubbles: true }));
+
+            if (postEditorKind && postEditorKind !== 'product') {
+                postEditorMusicTrack = {
+                    title: track.title.slice(0, 80),
+                    artist: track.artist.slice(0, 80),
+                    url: track.previewUrl,
+                    sourceType: 'url',
+                    muteOriginalAudio: document.getElementById('productPreviewMuteToggle').checked
+                };
+            }
+            closeProductPreviewMusic();
+            playPostEditorAttachedTrack();
+            showToast(`${track.title} added to this ${postEditorKind || 'product'} draft.`, 'success');
+        }
+
         function toggleStarProductTrack(index) {
             if (starredProductMusic.has(index)) starredProductMusic.delete(index);
             else starredProductMusic.add(index);
             renderProductMusicSheet(document.getElementById('productMusicSearch').value);
+        }
+
+        function queueProductMusicSearch(query) {
+            window.clearTimeout(productMusicSearchTimer);
+            productMusicSearchTimer = window.setTimeout(() => {
+                loadProductMusicSearch(query);
+            }, 350);
+            renderProductMusicSheet(query);
+        }
+
+        async function loadProductMusicSearch(query, isDefault = false) {
+            const term = String(query || '').trim() || 'afrobeats';
+            const sequence = ++productMusicSearchSequence;
+            if (productMusicSearchController) productMusicSearchController.abort();
+            productMusicSearchController = new AbortController();
+            productMusicSearchLoading = true;
+            productMusicSearchError = '';
+            renderProductMusicSheet(document.getElementById('productMusicSearch')?.value || '');
+            try {
+                const endpoint = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&media=music&entity=song&country=NG&limit=20`;
+                const response = await fetch(endpoint, {
+                    method: 'GET',
+                    signal: productMusicSearchController.signal,
+                    headers: { Accept: 'application/json' }
+                });
+                if (!response.ok) throw new Error(`Music search returned ${response.status}.`);
+                const payload = await response.json();
+                if (sequence !== productMusicSearchSequence) return;
+                productMusicSearchResults = (Array.isArray(payload.results) ? payload.results : [])
+                    .filter(item =>
+                        item.previewUrl && /^https:\/\//i.test(item.previewUrl) &&
+                        item.trackName && item.artistName
+                    )
+                    .slice(0, 20)
+                    .map((item, index) => ({
+                        trackId: String(item.trackId || `search-${index}`)
+                            .replace(/[^A-Za-z0-9_-]/g, ''),
+                        title: String(item.trackName).slice(0, 80),
+                        artist: String(item.artistName).slice(0, 80),
+                        previewUrl: String(item.previewUrl).slice(0, 4096),
+                        artwork: /^https:\/\//i.test(item.artworkUrl100 || '')
+                            ? String(item.artworkUrl100).replace('100x100bb', '200x200bb')
+                            : ''
+                    }));
+                if (isDefault) productMusicDefaultLoaded = true;
+            } catch (error) {
+                if (error.name !== 'AbortError') {
+                    console.error('Unable to search iTunes music.', error);
+                    if (sequence === productMusicSearchSequence) {
+                        productMusicSearchError = 'Live music search is unavailable right now. Try again or choose an audio from your device.';
+                    }
+                }
+            } finally {
+                if (sequence === productMusicSearchSequence) {
+                    productMusicSearchLoading = false;
+                    renderProductMusicSheet(document.getElementById('productMusicSearch')?.value || '');
+                }
+            }
         }
 
         function renderProductMusicSheet(query = '') {
@@ -13561,7 +13855,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     (productMusicFilter !== 'Afrobeats & Vibes' || track.group === 'Afrobeats & Vibes') &&
                     (productMusicFilter !== 'Starred' || starredProductMusic.has(index)));
             const groups = [...new Set(tracks.map(({ track }) => track.group))];
-            target.innerHTML = groups.map(group => `
+            const curatedMarkup = groups.map(group => `
                 <section>
                     <div class="mb-1 flex items-center justify-between"><h3 class="text-xs font-extrabold text-white">${escapeHtml(group)}</h3><button type="button" class="text-[9px] font-bold text-gray-500">See all</button></div>
                     <div class="space-y-1">${tracks.filter(({ track }) => track.group === group).map(({ track, index }) => `
@@ -13572,7 +13866,29 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                             <button type="button" onclick="toggleStarProductTrack(${index})" class="grid h-7 w-7 place-items-center text-xs ${starredProductMusic.has(index) ? 'text-gold' : 'text-gray-500'}" aria-label="Star track"><i class="${starredProductMusic.has(index) ? 'fa-solid' : 'fa-regular'} fa-star"></i></button>
                             <button type="button" onclick="selectProductTrack(${index})" class="grid h-7 w-7 place-items-center rounded-full bg-white/10 text-white" aria-label="Select ${escapeHtml(track.title)}"><i class="fa-solid fa-arrow-right"></i></button>
                         </article>`).join('')}</div>
-                </section>`).join('') || '<p class="py-6 text-center text-xs text-gray-500">No tracks match.</p>';
+                </section>`).join('');
+            const searchHeading = search ? `Results for “${escapeHtml(query.trim())}”` : 'Naija Trending';
+            const searchMarkup = productMusicSearchResults.length ? `
+                <section>
+                    <div class="mb-1 flex items-center justify-between"><h3 class="text-xs font-extrabold text-white">${searchHeading}</h3><span class="text-[9px] text-gray-500">30 sec previews</span></div>
+                    <div class="space-y-1">${productMusicSearchResults.map(track => `
+                        <article class="flex items-center gap-2 rounded-xl bg-black/15 p-2">
+                            <button type="button" onclick="previewProductSearchTrack('${escapeHtml(String(track.trackId))}',this)" class="relative grid h-11 w-11 flex-shrink-0 place-items-center overflow-hidden rounded-lg bg-white/10 text-white" aria-label="Preview ${escapeHtml(track.title)}">
+                                ${track.artwork ? `<img src="${escapeHtml(track.artwork)}" alt="" class="absolute inset-0 h-full w-full object-cover"><span class="absolute inset-0 bg-black/35"></span>` : ''}
+                                <i class="fa-solid fa-play relative"></i>
+                            </button>
+                            <div class="min-w-0 flex-1"><p class="truncate text-[11px] font-bold text-white">${escapeHtml(track.title)}</p><p class="truncate text-[9px] text-gray-400">${escapeHtml(track.artist)}</p></div>
+                            <span class="text-[9px] text-gray-500">0:30</span>
+                            <button type="button" onclick="selectProductSearchTrack('${escapeHtml(String(track.trackId))}')" class="grid h-7 w-7 place-items-center rounded-full bg-white/10 text-white" aria-label="Select ${escapeHtml(track.title)}"><i class="fa-solid fa-arrow-right"></i></button>
+                        </article>`).join('')}</div>
+                </section>` : '';
+            const stateMarkup = productMusicSearchLoading
+                ? `<p class="py-4 text-center text-xs text-gray-500"><i class="fa-solid fa-circle-notch fa-spin mr-2"></i>Searching iTunes for Nigerian and global artists…</p>`
+                : productMusicSearchError
+                    ? `<p class="rounded-xl border border-red-400/20 bg-red-400/10 p-3 text-center text-[10px] text-red-200">${escapeHtml(productMusicSearchError)}</p>`
+                    : '';
+            target.innerHTML = `${curatedMarkup}${searchMarkup}${stateMarkup}` ||
+                '<p class="py-6 text-center text-xs text-gray-500">No tracks match.</p>';
         }
 
         function addMoreProductPreviewMedia() {

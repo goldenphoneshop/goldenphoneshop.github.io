@@ -82,7 +82,9 @@ service cloud.firestore {
         && track.artist.size() <= 80
         && track.url is string
         && track.url.size() <= 4096
-        && (track.url.size() == 0 || track.url.matches('^https://.*$'))
+        && (track.url.size() == 0
+          || track.url.matches('^https://.*$')
+          || track.url.matches('^synth:(golden-rhythm|lagos-bounce|amapiano-log|highlife-guitar|street-cruise|midnight-vibes)$'))
         && track.sourceType in ['curated', 'url', 'upload', 'none']
         && track.muteOriginalAudio is bool;
     }
