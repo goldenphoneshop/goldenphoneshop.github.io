@@ -2080,6 +2080,10 @@
             </div>
             <div data-preview-footer class="border-t border-white/10 bg-[#111318] px-3 pb-3 pt-2">
                 <div id="productPreviewThumbnailStrip" class="mb-2 flex max-w-full gap-2 overflow-x-auto pb-1" aria-label="Selected product media"></div>
+                <button id="postMusicNowPlayingChip" type="button" onclick="toggleEditorMusicPreview()" class="mb-2 hidden max-w-full items-center gap-2 rounded-full border border-gold/30 bg-gold/10 px-3 py-1.5 text-left text-[10px] font-bold text-gold" aria-label="Pause selected soundtrack">
+                    <i class="fa-solid fa-pause"></i>
+                    <span class="truncate">Now Playing</span>
+                </button>
                 <div class="flex items-center gap-2">
                     <button type="button" onclick="addMoreProductPreviewMedia()" class="grid h-8 w-8 flex-shrink-0 place-items-center rounded-full bg-white/10 text-sm text-white" aria-label="Add more media"><i class="fa-solid fa-plus"></i></button>
                     <input id="productPreviewTitle" maxlength="160" placeholder="Product Title" oninput="syncProductTitleFromPreview(this.value)" class="min-w-0 flex-1 rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-sm text-white placeholder:text-gray-500">
@@ -2117,11 +2121,11 @@
                     <i class="fa-solid fa-arrow-up-from-bracket"></i>
                     <span>Upload Audio from Device</span>
                 </label>
-                <input id="productMusicUploadInput" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg" class="hidden" onchange="attachDeviceAudioToPost(event)">
+                <input id="productMusicUploadInput" type="file" accept=".mp3,.m4a,.wav,.aac,.ogg,audio/mpeg,audio/mp4,audio/x-m4a,audio/wav" class="hidden" onchange="attachDeviceAudioToPost(event)">
                 <div id="productMusicUploadPreview" class="mb-3 hidden rounded-xl border border-white/10 bg-black/25 p-3">
                     <p id="productMusicUploadName" class="mb-2 truncate text-xs font-bold text-white"></p>
                     <audio id="productMusicDevicePreview" controls preload="metadata" class="w-full"></audio>
-                    <button type="button" onclick="closeProductPreviewMusic()" class="mt-2 w-full rounded-xl bg-gold px-3 py-2 text-xs font-bold text-black">Use This Audio</button>
+                    <button type="button" onclick="useDeviceAudioFromSheet()" class="mt-2 w-full rounded-xl bg-gold px-3 py-2 text-xs font-bold text-black">Use This Audio</button>
                 </div>
                 <input id="productMusicSearch" type="search" placeholder="Search songs or artists" class="w-full rounded-full border border-white/10 bg-black/35 px-4 py-2.5 text-xs text-white" oninput="queueProductMusicSearch(this.value)">
                 <div class="mt-2 flex items-center gap-2 overflow-x-auto" role="tablist">
@@ -2871,12 +2875,12 @@
         let previewMusicButton = null;
         let deviceMusicPreviewUrl = null;
         let productMusicSearchTimer = null;
-        let productMusicSearchController = null;
         let productMusicSearchSequence = 0;
         let productMusicSearchResults = [];
         let productMusicSearchLoading = false;
         let productMusicSearchError = '';
         let productMusicDefaultLoaded = false;
+        let editorMusicPreviewTrack = null;
         let musicAudioContext = null;
         const musicPickerSources = new Map();
         const MAX_PROFILE_PHOTO_BYTES = 5 * 1024 * 1024;
@@ -5707,6 +5711,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function openPostMediaEditor(kind, files = null) {
+            stopProductMusicPreview();
+            editorMusicPreviewTrack = null;
+            updateEditorMusicChip();
             postEditorKind = kind;
             postEditorFiles = kind === 'community'
                 ? selectedCommunityMediaFiles.slice()
@@ -6095,15 +6102,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function playPostEditorAttachedTrack() {
-            stopPostEditorAttachedAudio();
-            const url = postEditorMusicTrack?.url;
-            if (!url) return;
-            const player = isSynthMusicUrl(url)
-                ? createSynthMusicPlayer(url.slice('synth:'.length))
-                : Object.assign(new Audio(url), { loop: true });
-            postEditorAttachedAudio = player;
-            player.play().catch(error =>
-                console.warn('Attached post soundtrack could not autoplay; use the play preview button.', error));
+            startEditorMusicPreview(postEditorMusicTrack);
         }
 
         function selectPostEditorTrack(index) {
@@ -13265,6 +13264,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function closeProductMediaPreview() {
+            stopProductMusicPreview();
+            editorMusicPreviewTrack = null;
+            updateEditorMusicChip();
             if (postEditorKind && postEditorKind !== 'product') {
                 const preview = document.getElementById('productMediaPreview');
                 preview.classList.add('hidden');
@@ -13539,16 +13541,27 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function attachDeviceAudioToPost(event) {
-            const file = event.target.files?.[0];
-            if (!file) return;
-            const extension = String(file.name.split('.').pop() || '').toLowerCase();
-            const allowedExtensions = new Set(['mp3', 'm4a', 'wav', 'ogg']);
-            const validType = file.type.startsWith('audio/') || (!file.type && allowedExtensions.has(extension));
-            if (!validType || !allowedExtensions.has(extension) || file.size <= 0 || file.size > 15 * 1024 * 1024) {
+            const selectedFile = event.target.files?.[0];
+            if (!selectedFile) return;
+            const originalExtension = String(selectedFile.name.split('.').pop() || '').toLowerCase();
+            const audioExtensions = new Set(['mp3', 'm4a', 'wav', 'aac', 'ogg']);
+            const videoExtensions = new Set(['mp4', 'mov', 'm4v']);
+            const isAudio = selectedFile.type.startsWith('audio/') || audioExtensions.has(originalExtension);
+            const isVideoFallback = selectedFile.type.startsWith('video/') || videoExtensions.has(originalExtension);
+            if ((!isAudio && !isVideoFallback) || selectedFile.size <= 0 ||
+                selectedFile.size > 15 * 1024 * 1024) {
                 event.target.value = '';
-                showToast('Choose an MP3, M4A, WAV, or OGG audio file no larger than 15 MB.', 'error');
+                showToast('Choose an audio file (MP3, M4A, WAV, AAC, or OGG) or a small song video no larger than 15 MB.', 'error');
                 return;
             }
+            const fileStem = selectedFile.name.replace(/\.[^.]+$/, '') || 'Uploaded audio';
+            const mustUseMp4Container = isVideoFallback || originalExtension === 'aac';
+            let file = mustUseMp4Container
+                ? new File([selectedFile], `${fileStem}.m4a`, {
+                    type: 'audio/mp4',
+                    lastModified: selectedFile.lastModified
+                })
+                : selectedFile;
 
             const pickerId = postEditorKind && postEditorKind !== 'product'
                 ? postEditorMusicPickerId()
@@ -13572,7 +13585,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 return;
             }
 
-            const trackTitle = file.name
+            const trackTitle = fileStem
                 .replace(/\.[^.]+$/, '')
                 .replace(/[_-]+/g, ' ')
                 .replace(/\s+/g, ' ')
@@ -13585,7 +13598,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             picker.dispatchEvent(new Event('change', { bubbles: true }));
 
             clearDeviceAudioPreview();
-            deviceMusicPreviewUrl = URL.createObjectURL(file);
+            deviceMusicPreviewUrl = URL.createObjectURL(selectedFile);
             const previewAudio = document.getElementById('productMusicDevicePreview');
             previewAudio.src = deviceMusicPreviewUrl;
             document.getElementById('productMusicUploadName').textContent = file.name;
@@ -13609,6 +13622,13 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 const sizeLabel = `${(file.size / (1024 * 1024)).toFixed(1)} MB`;
                 rows.innerHTML = `<div class="flex items-center gap-2 rounded-xl border border-gold/30 bg-gold/10 p-3"><span class="grid h-9 w-9 place-items-center rounded-lg bg-gold/20 text-gold"><i class="fa-solid fa-file-audio"></i></span><span class="min-w-0 flex-1"><strong class="block truncate text-xs text-white">${escapeHtml(file.name)}</strong><span class="text-[10px] text-gray-400">Attached from this device · ${sizeLabel}</span></span><i class="fa-solid fa-check text-gold"></i></div>`;
             }
+            startEditorMusicPreview(postEditorMusicTrack || {
+                title: trackTitle.slice(0, 80),
+                artist: 'Local audio',
+                url: deviceMusicPreviewUrl,
+                sourceType: 'upload',
+                muteOriginalAudio: document.getElementById('productPreviewMuteToggle').checked
+            });
             showToast(`${file.name} selected. It will upload when you publish.`, 'success');
         }
 
@@ -13636,6 +13656,69 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 previewMusicButton.innerHTML = '<i class="fa-solid fa-play"></i>';
                 previewMusicButton = null;
             }
+            updateEditorMusicChip();
+        }
+
+        function updateEditorMusicChip() {
+            const chip = document.getElementById('postMusicNowPlayingChip');
+            if (!chip) return;
+            const hasTrack = Boolean(editorMusicPreviewTrack?.url);
+            chip.classList.toggle('hidden', !hasTrack);
+            chip.classList.toggle('inline-flex', hasTrack);
+            if (!hasTrack) return;
+            const playing = previewMusicAudio && !previewMusicAudio.paused;
+            chip.querySelector('i').className = `fa-solid ${playing ? 'fa-pause' : 'fa-play'}`;
+            chip.querySelector('span').textContent =
+                `Now Playing · ${editorMusicPreviewTrack.title || 'Selected soundtrack'}`;
+            chip.setAttribute('aria-label', `${playing ? 'Pause' : 'Play'} selected soundtrack`);
+        }
+
+        function startEditorMusicPreview(track) {
+            stopPostEditorAttachedAudio();
+            if (!track?.url) {
+                editorMusicPreviewTrack = null;
+                updateEditorMusicChip();
+                return;
+            }
+            stopProductMusicPreview();
+            editorMusicPreviewTrack = {
+                title: track.title || 'Selected soundtrack',
+                artist: track.artist || '',
+                url: track.url
+            };
+            const player = isSynthMusicUrl(track.url)
+                ? createSynthMusicPlayer(track.url.slice('synth:'.length))
+                : Object.assign(new Audio(track.url), { loop: true });
+            previewMusicAudio = player;
+            previewMusicButton = null;
+            player.play().then(updateEditorMusicChip).catch(error => {
+                console.warn('Selected soundtrack needs another tap to play.', error);
+                updateEditorMusicChip();
+            });
+            player.addEventListener?.('ended', updateEditorMusicChip, { once: true });
+            updateEditorMusicChip();
+        }
+
+        function toggleEditorMusicPreview() {
+            if (!editorMusicPreviewTrack?.url) return;
+            if (!previewMusicAudio) {
+                startEditorMusicPreview(editorMusicPreviewTrack);
+                return;
+            }
+            if (previewMusicAudio.paused) {
+                previewMusicAudio.play().then(updateEditorMusicChip).catch(() => {
+                    showToast('Tap again to allow this soundtrack to play.', 'info');
+                });
+            } else {
+                previewMusicAudio.pause();
+            }
+            updateEditorMusicChip();
+        }
+
+        function useDeviceAudioFromSheet() {
+            const track = postEditorMusicTrack || editorMusicPreviewTrack;
+            closeProductPreviewMusic();
+            startEditorMusicPreview(track);
         }
 
         function closeProductPreviewMusic() {
@@ -13705,6 +13788,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (postEditorKind && postEditorKind !== 'product') {
                 selectPostEditorTrack(index);
                 closeProductPreviewMusic();
+                startEditorMusicPreview(postEditorMusicTrack);
                 showToast(`${track.title} added to this post.`, 'success');
                 return;
             }
@@ -13718,6 +13802,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             musicPickerSources.set('productMusicPicker', 'curated');
             picker.dispatchEvent(new Event('change', { bubbles: true }));
             closeProductPreviewMusic();
+            startEditorMusicPreview(track);
             showToast(`${track.title} added to this product draft.`, 'success');
         }
 
@@ -13767,17 +13852,18 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             musicPickerSources.set(pickerId, 'url');
             picker.dispatchEvent(new Event('change', { bubbles: true }));
 
+            const selectedTrack = {
+                title: track.title.slice(0, 80),
+                artist: track.artist.slice(0, 80),
+                url: track.previewUrl,
+                sourceType: 'url',
+                muteOriginalAudio: document.getElementById('productPreviewMuteToggle').checked
+            };
             if (postEditorKind && postEditorKind !== 'product') {
-                postEditorMusicTrack = {
-                    title: track.title.slice(0, 80),
-                    artist: track.artist.slice(0, 80),
-                    url: track.previewUrl,
-                    sourceType: 'url',
-                    muteOriginalAudio: document.getElementById('productPreviewMuteToggle').checked
-                };
+                postEditorMusicTrack = selectedTrack;
             }
             closeProductPreviewMusic();
-            playPostEditorAttachedTrack();
+            startEditorMusicPreview(selectedTrack);
             showToast(`${track.title} added to this ${postEditorKind || 'product'} draft.`, 'success');
         }
 
@@ -13795,47 +13881,95 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             renderProductMusicSheet(query);
         }
 
+        function loadItunesJsonp(term, limit = 20) {
+            return new Promise((resolve, reject) => {
+                const callbackName = `__itunesMusicCallback_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+                const script = document.createElement('script');
+                let settled = false;
+                const cleanup = () => {
+                    window.clearTimeout(timeout);
+                    script.remove();
+                    try { delete window[callbackName]; } catch (error) { window[callbackName] = undefined; }
+                };
+                const finish = (error, payload) => {
+                    if (settled) return;
+                    settled = true;
+                    cleanup();
+                    if (error) reject(error);
+                    else resolve(payload);
+                };
+                window[callbackName] = payload => finish(null, payload);
+                const timeout = window.setTimeout(() => {
+                    finish(new Error('iTunes music search timed out.'));
+                }, 6000);
+                script.async = true;
+                script.onerror = () => finish(new Error('iTunes music search could not connect.'));
+                script.src = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&media=music&entity=song&limit=${limit}&callback=${encodeURIComponent(callbackName)}`;
+                document.head.appendChild(script);
+            });
+        }
+
+        function mapItunesMusicResults(results) {
+            return (Array.isArray(results) ? results : [])
+                .filter(item =>
+                    item.previewUrl && /^https:\/\//i.test(item.previewUrl) &&
+                    item.trackName && item.artistName
+                )
+                .map((item, index) => ({
+                    trackId: String(item.trackId || `search-${index}`)
+                        .replace(/[^A-Za-z0-9_-]/g, ''),
+                    title: String(item.trackName).slice(0, 80),
+                    artist: String(item.artistName).slice(0, 80),
+                    previewUrl: String(item.previewUrl).slice(0, 4096),
+                    artwork: /^https:\/\//i.test(item.artworkUrl100 || '')
+                        ? String(item.artworkUrl100).replace('100x100bb', '200x200bb')
+                        : ''
+                }));
+        }
+
         async function loadProductMusicSearch(query, isDefault = false) {
-            const term = String(query || '').trim() || 'afrobeats';
+            const term = String(query || '').trim();
             const sequence = ++productMusicSearchSequence;
-            if (productMusicSearchController) productMusicSearchController.abort();
-            productMusicSearchController = new AbortController();
             productMusicSearchLoading = true;
             productMusicSearchError = '';
             renderProductMusicSheet(document.getElementById('productMusicSearch')?.value || '');
             try {
-                const endpoint = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&media=music&entity=song&country=NG&limit=20`;
-                const response = await fetch(endpoint, {
-                    method: 'GET',
-                    signal: productMusicSearchController.signal,
-                    headers: { Accept: 'application/json' }
-                });
-                if (!response.ok) throw new Error(`Music search returned ${response.status}.`);
-                const payload = await response.json();
+                let mapped = [];
+                if (isDefault || !term) {
+                    const artists = ['Davido', 'Wizkid', 'Burna Boy', 'Omah Lay', 'Asake', 'Odumodublvck'];
+                    const requests = await Promise.allSettled(
+                        artists.map(artist => loadItunesJsonp(artist, 20))
+                    );
+                    const seen = new Set();
+                    const artistResults = requests.map(result =>
+                        result.status === 'fulfilled'
+                            ? mapItunesMusicResults(result.value?.results).slice(0, 4)
+                            : []
+                    );
+                    for (let round = 0; round < 4 && mapped.length < 20; round += 1) {
+                        artistResults.forEach(items => {
+                            const track = items[round];
+                            if (!track || mapped.length >= 20) return;
+                            const key = `${track.title}|${track.artist}`;
+                            if (seen.has(key)) return;
+                            seen.add(key);
+                            mapped.push(track);
+                        });
+                    }
+                } else {
+                    const payload = await loadItunesJsonp(term, 20);
+                    mapped = mapItunesMusicResults(payload.results).slice(0, 20);
+                }
                 if (sequence !== productMusicSearchSequence) return;
-                productMusicSearchResults = (Array.isArray(payload.results) ? payload.results : [])
-                    .filter(item =>
-                        item.previewUrl && /^https:\/\//i.test(item.previewUrl) &&
-                        item.trackName && item.artistName
-                    )
-                    .slice(0, 20)
-                    .map((item, index) => ({
-                        trackId: String(item.trackId || `search-${index}`)
-                            .replace(/[^A-Za-z0-9_-]/g, ''),
-                        title: String(item.trackName).slice(0, 80),
-                        artist: String(item.artistName).slice(0, 80),
-                        previewUrl: String(item.previewUrl).slice(0, 4096),
-                        artwork: /^https:\/\//i.test(item.artworkUrl100 || '')
-                            ? String(item.artworkUrl100).replace('100x100bb', '200x200bb')
-                            : ''
-                    }));
+                productMusicSearchResults = mapped;
+                if (!mapped.length) {
+                    throw new Error('No iTunes previews were returned.');
+                }
                 if (isDefault) productMusicDefaultLoaded = true;
             } catch (error) {
-                if (error.name !== 'AbortError') {
-                    console.error('Unable to search iTunes music.', error);
-                    if (sequence === productMusicSearchSequence) {
-                        productMusicSearchError = 'Live music search is unavailable right now. Try again or choose an audio from your device.';
-                    }
+                console.error('Unable to search iTunes music.', error);
+                if (sequence === productMusicSearchSequence) {
+                    productMusicSearchError = 'Live music search is taking longer than expected. Try again or choose an audio from your device.';
                 }
             } finally {
                 if (sequence === productMusicSearchSequence) {
