@@ -75,7 +75,8 @@ service cloud.firestore {
       return track is map
         && track.keys().hasOnly([
           'title', 'artist', 'url', 'sourceType', 'muteOriginalAudio',
-          'clipStartSec', 'clipEndSec', 'artwork', 'badgeStyle'
+          'clipStartSec', 'clipEndSec', 'videoStartSec', 'videoEndSec',
+          'artwork', 'badgeStyle', 'stickerX', 'stickerY'
         ])
         && track.title is string
         && track.title.size() <= 80
@@ -103,7 +104,25 @@ service cloud.firestore {
             && track.artwork.size() <= 4096
             && track.artwork.matches('^https://.*$')))
         && (!track.keys().hasAny(['badgeStyle'])
-          || track.badgeStyle in ['card', 'pill', 'minimal']);
+          || track.badgeStyle in ['card', 'pill', 'minimal'])
+        && (!track.keys().hasAny(['videoStartSec'])
+          || (track.videoStartSec is number
+            && track.videoStartSec >= 0
+            && track.videoStartSec <= 86400))
+        && (!track.keys().hasAny(['videoEndSec'])
+          || (track.videoEndSec is number
+            && track.videoEndSec >= 0
+            && track.videoEndSec <= 86400
+            && track.videoEndSec > (track.keys().hasAny(['videoStartSec'])
+              ? track.videoStartSec : 0)))
+        && (!track.keys().hasAny(['stickerX'])
+          || (track.stickerX is number
+            && track.stickerX >= 5
+            && track.stickerX <= 95))
+        && (!track.keys().hasAny(['stickerY'])
+          || (track.stickerY is number
+            && track.stickerY >= 5
+            && track.stickerY <= 95));
     }
 
     match /footballChannels/{channelId} {

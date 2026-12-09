@@ -2073,7 +2073,7 @@
     <div id="productMediaPreview" class="fixed inset-0 z-[115] hidden bg-black" role="dialog" aria-modal="true" aria-label="Product media preview">
         <div class="relative mx-auto flex h-full w-full max-w-3xl flex-col bg-black">
             <header class="absolute left-0 right-0 top-0 z-20 flex items-center justify-between bg-gradient-to-b from-black/90 via-black/45 to-transparent p-3 pb-8">
-                <button type="button" onclick="closeProductMediaPreview()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-lg text-white" aria-label="Back to Post New Product"><i class="fa-solid fa-arrow-left"></i></button>
+                <button type="button" onclick="returnProductMediaToPicker()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-lg text-white" aria-label="Back to photo and album picker"><i class="fa-solid fa-arrow-left"></i></button>
                 <div data-preview-actions class="flex items-center gap-2">
                     <button type="button" onclick="openProductPreviewMusic()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-gold" aria-label="Music and mute original sound"><i class="fa-solid fa-music"></i></button>
                     <button type="button" onclick="openProductCropEditor()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-white" aria-label="Crop and adjust image"><i class="fa-solid fa-crop-simple"></i></button>
@@ -2082,6 +2082,21 @@
             </header>
             <div id="productMediaPreviewStage" class="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-black">
                 <div id="productMediaOverlayLayer" class="pointer-events-none absolute inset-0 z-10"></div>
+                <div id="productMusicStickerLayer" class="pointer-events-none absolute inset-0 z-[11]"></div>
+                <div id="productVideoTrimmer" class="absolute bottom-2 left-2 right-2 z-20 hidden rounded-2xl border border-white/15 bg-black/80 p-2 backdrop-blur">
+                    <div class="flex items-center gap-2">
+                        <button id="productVideoTrimPlay" type="button" onclick="toggleProductVideoPreview()" class="grid h-8 w-8 flex-shrink-0 place-items-center rounded-full bg-white text-xs text-black" aria-label="Play video with music"><i class="fa-solid fa-play"></i></button>
+                        <span id="productVideoTrimStart" class="w-9 text-right text-[9px] font-bold text-white">0:00</span>
+                        <div id="productVideoFilmstrip" class="relative h-12 min-w-0 flex-1 touch-none overflow-hidden rounded-lg border border-white/25 bg-black">
+                            <div id="productVideoFrames" class="absolute inset-0 flex"></div>
+                            <div id="productVideoTrimWindow" class="pointer-events-none absolute inset-y-0 border-x-4 border-white bg-white/10"></div>
+                            <div id="productVideoTrimPlayhead" class="pointer-events-none absolute bottom-0 top-0 w-px bg-white shadow-[0_0_0_1px_rgba(0,0,0,.6)]"></div>
+                            <button type="button" data-video-trim-handle="start" class="absolute inset-y-0 left-0 z-10 w-7 touch-none text-[10px] font-black text-black" aria-label="Video trim start"><span class="flex h-full items-center justify-center rounded-l bg-white">&lt;</span></button>
+                            <button type="button" data-video-trim-handle="end" class="absolute inset-y-0 right-0 z-10 w-7 touch-none text-[10px] font-black text-black" aria-label="Video trim end"><span class="flex h-full items-center justify-center rounded-r bg-white">&gt;</span></button>
+                        </div>
+                        <span id="productVideoTrimEnd" class="w-9 text-[9px] font-bold text-white">0:00</span>
+                    </div>
+                </div>
             </div>
             <div data-preview-footer class="border-t border-white/10 bg-[#111318] px-3 pb-3 pt-2">
                 <div id="productPreviewThumbnailStrip" class="mb-2 flex max-w-full gap-2 overflow-x-auto pb-1" aria-label="Selected product media"></div>
@@ -2938,6 +2953,7 @@
         let musicCropperTrack = null;
         let musicCropperAudio = null;
         let musicCropperPreviewing = false;
+        let editorVideoTrimState = { videoStartSec: 0, videoEndSec: 0 };
         const musicVideoSync = new WeakMap();
         const musicPickerSources = new Map();
         const MAX_PROFILE_PHOTO_BYTES = 5 * 1024 * 1024;
@@ -5763,7 +5779,16 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     }
                     else element.alt = 'Group post media';
                     target.appendChild(element);
-                    if (item.type === 'video') bindVideoMusicSync(element, musicTrack);
+                    if (item.type === 'video') {
+                        const wrapper = document.createElement('div');
+                        wrapper.className = 'relative mb-2 overflow-hidden rounded-lg';
+                        element.className = 'max-h-96 w-full bg-black object-contain';
+                        target.removeChild(element);
+                        wrapper.appendChild(element);
+                        wrapper.insertAdjacentHTML('beforeend', musicStickerMarkup(musicTrack));
+                        target.appendChild(wrapper);
+                        bindVideoMusicSync(element, musicTrack);
+                    }
                 } catch (error) { console.error('Unable to load group media.', error); }
             }
         }
@@ -6859,7 +6884,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 ? post.videoUrl
                 : '';
             const media = videoUrl
-                ? `<video src="${escapeHtml(videoUrl)}" controls playsinline preload="metadata" ${post.musicTrack?.muteOriginalAudio === true ? 'muted' : ''} class="max-h-96 w-full rounded-lg bg-black object-contain"></video>`
+                ? `<div class="relative overflow-hidden rounded-lg">${`<video src="${escapeHtml(videoUrl)}" controls playsinline preload="metadata" ${post.musicTrack?.muteOriginalAudio === true ? 'muted' : ''} class="max-h-96 w-full bg-black object-contain"></video>`}${musicStickerMarkup(post.musicTrack)}</div>`
                 : images.map((url, index) =>
                     `<img src="${escapeHtml(url)}" alt="Photo ${index + 1} shared by ${escapeHtml(post.mediaOwnerName || post.ownerName || 'member')}" loading="lazy" class="max-h-96 w-full rounded-lg bg-black object-contain">`
                 ).join('');
@@ -8959,6 +8984,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 : editorMusicPreviewTrack;
             const clipStartSec = Math.max(0, Number(selectedTrack?.clipStartSec) || 0);
             const clipEndSec = Number(selectedTrack?.clipEndSec);
+            const videoStartSec = Math.max(0, Number(selectedTrack?.videoStartSec) || 0);
+            const videoEndSec = Number(selectedTrack?.videoEndSec);
             return {
                 musicTrack: {
                     title: titleInput.value.trim().slice(0, 80) ||
@@ -8970,10 +8997,17 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     ...(Number.isFinite(clipStartSec) ? { clipStartSec } : {}),
                     ...(Number.isFinite(clipEndSec) && clipEndSec > clipStartSec
                         ? { clipEndSec } : {}),
+                    ...(Number.isFinite(videoStartSec) ? { videoStartSec } : {}),
+                    ...(Number.isFinite(videoEndSec) && videoEndSec > videoStartSec
+                        ? { videoEndSec } : {}),
                     ...(selectedTrack?.artwork && /^https:\/\//i.test(selectedTrack.artwork)
                         ? { artwork: selectedTrack.artwork.slice(0, 4096) } : {}),
                     ...(['card', 'pill', 'minimal'].includes(selectedTrack?.badgeStyle)
-                        ? { badgeStyle: selectedTrack.badgeStyle } : {})
+                        ? { badgeStyle: selectedTrack.badgeStyle } : {}),
+                    ...(Number.isFinite(Number(selectedTrack?.stickerX))
+                        ? { stickerX: Math.max(5, Math.min(95, Number(selectedTrack.stickerX))) } : {}),
+                    ...(Number.isFinite(Number(selectedTrack?.stickerY))
+                        ? { stickerY: Math.max(5, Math.min(95, Number(selectedTrack.stickerY))) } : {})
                 },
                 storageRef
             };
@@ -9062,8 +9096,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 ? createSynthMusicPlayer(track.url.slice('synth:'.length))
                 : new Audio(track.url);
             const start = Math.max(0, Number(track.clipStartSec) || 0);
+            const videoStart = Math.max(0, Number(track.videoStartSec) || 0);
+            const videoEnd = Number(track.videoEndSec);
             const end = Number(track.clipEndSec);
             const hasEnd = Number.isFinite(end) && end > start;
+            const hasVideoEnd = Number.isFinite(videoEnd) && videoEnd > videoStart;
             let starting = false;
             let active = true;
 
@@ -9071,7 +9108,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 if (audio.currentTime === undefined) return;
                 const duration = hasEnd ? end - start : Number(audio.duration) - start;
                 const offset = Number.isFinite(duration) && duration > 0
-                    ? Number(video.currentTime || 0) % duration
+                    ? Math.max(0, Number(video.currentTime || 0) - videoStart) % duration
                     : 0;
                 try { audio.currentTime = start + offset; } catch (error) {}
             };
@@ -9099,8 +9136,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 }
             };
             const onPlay = () => {
-                if (audio.currentTime !== undefined && options.resetOnPlay !== false) {
-                    try { video.currentTime = 0; } catch (error) {}
+                const shouldReset = options.resetOnPlay === true ||
+                    Number(video.currentTime || 0) < videoStart ||
+                    (hasVideoEnd && Number(video.currentTime || 0) >= videoEnd);
+                if (shouldReset) {
+                    try { video.currentTime = videoStart; } catch (error) {}
                 }
                 playAudio();
             };
@@ -9112,10 +9152,17 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     try { audio.currentTime = start; } catch (error) {}
                 }
             };
+            const onTimeUpdate = () => {
+                if (hasVideoEnd && Number(video.currentTime || 0) >= videoEnd) {
+                    video.pause();
+                    onEnded();
+                }
+            };
             video.addEventListener('play', onPlay);
             video.addEventListener('pause', onPause);
             video.addEventListener('ended', onEnded);
             video.addEventListener('seeking', onSeeking);
+            video.addEventListener('timeupdate', onTimeUpdate);
             audio.addEventListener?.('timeupdate', loop);
             audio.addEventListener?.('ended', () => {
                 if (!active || video.paused || video.ended) return;
@@ -9129,6 +9176,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 video.removeEventListener('pause', onPause);
                 video.removeEventListener('ended', onEnded);
                 video.removeEventListener('seeking', onSeeking);
+                video.removeEventListener('timeupdate', onTimeUpdate);
                 audio = null;
             };
             musicVideoSync.set(video, { destroy, audio, track });
@@ -9137,13 +9185,37 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         async function playVideoWithMusic(video, track) {
             if (!video) return;
-            bindVideoMusicSync(video, track);
+            bindVideoMusicSync(video, track, { resetOnPlay: true });
             try {
-                video.currentTime = 0;
-                video.play();
+                video.currentTime = Math.max(0, Number(track?.videoStartSec) || 0);
+                await video.play();
             } catch (error) {
                 showToast('Tap Play on the video to start the soundtrack.', 'info');
             }
+        }
+
+        function musicStickerMarkup(track, className = '') {
+            if (!track?.url) return '';
+            const title = escapeHtml(track.title || 'Selected soundtrack');
+            const artist = escapeHtml(track.artist || '');
+            const artwork = /^https:\/\//i.test(track.artwork || '')
+                ? `<img src="${escapeHtml(track.artwork)}" alt="" class="h-full w-full object-cover">`
+                : '<i class="fa-solid fa-music"></i>';
+            const style = track.badgeStyle === 'pill'
+                ? 'max-w-[78%] rounded-full bg-white/95 py-1.5 pl-1.5 pr-3 text-black'
+                : track.badgeStyle === 'minimal'
+                    ? 'max-w-[80%] rounded-lg bg-black/65 px-3 py-1.5 text-white backdrop-blur'
+                    : 'max-w-[80%] rounded-2xl border border-white/25 bg-white/95 p-2.5 text-black shadow-xl';
+            const art = track.badgeStyle === 'minimal'
+                ? ''
+                : `<span class="grid h-8 w-8 flex-shrink-0 place-items-center overflow-hidden rounded-lg bg-black/10">${artwork}</span>`;
+            return `<div class="music-sticker-overlay pointer-events-none absolute z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 ${style} ${className}" style="left:${Math.max(5, Math.min(95, Number(track.stickerX) || 50))}%;top:${Math.max(5, Math.min(95, Number(track.stickerY) || 50))}%">${art}<span class="min-w-0"><strong class="block truncate text-[10px]">${title}</strong>${artist ? `<small class="block truncate text-[8px] opacity-65">${artist}</small>` : ''}</span></div>`;
+        }
+
+        function renderEditorMusicSticker(track) {
+            const layer = document.getElementById('productMusicStickerLayer');
+            if (!layer) return;
+            layer.innerHTML = musicStickerMarkup(track);
         }
 
         function renderPostMusicControl(track) {
@@ -9477,6 +9549,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const mediaUrl = await storyMediaUrl(story);
             if (!mediaUrl) return closeStoryViewer();
             const container = document.getElementById('storyViewerMedia');
+            container.classList.add('relative');
             container.replaceChildren();
             const media = document.createElement(story.type === 'video' ? 'video' : 'img');
             media.src = mediaUrl;
@@ -9490,6 +9563,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 media.alt = story.caption || 'User story';
             }
             container.appendChild(media);
+            if (story.musicTrack?.url) {
+                container.insertAdjacentHTML('beforeend', musicStickerMarkup(story.musicTrack));
+            }
             document.getElementById('storyViewerOwner').textContent =
                 story.ownerName || 'Marketplace member';
             document.getElementById('storyViewerAvatar').textContent =
@@ -13381,8 +13457,13 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             camera.type = 'button';
             camera.className = 'product-media-tile flex flex-col items-center justify-center gap-2 border-r border-b border-black text-white';
             camera.innerHTML = '<i class="fa-solid fa-camera text-xl"></i><span class="text-[10px] font-bold">Camera</span>';
-            camera.addEventListener('click', () =>
-                document.getElementById('postMediaCamera').click());
+            camera.addEventListener('click', () => {
+                if (postEditorKind && postEditorKind !== 'product') {
+                    addPostEditorMedia();
+                    return;
+                }
+                document.getElementById('postMediaCamera').click();
+            });
             grid.appendChild(camera);
             if (productMediaSheetView === 'albums') {
                 const browse = document.createElement('button');
@@ -13428,6 +13509,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function browseProductMediaFiles() {
+            if (postEditorKind && postEditorKind !== 'product') {
+                addPostEditorMedia();
+                return;
+            }
             document.getElementById('postMediaFiles').click();
         }
 
@@ -13455,12 +13540,18 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const media = document.createElement(file.type.startsWith('video/') ? 'video' : 'img');
             media.src = productMediaPreviewUrl;
             media.className = 'max-h-full max-w-full object-contain transition';
+            document.getElementById('productVideoTrimmer').classList.add('hidden');
             if (file.type.startsWith('video/')) {
-                media.controls = true;
+                media.controls = false;
                 media.playsInline = true;
                 media.muted = document.querySelector('#productMusicPicker [data-music-mute]')?.checked === true;
+                media.addEventListener('loadedmetadata', () => {
+                    buildProductVideoFilmstrip(media);
+                    initializeProductVideoTrim(media);
+                }, { once: true });
             }
             stage.prepend(media);
+            renderEditorMusicSticker(postEditorMusicTrack || editorMusicPreviewTrack);
             if (file.type.startsWith('video/') &&
                 (postEditorMusicTrack?.url || editorMusicPreviewTrack?.url)) {
                 bindVideoMusicSync(
@@ -13489,6 +13580,200 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('productMediaSheet').classList.add('hidden');
         }
 
+        function currentEditorMusicTrack() {
+            return postEditorKind && postEditorKind !== 'product'
+                ? postEditorMusicTrack
+                : editorMusicPreviewTrack;
+        }
+
+        function currentEditorTrimTrack() {
+            return currentEditorMusicTrack() || editorVideoTrimState;
+        }
+
+        function initializeProductVideoTrim(video) {
+            const track = currentEditorTrimTrack();
+            const duration = Number(video.duration) || 0;
+            if (!duration) return;
+            track.videoStartSec = Math.max(0, Math.min(
+                Number(track.videoStartSec) || 0,
+                Math.max(0, duration - 0.2)
+            ));
+            track.videoEndSec = Math.max(
+                track.videoStartSec + 0.2,
+                Math.min(Number(track.videoEndSec) || duration, duration)
+            );
+            editorVideoTrimState = {
+                videoStartSec: track.videoStartSec,
+                videoEndSec: track.videoEndSec
+            };
+            renderProductVideoTrim(video, track);
+            bindProductVideoTrim(video);
+        }
+
+        function renderProductVideoTrim(video, track = currentEditorTrimTrack()) {
+            const trimmer = document.getElementById('productVideoTrimmer');
+            if (!Number.isFinite(video?.duration) || video.duration <= 0) {
+                trimmer.classList.add('hidden');
+                return;
+            }
+            const duration = video.duration;
+            const start = Math.max(0, Number(track.videoStartSec) || 0);
+            const end = Math.min(duration, Math.max(
+                start + 0.2, Number(track.videoEndSec) || duration
+            ));
+            track.videoStartSec = start;
+            track.videoEndSec = end;
+            trimmer.classList.remove('hidden');
+            const windowEl = document.getElementById('productVideoTrimWindow');
+            windowEl.style.left = `${start / duration * 100}%`;
+            windowEl.style.width = `${Math.max(1, (end - start) / duration * 100)}%`;
+            const handles = trimmer.querySelectorAll('[data-video-trim-handle]');
+            handles[0].style.left = `${start / duration * 100}%`;
+            handles[0].style.transform = 'translateX(-50%)';
+            handles[1].style.left = `${end / duration * 100}%`;
+            handles[1].style.right = 'auto';
+            handles[1].style.transform = 'translateX(-50%)';
+            document.getElementById('productVideoTrimStart').textContent =
+                formatMusicTime(start);
+            document.getElementById('productVideoTrimEnd').textContent =
+                `-${formatMusicTime(Math.max(0, duration - end))}`;
+            updateProductVideoPlayhead(video);
+        }
+
+        function updateProductVideoPlayhead(video) {
+            const line = document.getElementById('productVideoTrimPlayhead');
+            if (!line || !Number.isFinite(video?.duration) || video.duration <= 0) return;
+            line.style.left = `${Math.max(0, Math.min(100, video.currentTime / video.duration * 100))}%`;
+            const icon = document.querySelector('#productVideoTrimPlay i');
+            if (icon) icon.className = `fa-solid fa-${video.paused ? 'play' : 'pause'}`;
+        }
+
+        async function buildProductVideoFilmstrip(video) {
+            const frames = document.getElementById('productVideoFrames');
+            frames.replaceChildren();
+            if (!video?.src || !Number.isFinite(video.duration) || video.duration <= 0) return;
+            const source = document.createElement('video');
+            source.src = video.src;
+            source.muted = true;
+            source.playsInline = true;
+            source.preload = 'auto';
+            try {
+                await new Promise((resolve, reject) => {
+                    source.addEventListener('loadeddata', resolve, { once: true });
+                    source.addEventListener('error', reject, { once: true });
+                });
+                const count = 8;
+                const canvas = document.createElement('canvas');
+                canvas.width = 112;
+                canvas.height = 72;
+                const context = canvas.getContext('2d');
+                for (let index = 0; index < count; index += 1) {
+                    const targetTime = Math.min(source.duration - 0.05,
+                        source.duration * index / count);
+                    if (index > 0 && Math.abs(source.currentTime - targetTime) > 0.01) {
+                        await new Promise(resolve => {
+                            source.addEventListener('seeked', resolve, { once: true });
+                            source.currentTime = targetTime;
+                        });
+                    }
+                    const scale = Math.max(canvas.width / source.videoWidth,
+                        canvas.height / source.videoHeight);
+                    const width = source.videoWidth * scale;
+                    const height = source.videoHeight * scale;
+                    context.drawImage(source,
+                        (canvas.width - width) / 2,
+                        (canvas.height - height) / 2,
+                        width, height);
+                    const image = new Image();
+                    image.src = canvas.toDataURL('image/jpeg', 0.65);
+                    image.alt = '';
+                    image.className = 'h-full min-w-0 flex-1 object-cover';
+                    frames.appendChild(image);
+                }
+            } catch (error) {
+                console.warn('Video thumbnails could not be generated.', error);
+            } finally {
+                source.removeAttribute('src');
+                source.load();
+            }
+        }
+
+        function bindProductVideoTrim(video) {
+            const filmstrip = document.getElementById('productVideoFilmstrip');
+            if (!filmstrip) return;
+            filmstrip.onclick = event => {
+                if (event.target.closest('[data-video-trim-handle]')) return;
+                const rect = filmstrip.getBoundingClientRect();
+                video.currentTime = Math.max(0, Math.min(video.duration,
+                    (event.clientX - rect.left) / rect.width * video.duration));
+                updateProductVideoPlayhead(video);
+            };
+            if (video.dataset.trimBound !== 'true') {
+                video.dataset.trimBound = 'true';
+                video.addEventListener('timeupdate', () => {
+                    updateProductVideoPlayhead(video);
+                    const track = currentEditorTrimTrack();
+                    const end = Number(track.videoEndSec) || video.duration;
+                    if (!video.paused && video.currentTime >= end) {
+                        video.pause();
+                    }
+                });
+                video.addEventListener('play', () =>
+                    updateProductVideoPlayhead(video));
+                video.addEventListener('pause', () =>
+                    updateProductVideoPlayhead(video));
+            }
+            filmstrip.querySelectorAll('[data-video-trim-handle]').forEach(handle => {
+                handle.onpointerdown = event => {
+                    const track = currentEditorTrimTrack();
+                    handle.setPointerCapture(event.pointerId);
+                    handle.dataset.dragging = 'true';
+                    event.preventDefault();
+                };
+                handle.onpointermove = event => {
+                    if (handle.dataset.dragging !== 'true') return;
+                    const track = currentEditorTrimTrack();
+                    const rect = filmstrip.getBoundingClientRect();
+                    const time = Math.max(0, Math.min(video.duration,
+                        (event.clientX - rect.left) / rect.width * video.duration));
+                    if (handle.dataset.videoTrimHandle === 'start') {
+                        track.videoStartSec = Math.min(time,
+                            Number(track.videoEndSec || video.duration) - 0.2);
+                    } else {
+                        track.videoEndSec = Math.max(time,
+                            Number(track.videoStartSec || 0) + 0.2);
+                    }
+                    editorVideoTrimState = {
+                        videoStartSec: Number(track.videoStartSec) || 0,
+                        videoEndSec: Number(track.videoEndSec) || video.duration
+                    };
+                    renderProductVideoTrim(video, track);
+                };
+                handle.onpointerup = () => {
+                    handle.dataset.dragging = 'false';
+                    bindVideoMusicSync(video, currentEditorMusicTrack(),
+                        { resetOnPlay: true });
+                };
+                handle.onpointercancel = () => { handle.dataset.dragging = 'false'; };
+            });
+        }
+
+        function toggleProductVideoPreview() {
+            const video = getActiveEditorVideo();
+            if (!video) return;
+            if (!video.paused) {
+                video.pause();
+                return;
+            }
+            const track = currentEditorMusicTrack();
+            if (track) playVideoWithMusic(video, track);
+            else {
+                video.currentTime = Math.max(0,
+                    Number(editorVideoTrimState.videoStartSec) || 0);
+                video.play().catch(() => {});
+            }
+        }
+
         function closeProductMediaPreview() {
             stopProductMusicPreview();
             editorMusicPreviewTrack = null;
@@ -13510,6 +13795,17 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (productMediaPreviewUrl) URL.revokeObjectURL(productMediaPreviewUrl);
             productMediaPreviewUrl = '';
             renderProductMediaSelection();
+        }
+
+        function returnProductMediaToPicker() {
+            const video = getActiveEditorVideo();
+            video?.pause();
+            if (video) musicVideoSync.get(video)?.destroy?.();
+            stopProductMusicPreview();
+            const preview = document.getElementById('productMediaPreview');
+            preview.classList.add('hidden');
+            preview.classList.remove('flex');
+            openProductMediaSheet();
         }
 
         function syncProductCropFrame() {
@@ -13960,6 +14256,13 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     `<i class="w-1 flex-1 rounded-full bg-white" style="height:${18 + ((index * 37) % 78)}%"></i>`
                 ).join('');
             setMusicCropperStickerStyle(musicCropperTrack.badgeStyle);
+            const sticker = document.getElementById('musicCropperSticker');
+            sticker.style.position = 'absolute';
+            sticker.style.left = `${Math.max(5, Math.min(95,
+                Number(musicCropperTrack.stickerX) || 50))}%`;
+            sticker.style.top = `${Math.max(5, Math.min(95,
+                Number(musicCropperTrack.stickerY) || 50))}%`;
+            sticker.style.transform = 'translate(-50%, -50%)';
             const video = getActiveEditorVideo();
             const fallbackDuration = video?.duration && Number.isFinite(video.duration)
                 ? video.duration : 30;
@@ -14026,10 +14329,32 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             musicCropperTrack.clipStartSec = Number(musicCropperTrack.clipStartSec) || 0;
             musicCropperTrack.clipEndSec = Number(musicCropperTrack.clipEndSec) ||
                 musicCropperTrack.durationSec;
+            musicCropperTrack.videoStartSec = Number(musicCropperTrack.videoStartSec) ||
+                Number(editorVideoTrimState.videoStartSec) || 0;
+            musicCropperTrack.videoEndSec = Number(musicCropperTrack.videoEndSec) ||
+                Number(editorVideoTrimState.videoEndSec) || 0;
             if (postEditorKind && postEditorKind !== 'product') {
                 postEditorMusicTrack = { ...musicCropperTrack, durationSec: undefined };
             }
             editorMusicPreviewTrack = { ...musicCropperTrack, durationSec: undefined };
+            const video = getActiveEditorVideo();
+            if (video) {
+                editorMusicPreviewTrack.videoStartSec = Math.max(
+                    0, Number(editorMusicPreviewTrack.videoStartSec) || 0
+                );
+                editorMusicPreviewTrack.videoEndSec = Number(
+                    editorMusicPreviewTrack.videoEndSec
+                ) || video.duration;
+            }
+            if (video) {
+                const selectedTrack = currentEditorMusicTrack();
+                if (selectedTrack) {
+                    editorVideoTrimState.videoStartSec = selectedTrack.videoStartSec =
+                        Number(musicCropperTrack.videoStartSec) || 0;
+                    editorVideoTrimState.videoEndSec = selectedTrack.videoEndSec =
+                        Number(musicCropperTrack.videoEndSec) || video.duration;
+                }
+            }
         }
 
         function finishMusicCropper() {
@@ -14038,6 +14363,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const track = { ...musicCropperTrack, durationSec: undefined };
             closeMusicCropper();
             updateEditorMusicChip();
+            renderEditorMusicSticker(track);
             const video = getActiveEditorVideo();
             if (video) {
                 playVideoWithMusic(video, track);
@@ -14134,18 +14460,27 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             sticker.dataset.dragBound = 'true';
             let drag = null;
             sticker.addEventListener('pointerdown', event => {
-                drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY,
-                    left: sticker.offsetLeft, top: sticker.offsetTop };
+                drag = {
+                    pointerId: event.pointerId,
+                    x: event.clientX,
+                    y: event.clientY,
+                    xPercent: Number(musicCropperTrack?.stickerX) || 50,
+                    yPercent: Number(musicCropperTrack?.stickerY) || 50
+                };
                 sticker.style.position = 'absolute';
                 sticker.setPointerCapture(event.pointerId);
             });
             sticker.addEventListener('pointermove', event => {
                 if (!drag || event.pointerId !== drag.pointerId) return;
                 const parent = sticker.parentElement.getBoundingClientRect();
-                sticker.style.left = `${Math.max(8, Math.min(parent.width - sticker.offsetWidth - 8,
-                    drag.left + event.clientX - drag.x))}px`;
-                sticker.style.top = `${Math.max(8, Math.min(parent.height - sticker.offsetHeight - 8,
-                    drag.top + event.clientY - drag.y))}px`;
+                const x = drag.xPercent + (event.clientX - drag.x) /
+                    Math.max(1, parent.width) * 100;
+                const y = drag.yPercent + (event.clientY - drag.y) /
+                    Math.max(1, parent.height) * 100;
+                sticker.style.left = `${x}%`;
+                sticker.style.top = `${y}%`;
+                musicCropperTrack.stickerX = Math.max(5, Math.min(95, x));
+                musicCropperTrack.stickerY = Math.max(5, Math.min(95, y));
             });
             sticker.addEventListener('pointerup', () => { drag = null; });
             sticker.addEventListener('pointercancel', () => { drag = null; });
@@ -14221,6 +14556,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 artwork: track.artwork || '',
                 clipStartSec: Number(track.clipStartSec) || 0,
                 clipEndSec: Number(track.clipEndSec) || 0,
+                videoStartSec: Number(track.videoStartSec) || 0,
+                videoEndSec: Number(track.videoEndSec) || 0,
+                stickerX: Number(track.stickerX) || 50,
+                stickerY: Number(track.stickerY) || 50,
                 badgeStyle: track.badgeStyle || 'card',
                 sourceType: track.sourceType || 'url',
                 muteOriginalAudio: track.muteOriginalAudio === true
