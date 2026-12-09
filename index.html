@@ -1350,6 +1350,16 @@
         </section>
     </div>
 
+    <div id="publishProgressOverlay" class="pointer-events-none fixed inset-0 z-[180] hidden items-center justify-center bg-black/35 backdrop-blur-[2px]" role="status" aria-live="polite" aria-atomic="true">
+        <div class="rounded-3xl border border-gold/45 bg-[#111318]/95 px-7 py-5 text-center shadow-2xl">
+            <div id="publishProgressValue" class="text-5xl font-black tabular-nums text-gold">1%</div>
+            <p class="mt-1 text-[10px] font-bold uppercase tracking-[0.22em] text-gray-300">Publishing</p>
+            <div class="mt-3 h-1.5 w-32 overflow-hidden rounded-full bg-white/10">
+                <div id="publishProgressBar" class="h-full rounded-full bg-gold transition-[width] duration-75" style="width:1%"></div>
+            </div>
+        </div>
+    </div>
+
     <div id="chatCoinStoreModal" class="fixed inset-0 z-[70] hidden items-center justify-center overflow-y-auto bg-black/80 p-4" role="dialog" aria-modal="true" aria-labelledby="chatCoinStoreHeading" onclick="if (event.target === this) closeChatCoinStore()">
         <section class="my-8 w-full max-w-lg rounded-2xl border border-gold/40 bg-darkCard p-5 shadow-2xl sm:p-6">
             <header class="flex items-start justify-between gap-3">
@@ -3126,6 +3136,9 @@
         let postEditorProductSnapshot = null;
         let postEditorMediaOverlays = null;
         let productVideoFilmstripGeneration = 0;
+        let publishProgressNumber = 0;
+        let publishProgressTimer = 0;
+        let publishProgressActive = false;
         const communityGroupPhotoCache = new Map();
         const communityGroupPhotoLoads = new Set();
 
@@ -3145,6 +3158,70 @@
             'Tools & Hardware',
             'General Goods'
         ]);
+
+        function setPublishProgress(value) {
+            const next = Math.max(1, Math.min(100, Math.round(Number(value) || 1)));
+            publishProgressNumber = Math.max(publishProgressNumber, next);
+            const valueNode = document.getElementById('publishProgressValue');
+            const bar = document.getElementById('publishProgressBar');
+            if (valueNode) valueNode.textContent = `${publishProgressNumber}%`;
+            if (bar) bar.style.width = `${publishProgressNumber}%`;
+        }
+
+        function startPublishProgress() {
+            window.clearInterval(publishProgressTimer);
+            publishProgressActive = true;
+            publishProgressNumber = 0;
+            const overlay = document.getElementById('publishProgressOverlay');
+            overlay.classList.remove('hidden');
+            overlay.classList.add('flex');
+            setPublishProgress(1);
+            publishProgressTimer = window.setInterval(() => {
+                if (!publishProgressActive || publishProgressNumber >= 7) return;
+                const remaining = 7 - publishProgressNumber;
+                setPublishProgress(publishProgressNumber +
+                    1);
+            }, 45);
+        }
+
+        function holdPublishProgress(value) {
+            if (!publishProgressActive) return;
+            setPublishProgress(Math.min(99, value));
+        }
+
+        async function finishPublishProgress() {
+            if (!publishProgressActive) return;
+            window.clearInterval(publishProgressTimer);
+            publishProgressTimer = 0;
+            setPublishProgress(100);
+            await new Promise(resolve => window.setTimeout(resolve, 160));
+            const overlay = document.getElementById('publishProgressOverlay');
+            overlay.classList.add('hidden');
+            overlay.classList.remove('flex');
+            publishProgressActive = false;
+        }
+
+        function cancelPublishProgress() {
+            window.clearInterval(publishProgressTimer);
+            publishProgressTimer = 0;
+            publishProgressActive = false;
+            const overlay = document.getElementById('publishProgressOverlay');
+            overlay.classList.add('hidden');
+            overlay.classList.remove('flex');
+        }
+
+        async function putPublishFile(ref, file, metadata, uploadStart, uploadEnd) {
+            const task = ref.put(file, metadata);
+            task.on('state_changed', snapshot => {
+                const ratio = snapshot.totalBytes > 0
+                    ? snapshot.bytesTransferred / snapshot.totalBytes
+                    : 0;
+                holdPublishProgress(uploadStart +
+                    Math.max(0, Math.min(1, ratio)) * (uploadEnd - uploadStart));
+            });
+            await task;
+            holdPublishProgress(uploadEnd);
+        }
 
         /* ==========================================================================
            INITIALIZATION & LOCALSTORAGE MANAGEMENT
@@ -6280,7 +6357,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         async function publishPostMediaEditor() {
             const caption = document.getElementById('postEditorCaption').value.trim();
-            document.getElementById('postEditorStatus').textContent = 'Publishing…';
+            if (!publishProgressActive) startPublishProgress();
+            document.getElementById('postEditorStatus').textContent = '';
             if (postEditorKind === 'community') {
                 document.getElementById('communityPostCaption').value = caption;
                 selectedCommunityMediaFiles = postEditorFiles.slice();
@@ -6311,6 +6389,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const input = document.getElementById('communityGroupPostMedia');
             const files = [...input.files];
             if (!files.length || files.length > 10) return showToast('Choose between 1 and 10 photos/videos.', 'error');
+            if (!publishProgressActive) startPublishProgress();
             const status = document.getElementById('communityGroupPostStatus');
             const uploaded = [];
             let uploadedMusicRef = null;
@@ -6318,7 +6397,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 const music = await preparePostMusicTrack('groupMusicPicker');
                 uploadedMusicRef = music.storageRef;
                 const media = [];
-                for (const file of files) {
+                for (let fileIndex = 0; fileIndex < files.length; fileIndex += 1) {
+                    const file = files[fileIndex];
                     if ((!file.type.startsWith('image/') && !file.type.startsWith('video/')) ||
                         file.size <= 0 || (file.type.startsWith('image/') && file.size > 5 * 1024 * 1024) ||
                         (file.type.startsWith('video/') && file.size > 50 * 1024 * 1024)) {
@@ -6327,7 +6407,13 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     const extension = (file.name.split('.').pop() || 'bin').replace(/[^A-Za-z0-9]/g, '').slice(0, 8);
                     const ref = firebaseStorage.ref(`community-group-media/${selectedCommunityGroup.id}/${currentUser.uid}/${Date.now()}_${crypto.randomUUID().replace(/-/g,'')}.${extension}`);
                     uploaded.push(ref);
-                    await ref.put(file, { contentType: file.type });
+                    await putPublishFile(
+                        ref,
+                        file,
+                        { contentType: file.type },
+                        8 + (fileIndex / files.length) * 80,
+                        8 + ((fileIndex + 1) / files.length) * 80
+                    );
                     media.push({ path: ref.fullPath, type: file.type.startsWith('video/') ? 'video' : 'image' });
                 }
                 const created = await firebaseFunctions.httpsCallable('createCommunityGroupPost')({
@@ -6361,10 +6447,13 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     groupPostId: created.data.postId,
                     createdAt: firebase.firestore.FieldValue.serverTimestamp()
                 });
+                holdPublishProgress(99);
                 document.getElementById('communityGroupPostText').value = '';
                 input.value = '';
-                status.textContent = 'Group post published.';
+                status.textContent = '';
+                await finishPublishProgress();
             } catch (error) {
+                cancelPublishProgress();
                 uploaded.forEach(ref => ref.delete().catch(() => {}));
                 if (uploadedMusicRef) uploadedMusicRef.delete().catch(() => {});
                 status.textContent = error.message || 'Group post could not be published.';
@@ -9506,6 +9595,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const status = document.getElementById('storyComposerStatus');
             const button = document.getElementById('publishStoryButton');
             if (!file) return;
+            if (!publishProgressActive) startPublishProgress();
             let uploadedRef = null;
             let uploadedMusicRef = null;
             button.disabled = true;
@@ -9524,7 +9614,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 uploadedRef = firebaseStorage.ref(
                     `stories/${currentUser.uid}/${storyId}.${extension}`
                 );
-                await uploadedRef.put(file, { contentType: file.type });
+                await putPublishFile(uploadedRef, file, { contentType: file.type }, 8, 88);
                 const music = await preparePostMusicTrack('storyMusicPicker');
                 uploadedMusicRef = music.storageRef;
                 await firebaseFunctions.httpsCallable('createUserStory')({
@@ -9540,14 +9630,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                             musicTrack: music.musicTrack
                         });
                 }
-                status.textContent = 'Story published for 24 hours.';
-                status.classList.remove('text-blue-200');
-                status.classList.add('text-green-300');
+                holdPublishProgress(99);
+                status.textContent = '';
                 await subscribeActiveStories();
                 if (activeAccountSection === 'stories') loadProfileStories(currentUser.uid);
                 closeStoryComposer();
-                showToast('Story posted. Tap your profile ring to view it.', 'success');
+                await finishPublishProgress();
             } catch (error) {
+                cancelPublishProgress();
                 console.error('Unable to publish story.', error);
                 if (uploadedRef) await uploadedRef.delete().catch(() => {});
                 if (uploadedMusicRef) await uploadedMusicRef.delete().catch(() => {});
@@ -10331,7 +10421,6 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 if (viewedProfileUid) {
                     await renderVendorProductsForProfile(viewedProfileUid);
                 }
-                showToast('Content and all associated likes were deleted.', 'success');
             } catch (error) {
                 console.error('Unable to delete owned marketplace content.', error);
                 showToast(error.message || 'The content could not be deleted.', 'error');
@@ -13306,6 +13395,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 showToast('Choose at least one photo or video before publishing.', 'error');
                 return;
             }
+            if (!publishProgressActive) startPublishProgress();
             const caption = document.getElementById('communityPostCaption').value.trim();
             const button = document.getElementById('publishCommunityPostButton');
             const status = document.getElementById('communityPostStatus');
@@ -13330,13 +13420,19 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         `community-media/${currentUser.uid}/${postRef.id}/${fileId}.${extension}`
                     );
                     uploadedRefs.push(storageRef);
-                    await storageRef.put(file, { contentType: file.type });
+                    await putPublishFile(
+                        storageRef,
+                        file,
+                        { contentType: file.type },
+                        8 + (index / files.length) * 80,
+                        8 + ((index + 1) / files.length) * 80
+                    );
                     media.push({
                         url: await storageRef.getDownloadURL(),
                         type: file.type.startsWith('video/') ? 'video' : 'image'
                     });
-                    status.textContent = `Uploading ${index + 1} of ${files.length} files…`;
-                    status.classList.remove('hidden');
+                    status.textContent = '';
+                    status.classList.add('hidden');
                 }
                 const imageUrls = media.filter(item => item.type === 'image').map(item => item.url);
                 const videoUrl = media.find(item => item.type === 'video')?.url || '';
@@ -13353,9 +13449,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     ...(music.musicTrack ? { musicTrack: music.musicTrack } : {}),
                     createdAt: firebase.firestore.FieldValue.serverTimestamp()
                 });
+                holdPublishProgress(99);
                 closeCommunityPostModal();
-                showToast('Your community post has been published.', 'success');
+                await finishPublishProgress();
             } catch (error) {
+                cancelPublishProgress();
                 console.error('Unable to publish community post.', error);
                 await Promise.all(uploadedRefs.map(storageRef =>
                     storageRef.delete().catch(cleanupError =>
