@@ -1350,11 +1350,13 @@
         </section>
     </div>
 
-    <div id="publishProgressOverlay" class="pointer-events-none fixed inset-0 z-[180] hidden items-center justify-center bg-black/35 backdrop-blur-[2px]" role="status" aria-live="polite" aria-atomic="true">
-        <div class="rounded-3xl border border-gold/45 bg-[#111318]/95 px-7 py-5 text-center shadow-2xl">
-            <div id="publishProgressValue" class="text-5xl font-black tabular-nums text-gold">1%</div>
-            <p class="mt-1 text-[10px] font-bold uppercase tracking-[0.22em] text-gray-300">Publishing</p>
-            <div class="mt-3 h-1.5 w-32 overflow-hidden rounded-full bg-white/10">
+    <div id="publishProgressOverlay" class="pointer-events-none fixed bottom-20 right-3 z-[180] hidden sm:bottom-5 sm:right-5" role="status" aria-live="polite" aria-atomic="true">
+        <div class="pointer-events-auto w-44 rounded-2xl border border-gold/45 bg-[#111318]/95 p-3 shadow-2xl backdrop-blur">
+            <div class="flex items-center justify-between gap-3">
+                <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-gray-300">Publishing</p>
+                <div id="publishProgressValue" class="text-lg font-black tabular-nums text-gold">1%</div>
+            </div>
+            <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
                 <div id="publishProgressBar" class="h-full rounded-full bg-gold transition-[width] duration-75" style="width:1%"></div>
             </div>
         </div>
@@ -3139,6 +3141,9 @@
         let publishProgressNumber = 0;
         let publishProgressTimer = 0;
         let publishProgressActive = false;
+        let activePublishJob = null;
+        let publishJobDbPromise = null;
+        let publishResumeStarted = false;
         const communityGroupPhotoCache = new Map();
         const communityGroupPhotoLoads = new Set();
 
@@ -3168,14 +3173,14 @@
             if (bar) bar.style.width = `${publishProgressNumber}%`;
         }
 
-        function startPublishProgress() {
+        function startPublishProgress(initialValue = 1) {
             window.clearInterval(publishProgressTimer);
             publishProgressActive = true;
-            publishProgressNumber = 0;
+            publishProgressNumber = Math.max(0, Number(initialValue) - 1);
             const overlay = document.getElementById('publishProgressOverlay');
             overlay.classList.remove('hidden');
-            overlay.classList.add('flex');
-            setPublishProgress(1);
+            overlay.classList.add('block');
+            setPublishProgress(initialValue);
             publishProgressTimer = window.setInterval(() => {
                 if (!publishProgressActive || publishProgressNumber >= 7) return;
                 const remaining = 7 - publishProgressNumber;
@@ -3197,7 +3202,7 @@
             await new Promise(resolve => window.setTimeout(resolve, 160));
             const overlay = document.getElementById('publishProgressOverlay');
             overlay.classList.add('hidden');
-            overlay.classList.remove('flex');
+            overlay.classList.remove('block');
             publishProgressActive = false;
         }
 
@@ -3207,7 +3212,210 @@
             publishProgressActive = false;
             const overlay = document.getElementById('publishProgressOverlay');
             overlay.classList.add('hidden');
-            overlay.classList.remove('flex');
+            overlay.classList.remove('block');
+        }
+
+        function publishQueueDb() {
+            if (!('indexedDB' in window)) return Promise.reject(
+                new Error('This browser does not support background publishing.')
+            );
+            if (publishJobDbPromise) return publishJobDbPromise;
+            publishJobDbPromise = new Promise((resolve, reject) => {
+                const request = indexedDB.open('golden-eagle-publish-queue', 1);
+                request.onupgradeneeded = () => {
+                    const db = request.result;
+                    if (!db.objectStoreNames.contains('jobs')) {
+                        db.createObjectStore('jobs', { keyPath: 'id' });
+                    }
+                };
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+            return publishJobDbPromise;
+        }
+
+        async function savePublishJob(job) {
+            const db = await publishQueueDb();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction('jobs', 'readwrite');
+                tx.objectStore('jobs').put(job);
+                tx.oncomplete = resolve;
+                tx.onerror = () => reject(tx.error);
+                tx.onabort = () => reject(tx.error);
+            });
+        }
+
+        async function deletePublishJob(id) {
+            const db = await publishQueueDb();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction('jobs', 'readwrite');
+                tx.objectStore('jobs').delete(id);
+                tx.oncomplete = resolve;
+                tx.onerror = () => reject(tx.error);
+            });
+        }
+
+        async function completeActivePublishJob() {
+            const completedJobId = activePublishJob?.id || '';
+            holdPublishProgress(99);
+            await finishPublishProgress();
+            if (completedJobId) {
+                await deletePublishJob(completedJobId).catch(error =>
+                    console.warn('Unable to remove completed publish job.', error));
+            }
+            activePublishJob = null;
+        }
+
+        async function readPublishJobs() {
+            const db = await publishQueueDb();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction('jobs', 'readonly');
+                const request = tx.objectStore('jobs').getAll();
+                request.onsuccess = () => resolve(request.result || []);
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        async function updateActivePublishJob(progress) {
+            if (!activePublishJob) return;
+            activePublishJob.progress = Math.max(
+                Number(activePublishJob.progress) || 1,
+                Math.min(99, Math.round(progress))
+            );
+            activePublishJob.updatedAt = Date.now();
+            try { await savePublishJob(activePublishJob); }
+            catch (error) { console.warn('Unable to update queued publish progress.', error); }
+        }
+
+        function queueMusicSnapshot(pickerId) {
+            const picker = document.getElementById(pickerId);
+            if (!picker) return { track: null, file: null };
+            const file = picker.querySelector('[data-music-file]')?.files?.[0] || null;
+            const track = postEditorKind && postEditorKind !== 'product'
+                ? postEditorMusicTrack
+                : editorMusicPreviewTrack;
+            const sourceType = musicPickerSources.get(pickerId) ||
+                track?.sourceType || 'url';
+            return {
+                track: track ? {
+                    ...track,
+                    title: picker.querySelector('[data-music-title]')?.value?.trim() ||
+                        track.title || '',
+                    artist: picker.querySelector('[data-music-artist]')?.value?.trim() ||
+                        track.artist || '',
+                    url: file || sourceType === 'upload' ? '' :
+                        picker.querySelector('[data-music-url]')?.value?.trim() ||
+                            track.url || '',
+                    sourceType
+                } : null,
+                file
+            };
+        }
+
+        async function enqueuePublishJob(kind, files, caption, extras = {}) {
+            if (!currentUser?.uid) throw new Error('Sign in before publishing.');
+            if (activePublishJob) return activePublishJob;
+            const pickerId = kind === 'community' ? 'communityMusicPicker'
+                : kind === 'group' ? 'groupMusicPicker' : 'storyMusicPicker';
+            const music = queueMusicSnapshot(pickerId);
+            const job = {
+                id: `publish_${crypto.randomUUID?.() || `${Date.now()}_${Math.random().toString(36).slice(2)}`}`,
+                kind,
+                uid: currentUser.uid,
+                userName: currentUser.name || 'Marketplace member',
+                caption: String(caption || '').slice(0, 2000),
+                files: Array.from(files || []),
+                musicTrack: music.track,
+                musicFile: music.file,
+                pickerId,
+                progress: 1,
+                createdAt: Date.now(),
+                updatedAt: Date.now(),
+                ...extras
+            };
+            await savePublishJob(job);
+            activePublishJob = job;
+            startPublishProgress(job.progress);
+            return job;
+        }
+
+        async function resumePublishJobs() {
+            if (publishResumeStarted || !currentUser?.uid) return;
+            publishResumeStarted = true;
+            try {
+                const jobs = (await readPublishJobs())
+                    .filter(job => job.uid === currentUser.uid && job.progress < 100)
+                    .sort((left, right) => left.createdAt - right.createdAt);
+                for (const job of jobs) {
+                    if (activePublishJob) break;
+                    applyPublishJob(job);
+                    if (job.kind === 'community') {
+                        await submitCommunityPost({ preventDefault() {} });
+                    } else if (job.kind === 'group') {
+                        await publishCommunityGroupPost();
+                    } else {
+                        await publishUserStory({ preventDefault() {} });
+                    }
+                }
+            } catch (error) {
+                console.error('Unable to resume queued publishing.', error);
+            } finally {
+                publishResumeStarted = false;
+            }
+        }
+
+        function schedulePublishJobRetry() {
+            const job = activePublishJob;
+            activePublishJob = null;
+            publishResumeStarted = false;
+            cancelPublishProgress();
+            if (!job || !navigator.onLine) return;
+            window.setTimeout(() => void resumePublishJobs(), 4000);
+        }
+
+        function applyPublishJob(job) {
+            activePublishJob = job;
+            if (job.kind === 'community') {
+                selectedCommunityMediaFiles = job.files.slice();
+                document.getElementById('communityPostCaption').value = job.caption || '';
+            } else if (job.kind === 'group') {
+                const transfer = new DataTransfer();
+                job.files.forEach(file => transfer.items.add(file));
+                document.getElementById('communityGroupPostMedia').files = transfer.files;
+                document.getElementById('communityGroupPostText').value = job.caption || '';
+                if (selectedCommunityGroup?.id === job.groupId) {
+                    selectedCommunityGroup = selectedCommunityGroup;
+                } else {
+                    selectedCommunityGroup = {
+                        id: job.groupId,
+                        name: job.groupName || 'Community Group',
+                        groupPhotoURL: job.groupPhotoURL || ''
+                    };
+                }
+            } else {
+                const transfer = new DataTransfer();
+                job.files.forEach(file => transfer.items.add(file));
+                document.getElementById('storyMediaInput').files = transfer.files;
+                document.getElementById('storyCaptionInput').value = job.caption || '';
+            }
+            const picker = document.getElementById(job.pickerId);
+            if (picker && job.musicTrack) {
+                picker.querySelector('[data-music-title]').value = job.musicTrack.title || '';
+                picker.querySelector('[data-music-artist]').value = job.musicTrack.artist || '';
+                picker.querySelector('[data-music-url]').value =
+                    job.musicFile ? '' : job.musicTrack.url || '';
+                picker.querySelector('[data-music-mute]').checked =
+                    job.musicTrack.muteOriginalAudio === true;
+                musicPickerSources.set(job.pickerId, job.musicTrack.sourceType || 'url');
+                if (job.musicFile) {
+                    const transfer = new DataTransfer();
+                    transfer.items.add(job.musicFile);
+                    picker.querySelector('[data-music-file]').files = transfer.files;
+                }
+                postEditorMusicTrack = { ...job.musicTrack };
+                editorMusicPreviewTrack = { ...job.musicTrack };
+            }
+            startPublishProgress(job.progress || 1);
         }
 
         async function putPublishFile(ref, file, metadata, uploadStart, uploadEnd) {
@@ -3218,9 +3426,11 @@
                     : 0;
                 holdPublishProgress(uploadStart +
                     Math.max(0, Math.min(1, ratio)) * (uploadEnd - uploadStart));
+                void updateActivePublishJob(publishProgressNumber);
             });
             await task;
             holdPublishProgress(uploadEnd);
+            await updateActivePublishJob(publishProgressNumber);
         }
 
         /* ==========================================================================
@@ -3310,6 +3520,7 @@
             document.getElementById('profileGenderInput').addEventListener('change', updateProfileCompletionStatus);
             document.getElementById('profileAgeRangeInput').addEventListener('change', updateProfileCompletionStatus);
             document.addEventListener('visibilitychange', handlePresenceVisibilityChange);
+            window.addEventListener('online', () => void resumePublishJobs());
             window.addEventListener('resize', () => {
                 if (!document.getElementById('communityPostModal').classList.contains('hidden')) {
                     positionPostSourcePopover();
@@ -3521,6 +3732,7 @@ function initializeFirebaseAuth() {
 
         if (revision === authStateRevision && firebaseAuth.currentUser?.uid === user.uid) {
             void confirmFlutterwaveReturn();
+            void resumePublishJobs();
             startPresenceHeartbeat(user.uid);
             if (memberDirectoryInitializationUid !== user.uid) {
                 memberDirectoryInitializationUid = user.uid;
@@ -6357,7 +6569,15 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         async function publishPostMediaEditor() {
             const caption = document.getElementById('postEditorCaption').value.trim();
-            if (!publishProgressActive) startPublishProgress();
+            const files = postEditorFiles.slice();
+            if (!activePublishJob) {
+                await enqueuePublishJob(postEditorKind, files, caption, postEditorKind === 'group'
+                    ? {
+                        groupId: selectedCommunityGroup?.id,
+                        groupName: selectedCommunityGroup?.name,
+                        groupPhotoURL: selectedCommunityGroup?.groupPhotoURL || ''
+                    } : {});
+            }
             document.getElementById('postEditorStatus').textContent = '';
             if (postEditorKind === 'community') {
                 document.getElementById('communityPostCaption').value = caption;
@@ -6383,19 +6603,32 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         async function publishCommunityGroupPost() {
-            if (selectedCommunityGroupMembership?.status !== 'approved') {
+            if (!activePublishJob &&
+                selectedCommunityGroupMembership?.status !== 'approved') {
                 return showToast('Only approved group members can publish posts.', 'error');
             }
             const input = document.getElementById('communityGroupPostMedia');
             const files = [...input.files];
             if (!files.length || files.length > 10) return showToast('Choose between 1 and 10 photos/videos.', 'error');
-            if (!publishProgressActive) startPublishProgress();
+            if (!activePublishJob) {
+                await enqueuePublishJob('group', files,
+                    document.getElementById('communityGroupPostText').value.trim(), {
+                        groupId: selectedCommunityGroup?.id,
+                        groupName: selectedCommunityGroup?.name,
+                        groupPhotoURL: selectedCommunityGroup?.groupPhotoURL || ''
+                    });
+            }
             const status = document.getElementById('communityGroupPostStatus');
             const uploaded = [];
             let uploadedMusicRef = null;
             try {
                 const music = await preparePostMusicTrack('groupMusicPicker');
                 uploadedMusicRef = music.storageRef;
+                if (activePublishJob && music.musicTrack?.url) {
+                    activePublishJob.musicTrack = music.musicTrack;
+                    activePublishJob.musicFile = null;
+                    await savePublishJob(activePublishJob);
+                }
                 const media = [];
                 for (let fileIndex = 0; fileIndex < files.length; fileIndex += 1) {
                     const file = files[fileIndex];
@@ -6405,30 +6638,51 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         throw new Error('Use images up to 5 MB or videos up to 50 MB.');
                     }
                     const extension = (file.name.split('.').pop() || 'bin').replace(/[^A-Za-z0-9]/g, '').slice(0, 8);
-                    const ref = firebaseStorage.ref(`community-group-media/${selectedCommunityGroup.id}/${currentUser.uid}/${Date.now()}_${crypto.randomUUID().replace(/-/g,'')}.${extension}`);
+                        activePublishJob.mediaRefs ||= [];
+                        const path = activePublishJob.mediaRefs[fileIndex] ||
+                            `community-group-media/${selectedCommunityGroup.id}/${currentUser.uid}/${activePublishJob.id}_${fileIndex}.${extension}`;
+                        activePublishJob.mediaRefs[fileIndex] = path;
+                        await savePublishJob(activePublishJob);
+                        const ref = firebaseStorage.ref(path);
                     uploaded.push(ref);
-                    await putPublishFile(
-                        ref,
-                        file,
-                        { contentType: file.type },
-                        8 + (fileIndex / files.length) * 80,
-                        8 + ((fileIndex + 1) / files.length) * 80
-                    );
+                        try {
+                            await ref.getDownloadURL();
+                            holdPublishProgress(8 + ((fileIndex + 1) / files.length) * 80);
+                        } catch (uploadNeeded) {
+                            await putPublishFile(
+                                ref,
+                                file,
+                                { contentType: file.type },
+                                8 + (fileIndex / files.length) * 80,
+                                8 + ((fileIndex + 1) / files.length) * 80
+                            );
+                        }
                     media.push({ path: ref.fullPath, type: file.type.startsWith('video/') ? 'video' : 'image' });
                 }
-                const created = await firebaseFunctions.httpsCallable('createCommunityGroupPost')({
-                    groupId: selectedCommunityGroup.id,
-                    text: document.getElementById('communityGroupPostText').value.trim(),
-                    media
-                });
+                let createdPostId = activePublishJob?.groupPostId || '';
+                if (!createdPostId) {
+                    const created = await firebaseFunctions.httpsCallable('createCommunityGroupPost')({
+                        groupId: selectedCommunityGroup.id,
+                        text: document.getElementById('communityGroupPostText').value.trim(),
+                        media
+                    });
+                    createdPostId = created.data.postId;
+                    if (activePublishJob) {
+                        activePublishJob.groupPostId = createdPostId;
+                        activePublishJob.progress = Math.max(
+                            activePublishJob.progress || 1, 92
+                        );
+                        await savePublishJob(activePublishJob);
+                    }
+                }
                 if (music.musicTrack) {
                     await firebaseFirestore.collection('communityGroups')
                         .doc(selectedCommunityGroup.id).collection('posts')
-                        .doc(created.data.postId).update({ musicTrack: music.musicTrack });
+                        .doc(createdPostId).update({ musicTrack: music.musicTrack });
                 }
                 const urls = await Promise.all(media.map(item =>
                     firebaseStorage.ref(item.path).getDownloadURL()));
-                const mirrorId = `group_${selectedCommunityGroup.id.slice(6)}_${created.data.postId}`;
+                const mirrorId = `group_${selectedCommunityGroup.id.slice(6)}_${createdPostId}`;
                 await firebaseFirestore.collection('communityPosts').doc(mirrorId).set({
                     id: mirrorId,
                     authorId: currentUser.uid,
@@ -6444,16 +6698,16 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     ...(music.musicTrack ? { musicTrack: music.musicTrack } : {}),
                     ...(selectedCommunityGroup.groupPhotoURL
                         ? { groupPhotoURL: selectedCommunityGroup.groupPhotoURL } : {}),
-                    groupPostId: created.data.postId,
+                    groupPostId: createdPostId,
                     createdAt: firebase.firestore.FieldValue.serverTimestamp()
                 });
                 holdPublishProgress(99);
                 document.getElementById('communityGroupPostText').value = '';
                 input.value = '';
                 status.textContent = '';
-                await finishPublishProgress();
+                await completeActivePublishJob();
             } catch (error) {
-                cancelPublishProgress();
+                schedulePublishJobRetry();
                 uploaded.forEach(ref => ref.delete().catch(() => {}));
                 if (uploadedMusicRef) uploadedMusicRef.delete().catch(() => {});
                 status.textContent = error.message || 'Group post could not be published.';
@@ -9595,7 +9849,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const status = document.getElementById('storyComposerStatus');
             const button = document.getElementById('publishStoryButton');
             if (!file) return;
-            if (!publishProgressActive) startPublishProgress();
+            if (!activePublishJob) {
+                await enqueuePublishJob('story', [file],
+                    document.getElementById('storyCaptionInput').value.trim());
+            }
             let uploadedRef = null;
             let uploadedMusicRef = null;
             button.disabled = true;
@@ -9605,7 +9862,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             try {
                 const type = file.type.startsWith('video/') ? 'video' : 'image';
                 if (type === 'video') await validateStoryVideo(file);
-                const storyId = `story_${crypto.randomUUID().replace(/-/g, '')}`;
+                const storyId = activePublishJob?.storyId ||
+                    `story_${crypto.randomUUID().replace(/-/g, '')}`;
+                if (activePublishJob) {
+                    activePublishJob.storyId = storyId;
+                    await savePublishJob(activePublishJob);
+                }
                 const extension = ({
                     'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
                     'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov'
@@ -9614,9 +9876,19 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 uploadedRef = firebaseStorage.ref(
                     `stories/${currentUser.uid}/${storyId}.${extension}`
                 );
-                await putPublishFile(uploadedRef, file, { contentType: file.type }, 8, 88);
+                try {
+                    await uploadedRef.getDownloadURL();
+                    holdPublishProgress(88);
+                } catch (uploadNeeded) {
+                    await putPublishFile(uploadedRef, file, { contentType: file.type }, 8, 88);
+                }
                 const music = await preparePostMusicTrack('storyMusicPicker');
                 uploadedMusicRef = music.storageRef;
+                if (activePublishJob && music.musicTrack?.url) {
+                    activePublishJob.musicTrack = music.musicTrack;
+                    activePublishJob.musicFile = null;
+                    await savePublishJob(activePublishJob);
+                }
                 await firebaseFunctions.httpsCallable('createUserStory')({
                     storyId,
                     mediaPath: uploadedRef.fullPath,
@@ -9635,9 +9907,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 await subscribeActiveStories();
                 if (activeAccountSection === 'stories') loadProfileStories(currentUser.uid);
                 closeStoryComposer();
-                await finishPublishProgress();
+                await completeActivePublishJob();
             } catch (error) {
-                cancelPublishProgress();
+                schedulePublishJobRetry();
                 console.error('Unable to publish story.', error);
                 if (uploadedRef) await uploadedRef.delete().catch(() => {});
                 if (uploadedMusicRef) await uploadedMusicRef.delete().catch(() => {});
@@ -13395,20 +13667,42 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 showToast('Choose at least one photo or video before publishing.', 'error');
                 return;
             }
-            if (!publishProgressActive) startPublishProgress();
             const caption = document.getElementById('communityPostCaption').value.trim();
             const button = document.getElementById('publishCommunityPostButton');
             const status = document.getElementById('communityPostStatus');
-            const postRef = firebaseFirestore.collection('communityPosts').doc();
+            const queuedPostId = activePublishJob?.postId ||
+                `post_${crypto.randomUUID?.().replace(/-/g, '') ||
+                    `${Date.now()}_${Math.random().toString(36).slice(2)}`}`;
             const uploadedRefs = [];
             const media = [];
             let uploadedMusicRef = null;
             communityPostSubmitting = true;
             button.disabled = true;
             button.textContent = 'Uploading media…';
+            if (!activePublishJob) {
+                try { await enqueuePublishJob('community', files, caption); }
+                catch (error) {
+                    communityPostSubmitting = false;
+                    button.disabled = false;
+                    button.textContent = 'Publish post';
+                    showToast(error.message || 'The post could not be queued.', 'error');
+                    return;
+                }
+            }
+            if (activePublishJob) {
+                activePublishJob.postId = activePublishJob.postId || queuedPostId;
+                await savePublishJob(activePublishJob);
+            }
+            const postRef = firebaseFirestore.collection('communityPosts')
+                .doc(activePublishJob?.postId || queuedPostId);
             try {
                 const music = await preparePostMusicTrack('communityMusicPicker');
                 uploadedMusicRef = music.storageRef;
+                if (activePublishJob && music.musicTrack?.url) {
+                    activePublishJob.musicTrack = music.musicTrack;
+                    activePublishJob.musicFile = null;
+                    await savePublishJob(activePublishJob);
+                }
                 for (let index = 0; index < files.length; index += 1) {
                     const file = files[index];
                     const extension = (file.name.split('.').pop() || 'media')
@@ -13416,19 +13710,29 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     const fileId = typeof crypto.randomUUID === 'function'
                         ? crypto.randomUUID().replace(/-/g, '')
                         : `${Date.now()}${Math.random().toString(36).slice(2)}`;
-                    const storageRef = firebaseStorage.ref(
-                        `community-media/${currentUser.uid}/${postRef.id}/${fileId}.${extension}`
-                    );
+                    activePublishJob.mediaRefs ||= [];
+                    const path = activePublishJob.mediaRefs[index] ||
+                        `community-media/${currentUser.uid}/${postRef.id}/${fileId}.${extension}`;
+                    activePublishJob.mediaRefs[index] = path;
+                    await savePublishJob(activePublishJob);
+                    const storageRef = firebaseStorage.ref(path);
                     uploadedRefs.push(storageRef);
-                    await putPublishFile(
-                        storageRef,
-                        file,
-                        { contentType: file.type },
-                        8 + (index / files.length) * 80,
-                        8 + ((index + 1) / files.length) * 80
-                    );
+                    let url = '';
+                    try {
+                        url = await storageRef.getDownloadURL();
+                        holdPublishProgress(8 + ((index + 1) / files.length) * 80);
+                    } catch (uploadNeeded) {
+                        await putPublishFile(
+                            storageRef,
+                            file,
+                            { contentType: file.type },
+                            8 + (index / files.length) * 80,
+                            8 + ((index + 1) / files.length) * 80
+                        );
+                        url = await storageRef.getDownloadURL();
+                    }
                     media.push({
-                        url: await storageRef.getDownloadURL(),
+                        url,
                         type: file.type.startsWith('video/') ? 'video' : 'image'
                     });
                     status.textContent = '';
@@ -13451,9 +13755,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 });
                 holdPublishProgress(99);
                 closeCommunityPostModal();
-                await finishPublishProgress();
+                await completeActivePublishJob();
             } catch (error) {
-                cancelPublishProgress();
+                schedulePublishJobRetry();
                 console.error('Unable to publish community post.', error);
                 await Promise.all(uploadedRefs.map(storageRef =>
                     storageRef.delete().catch(cleanupError =>
