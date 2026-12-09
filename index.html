@@ -2085,7 +2085,7 @@
     <div id="productMediaPreview" class="fixed inset-0 z-[115] hidden bg-black" role="dialog" aria-modal="true" aria-label="Product media preview">
         <div class="relative mx-auto flex h-full w-full max-w-3xl flex-col bg-black">
             <header class="absolute left-0 right-0 top-0 z-20 flex items-center justify-between bg-gradient-to-b from-black/90 via-black/45 to-transparent p-3 pb-8">
-                <button type="button" onclick="returnProductMediaToPicker()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-lg text-white" aria-label="Back to photo and album picker"><i class="fa-solid fa-arrow-left"></i></button>
+                <button type="button" onclick="returnProductMediaToPicker()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-lg text-white" aria-label="Choose a different photo or video"><i class="fa-solid fa-arrow-left"></i></button>
                 <div data-preview-actions class="flex items-center gap-2">
                     <button type="button" onclick="openProductPreviewMusic()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-gold" aria-label="Music and mute original sound"><i class="fa-solid fa-music"></i></button>
                     <button type="button" onclick="openProductCropEditor()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-white" aria-label="Crop and adjust image"><i class="fa-solid fa-crop-simple"></i></button>
@@ -2269,7 +2269,7 @@
     <div id="postMediaEditor" class="fixed inset-0 z-[114] hidden bg-black" role="dialog" aria-modal="true" aria-label="Post media editor">
         <div class="relative mx-auto flex h-full w-full max-w-3xl flex-col bg-black">
             <header class="absolute left-0 right-0 top-0 z-20 flex items-center justify-between bg-gradient-to-b from-black/90 via-black/45 to-transparent p-3 pb-8">
-                <button type="button" onclick="closePostMediaEditor()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-white" aria-label="Close post editor"><i class="fa-solid fa-arrow-left"></i></button>
+                <button type="button" onclick="openDirectDeviceMediaPicker()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-white" aria-label="Choose a different photo or video"><i class="fa-solid fa-arrow-left"></i></button>
                 <div class="flex items-center gap-2">
                     <button type="button" onclick="openPostEditorMusic()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-gold" aria-label="Music"><i class="fa-solid fa-music"></i></button>
                     <button type="button" onclick="togglePostEditorCrop()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-white" aria-label="Crop"><i class="fa-solid fa-crop-simple"></i></button>
@@ -6270,10 +6270,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     remove.className = 'absolute right-0 top-0 grid h-5 w-5 place-items-center rounded-full bg-red-600 text-[10px] text-white';
                     remove.textContent = '×';
                     remove.onclick = () => {
-                        postEditorFiles.splice(index, 1);
-                        postEditorIndex = Math.max(0, Math.min(index, postEditorFiles.length - 1));
-                        if (!postEditorFiles.length) closePostMediaEditor();
-                        else renderPostEditorMedia();
+                        openDirectDeviceMediaPicker();
                     };
                     wrap.appendChild(remove);
                 }
@@ -6309,41 +6306,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         function openDirectDeviceMediaPicker(kind = postEditorKind) {
             const input = getActiveDeviceMediaInput(kind);
             if (!input) return;
-            productVideoFilmstripGeneration += 1;
-            const video = getActiveEditorVideo();
-            video?.pause();
-            if (video) musicVideoSync.get(video)?.destroy?.();
-            if (productMediaPreviewUrl) {
-                URL.revokeObjectURL(productMediaPreviewUrl);
-                productMediaPreviewUrl = '';
-            }
-            productMediaObjectUrls.forEach(url => URL.revokeObjectURL(url));
-            productMediaObjectUrls.clear();
-            productPreviewThumbnailUrls.forEach(url => URL.revokeObjectURL(url));
-            productPreviewThumbnailUrls.clear();
-            communityMediaObjectUrls.forEach(url => URL.revokeObjectURL(url));
-            communityMediaObjectUrls.clear();
-            postEditorUrls.forEach(url => URL.revokeObjectURL(url));
-            postEditorUrls = [];
-            if (kind === 'product' || postEditorKind === kind) {
-                selectedProductMediaFiles = [];
-            }
-            if (kind === 'community') selectedCommunityMediaFiles = [];
-            postEditorFiles = [];
-            postEditorIndex = 0;
-            productMediaPreviewIndex = 0;
-            editorVideoTrimState = { videoStartSec: 0, videoEndSec: 0 };
-            resetMusicTimingForNewMedia(postEditorMusicTrack);
-            resetMusicTimingForNewMedia(editorMusicPreviewTrack);
-            const stage = document.getElementById('productMediaPreviewStage');
-            stage?.querySelectorAll('img, video').forEach(node => node.remove());
-            document.getElementById('productVideoFrames')?.replaceChildren();
-            document.getElementById('productMusicStickerLayer')?.replaceChildren();
-            document.getElementById('productVideoTrimmer')?.classList.add('hidden');
-            document.getElementById('productMediaPreview')?.classList.add('hidden');
-            document.getElementById('productMediaPreview')?.classList.remove('flex');
-            closeProductMediaSheet();
-            closePostSourceMenu();
+            input.removeAttribute('capture');
             input.value = '';
             input.click();
         }
