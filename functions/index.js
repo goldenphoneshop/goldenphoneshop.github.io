@@ -22,6 +22,80 @@ const {
 
 initializeApp();
 
+exports.searchMusicTracks = onRequest(
+  { cors: true, invoker: "public", timeoutSeconds: 20 },
+  async (request, response) => {
+    if (request.method !== "GET") {
+      response.status(405).json({ error: "Method not allowed." });
+      return;
+    }
+    const query = String(request.query.q || "").trim().slice(0, 120);
+    if (query.length < 2) {
+      response.status(400).json({ error: "Provide a search query with at least 2 characters." });
+      return;
+    }
+    const fetchJson = async url => {
+      const upstream = await fetch(url, {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(8000)
+      });
+      if (!upstream.ok) throw new Error(`Music provider returned ${upstream.status}.`);
+      return upstream.json();
+    };
+    const asPreviewUrl = value => {
+      try {
+        const parsed = new URL(String(value || ""));
+        return parsed.protocol === "https:" ? parsed.href : "";
+      } catch (error) {
+        return "";
+      }
+    };
+    try {
+      const encodedQuery = encodeURIComponent(query);
+      let tracks = [];
+      try {
+        const itunes = await fetchJson(
+          `https://itunes.apple.com/search?term=${encodedQuery}&media=music&entity=song&country=US&limit=20`
+        );
+        tracks = Array.isArray(itunes.results) ? itunes.results
+          .filter(item => item.trackId && item.trackName && item.artistName && asPreviewUrl(item.previewUrl))
+          .map(item => ({
+            id: String(item.trackId),
+            title: String(item.trackName).slice(0, 120),
+            artist: String(item.artistName).slice(0, 120),
+            artwork: String(item.artworkUrl100 || "").replace("100x100bb", "300x300bb"),
+            previewUrl: asPreviewUrl(item.previewUrl),
+            duration: "0:30"
+          })) : [];
+      } catch (error) {
+        logger.warn("iTunes music search unavailable; trying Deezer.", {
+          query, message: error.message
+        });
+      }
+      if (!tracks.length) {
+        const deezer = await fetchJson(
+          `https://api.deezer.com/search?q=${encodedQuery}&limit=20`
+        );
+        tracks = Array.isArray(deezer.data) ? deezer.data
+          .filter(item => item.id && item.title && item.artist?.name && asPreviewUrl(item.preview))
+          .map(item => ({
+            id: `deezer-${item.id}`,
+            title: String(item.title).slice(0, 120),
+            artist: String(item.artist.name).slice(0, 120),
+            artwork: String(item.album?.cover_medium || item.album?.cover || ""),
+            previewUrl: asPreviewUrl(item.preview),
+            duration: "0:30"
+          })) : [];
+      }
+      response.set("Cache-Control", "public, max-age=900, s-maxage=900");
+      response.status(200).json(tracks.slice(0, 20));
+    } catch (error) {
+      logger.warn("Music track search failed.", { query, message: error.message });
+      response.status(502).json({ error: "Music search is temporarily unavailable." });
+    }
+  }
+);
+
 const getAuth = () => require("firebase-admin/auth").getAuth();
 const getStorage = () => require("firebase-admin/storage").getStorage();
 const db = getFirestore();
