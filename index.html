@@ -3160,6 +3160,10 @@
         let publishResumeStarted = false;
         const communityGroupPhotoCache = new Map();
         const communityGroupPhotoLoads = new Set();
+        const communityGroupCommentUnsubscribes = new Map();
+        const communityGroupCommentRecorders = new Map();
+        const communityGroupCommentVoiceUrls = new Map();
+        const communityGroupCommentReplyTargets = new Map();
 
         const categories = [
             'All',
@@ -6932,33 +6936,213 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         async function openCommunityGroupComment(postId) {
             const target = document.getElementById(`groupComments_${postId}`);
             if (!target) return;
-            const snapshot = await firebaseFirestore.collection('communityGroups').doc(selectedCommunityGroup.id)
-                .collection('posts').doc(postId).collection('comments').orderBy('createdAt', 'asc').get();
-            target.innerHTML = snapshot.docs.map(doc => {
-                const comment = doc.data();
-                return `<div class="rounded-lg border border-darkBorder p-2"><div class="flex items-start justify-between gap-2"><p class="text-[10px] font-bold text-gold">${escapeHtml(comment.authorName)}</p>${selectedCommunityGroupMembership?.role === 'admin' ? `<button onclick="deleteCommunityGroupComment('${postId}','${doc.id}')" class="text-[9px] text-red-300">Remove</button>` : ''}</div>${comment.text ? `<p class="text-xs text-gray-300">${escapeHtml(comment.text)}</p>` : ''}${comment.voicePath ? `<audio data-group-comment-voice="${escapeHtml(comment.voicePath)}" controls class="mt-2 w-full"></audio>` : ''}</div>`;
-            }).join('');
-            target.querySelectorAll('[data-group-comment-voice]').forEach(async audio => {
-                try { audio.src = await firebaseStorage.ref(audio.dataset.groupCommentVoice).getDownloadURL(); }
-                catch (error) { console.error('Unable to load group voice note.', error); }
+            const commentsRef = firebaseFirestore.collection('communityGroups')
+                .doc(selectedCommunityGroup.id).collection('posts').doc(postId)
+                .collection('comments').orderBy('createdAt', 'asc');
+            const unsubscribe = commentsRef.onSnapshot(snapshot => {
+                renderCommunityGroupComments(postId, target, snapshot.docs);
+            }, error => {
+                console.error('Unable to load group comments.', error);
+                target.textContent = 'Comments could not load.';
             });
-            if (selectedCommunityGroupMembership?.status === 'approved' &&
-                !target.querySelector('form')) {
-                const form = document.createElement('form');
-                form.className = 'space-y-2';
-                form.innerHTML = `<textarea maxlength="1000" rows="2" placeholder="Write a comment…" class="w-full rounded-lg border border-darkBorder bg-darkCard p-2 text-xs text-white"></textarea><label class="block text-[10px] text-gray-400">Optional voice note <input type="file" accept="audio/webm,audio/mp4" class="block w-full text-[10px]"></label><button type="submit" class="rounded gold-gradient-bg px-3 py-1.5 text-[10px] font-bold text-black">Add comment</button>`;
-                form.onsubmit = event => submitCommunityGroupComment(event, postId, form);
-                target.appendChild(form);
+            communityGroupCommentUnsubscribes.get(postId)?.();
+            communityGroupCommentUnsubscribes.set(postId, unsubscribe);
+        }
+
+        function renderCommunityGroupComments(postId, target, docs) {
+            const comments = docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            const children = new Map();
+            comments.forEach(comment => {
+                const parent = comment.replyToCommentId || '';
+                children.set(parent, [...(children.get(parent) || []), comment]);
+            });
+            const renderComment = (comment, depth = 0) => {
+                const replies = children.get(comment.id) || [];
+                const canDelete = selectedCommunityGroupMembership?.role === 'admin' ||
+                    currentUser?.uid === comment.authorUid;
+                return `<div data-group-comment="${escapeHtml(comment.id)}" class="${depth ? 'ml-4 border-l border-white/10 pl-3' : ''} rounded-lg border border-darkBorder p-2">
+                    <div class="flex items-start justify-between gap-2"><p class="text-[10px] font-bold text-gold">${escapeHtml(comment.authorName || 'Member')}</p>${canDelete ? `<button type="button" onclick="deleteCommunityGroupComment('${escapeHtml(postId)}','${escapeHtml(comment.id)}')" class="text-[9px] text-red-300">Remove</button>` : ''}</div>
+                    ${comment.text ? `<p class="mt-1 text-xs text-gray-300">${escapeHtml(comment.text)}</p>` : ''}
+                    ${comment.voicePath ? `<audio data-group-comment-voice="${escapeHtml(comment.voicePath)}" controls class="mt-2 w-full"></audio>` : ''}
+                    <div class="mt-2 flex items-center gap-3 text-[10px]">
+                        <button type="button" data-group-comment-like="${escapeHtml(comment.id)}" onclick="toggleCommunityGroupCommentLike('${escapeHtml(postId)}','${escapeHtml(comment.id)}',this)" class="font-bold text-gold">Like · ${Number(comment.likesCount) || 0}</button>
+                        <button type="button" onclick="openCommunityGroupCommentReply('${escapeHtml(postId)}','${escapeHtml(comment.id)}',this)" class="font-bold text-gray-300">Reply</button>
+                    </div>
+                    <div data-group-comment-reply-box="${escapeHtml(comment.id)}" class="mt-2"></div>
+                    ${replies.map(reply => renderComment(reply, depth + 1)).join('')}
+                </div>`;
+            };
+            target.innerHTML = (children.get('') || [])
+                .map(comment => renderComment(comment)).join('');
+            target.querySelectorAll('[data-group-comment-voice]').forEach(loadCommunityGroupCommentVoice);
+            if (selectedCommunityGroupMembership?.status === 'approved') {
+                target.appendChild(createCommunityGroupCommentForm(postId));
+            }
+            const activeReply = communityGroupCommentReplyTargets.get(postId);
+            if (activeReply) {
+                const replyButton = target.querySelector(
+                    `[data-group-comment="${CSS.escape(activeReply)}"] > div button:nth-of-type(2)`
+                );
+                replyButton?.click();
+            }
+        }
+
+        async function loadCommunityGroupCommentVoice(audio) {
+            const path = audio.dataset.groupCommentVoice;
+            try {
+                if (communityGroupCommentVoiceUrls.has(path)) {
+                    audio.src = communityGroupCommentVoiceUrls.get(path);
+                    return;
+                }
+                const url = await firebaseStorage.ref(path).getDownloadURL();
+                communityGroupCommentVoiceUrls.set(path, url);
+                audio.src = url;
+            } catch (error) {
+                console.warn('Unable to load group voice note.', error);
+            }
+        }
+
+        function createCommunityGroupCommentForm(postId, replyToCommentId = '') {
+            const form = document.createElement('form');
+            form.className = 'mt-2 space-y-2';
+            form.dataset.replyToCommentId = replyToCommentId;
+            form.innerHTML = `<div class="flex items-end gap-2 rounded-xl border border-darkBorder bg-darkCard p-2">
+                <textarea maxlength="1000" rows="2" placeholder="${replyToCommentId ? 'Write a reply…' : 'Write a comment…'}" class="min-h-10 min-w-0 flex-1 resize-none bg-transparent px-1 text-xs text-white outline-none"></textarea>
+                <button type="button" data-group-voice-record class="grid h-9 w-9 flex-shrink-0 place-items-center rounded-full border border-darkBorder text-gray-300" aria-label="Record voice note"><i class="fa-solid fa-microphone"></i></button>
+                <button type="submit" class="grid h-9 w-9 flex-shrink-0 place-items-center rounded-full bg-gold text-black" aria-label="Send comment"><i class="fa-solid fa-paper-plane"></i></button>
+            </div>
+            <div data-group-voice-preview class="hidden items-center gap-2 rounded-lg border border-darkBorder bg-darkBg p-2"><audio controls class="min-w-0 flex-1"></audio><button type="button" data-group-voice-cancel class="text-xs font-bold text-red-300">Cancel</button></div>`;
+            form.onsubmit = event => submitCommunityGroupComment(event, postId, form);
+            form.querySelector('[data-group-voice-record]').onclick = () =>
+                toggleCommunityGroupCommentRecording(postId, form);
+            form.querySelector('[data-group-voice-cancel]').onclick = () =>
+                clearCommunityGroupCommentVoice(form);
+            return form;
+        }
+
+        function openCommunityGroupCommentReply(postId, commentId, button) {
+            const target = button.closest('[data-group-comment]')
+                ?.querySelector(`[data-group-comment-reply-box="${CSS.escape(commentId)}"]`);
+            if (!target) return;
+            const existing = target.querySelector('form');
+            if (existing) {
+                clearCommunityGroupCommentVoice(existing);
+                existing.remove();
+                communityGroupCommentReplyTargets.delete(postId);
+                return;
+            }
+            communityGroupCommentReplyTargets.set(postId, commentId);
+            target.replaceChildren(createCommunityGroupCommentForm(postId, commentId));
+            target.querySelector('textarea')?.focus();
+        }
+
+        async function toggleCommunityGroupCommentRecording(postId, form) {
+            const key = `${postId}:${form.dataset.replyToCommentId || 'root'}`;
+            const existing = communityGroupCommentRecorders.get(key);
+            if (existing?.recorder?.state === 'recording') {
+                existing.recorder.stop();
+                return;
+            }
+            if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+                showToast('Live voice recording is not supported in this browser.', 'error');
+                return;
+            }
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                const recorder = new MediaRecorder(stream);
+                const chunks = [];
+                const state = { recorder, stream, chunks, blob: null, url: '' };
+                communityGroupCommentRecorders.set(key, state);
+                recorder.addEventListener('dataavailable', event => {
+                    if (event.data?.size) chunks.push(event.data);
+                });
+                recorder.addEventListener('stop', () => {
+                    stream.getTracks().forEach(track => track.stop());
+                    const type = recorder.mimeType || 'audio/webm';
+                    state.blob = new Blob(chunks, { type });
+                    if (state.url) URL.revokeObjectURL(state.url);
+                    state.url = URL.createObjectURL(state.blob);
+                    const preview = form.querySelector('[data-group-voice-preview]');
+                    preview.classList.remove('hidden');
+                    preview.classList.add('flex');
+                    preview.querySelector('audio').src = state.url;
+                    const button = form.querySelector('[data-group-voice-record]');
+                    button.innerHTML = '<i class="fa-solid fa-microphone"></i>';
+                    button.classList.remove('bg-red-500', 'text-white');
+                }, { once: true });
+                recorder.start();
+                const button = form.querySelector('[data-group-voice-record]');
+                button.innerHTML = '<i class="fa-solid fa-stop"></i>';
+                button.classList.add('bg-red-500', 'text-white');
+                showToast('Recording… tap the stop button when finished.', 'info');
+            } catch (error) {
+                showToast('Microphone access was denied. You can still type a comment.', 'error');
+            }
+        }
+
+        function clearCommunityGroupCommentVoice(form) {
+            const postId = form.closest('[id^="groupComments_"]')?.id.slice('groupComments_'.length) || '';
+            const key = `${postId}:${form.dataset.replyToCommentId || 'root'}`;
+            const state = communityGroupCommentRecorders.get(key);
+            if (state?.recorder?.state === 'recording') state.recorder.stop();
+            state?.stream?.getTracks().forEach(track => track.stop());
+            if (state?.url) URL.revokeObjectURL(state.url);
+            communityGroupCommentRecorders.delete(key);
+            const preview = form.querySelector('[data-group-voice-preview]');
+            preview.classList.add('hidden');
+            preview.classList.remove('flex');
+            preview.querySelector('audio').removeAttribute('src');
+            form.querySelector('[data-group-voice-record]').innerHTML =
+                '<i class="fa-solid fa-microphone"></i>';
+        }
+
+        async function toggleCommunityGroupCommentLike(postId, commentId, button) {
+            if (!currentUser || selectedCommunityGroupMembership?.status !== 'approved') {
+                showToast('Join the group before liking comments.', 'error');
+                return;
+            }
+            button.disabled = true;
+            const commentRef = firebaseFirestore.collection('communityGroups')
+                .doc(selectedCommunityGroup.id).collection('posts').doc(postId)
+                .collection('comments').doc(commentId);
+            const likeRef = commentRef.collection('likes').doc(currentUser.uid);
+            try {
+                await firebaseFirestore.runTransaction(async transaction => {
+                    const [comment, like] = await Promise.all([
+                        transaction.get(commentRef), transaction.get(likeRef)
+                    ]);
+                    if (!comment.exists) throw new Error('Comment not found.');
+                    const count = Number(comment.data().likesCount) || 0;
+                    if (like.exists) {
+                        transaction.delete(likeRef);
+                        transaction.update(commentRef, {
+                            likesCount: Math.max(0, count - 1)
+                        });
+                    } else {
+                        transaction.set(likeRef, { createdAt: firebase.firestore.FieldValue.serverTimestamp() });
+                        transaction.update(commentRef, { likesCount: count + 1 });
+                    }
+                });
+            } catch (error) {
+                showToast(error.message || 'Comment like could not be saved.', 'error');
+            } finally {
+                button.disabled = false;
             }
         }
 
         async function submitCommunityGroupComment(event, postId, form) {
             event.preventDefault();
             const textarea = form.querySelector('textarea');
-            const voiceFile = form.querySelector('input[type=file]').files[0];
+            const voiceState = communityGroupCommentRecorders.get(
+                `${postId}:${form.dataset.replyToCommentId || 'root'}`
+            );
+            const voiceFile = voiceState?.blob || null;
             let voicePath = '';
             let voiceRef = null;
             try {
+                if (voiceState?.recorder?.state === 'recording') {
+                    throw new Error('Stop the voice recording before sending.');
+                }
                 if (voiceFile) {
                     if (voiceFile.size <= 0 || voiceFile.size > 25 * 1024 * 1024) throw new Error('Voice notes must be 25 MB or smaller.');
                     const extension = voiceFile.type === 'audio/mp4' ? 'mp4' : 'webm';
@@ -6966,11 +7150,26 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     await voiceRef.put(voiceFile, { contentType: voiceFile.type });
                     voicePath = voiceRef.fullPath;
                 }
-                await firebaseFunctions.httpsCallable('addCommunityGroupComment')({
-                    groupId: selectedCommunityGroup.id, postId,
-                    text: textarea.value.trim(), voicePath
+                const postRef = firebaseFirestore.collection('communityGroups')
+                    .doc(selectedCommunityGroup.id).collection('posts').doc(postId);
+                const commentRef = postRef.collection('comments').doc();
+                await firebaseFirestore.runTransaction(async transaction => {
+                    transaction.set(commentRef, {
+                        authorUid: currentUser.uid,
+                        authorName: String(currentUser.name || 'Marketplace member').slice(0, 120),
+                        text: textarea.value.trim(),
+                        voicePath,
+                        replyToCommentId: form.dataset.replyToCommentId || '',
+                        likesCount: 0,
+                        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                    });
+                    transaction.update(postRef, {
+                        commentsCount: firebase.firestore.FieldValue.increment(1)
+                    });
                 });
-                await openCommunityGroupComment(postId);
+                clearCommunityGroupCommentVoice(form);
+                textarea.value = '';
+                communityGroupCommentReplyTargets.delete(postId);
             } catch (error) {
                 if (voiceRef) await voiceRef.delete().catch(() => {});
                 showToast(error.message || 'Comment could not be added.', 'error');

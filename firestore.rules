@@ -1330,13 +1330,58 @@ service cloud.firestore {
         allow create, delete: if false;
         allow update: if verifiedAccount()
           && approvedGroupMember(groupId)
-          && resource.data.ownerUid == request.auth.uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['musicTrack'])
-          && validMusicTrack(request.resource.data.musicTrack);
+          && (
+            (resource.data.ownerUid == request.auth.uid
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['musicTrack'])
+              && validMusicTrack(request.resource.data.musicTrack))
+            || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['commentsCount'])
+              && request.resource.data.commentsCount is int
+              && request.resource.data.commentsCount ==
+                resource.data.commentsCount + 1)
+          );
 
         match /comments/{commentId} {
           allow read: if true;
-          allow write: if false;
+          allow create: if verifiedAccount()
+            && approvedGroupMember(groupId)
+            && request.resource.data.keys().hasOnly([
+              'authorUid', 'authorName', 'text', 'voicePath',
+              'replyToCommentId', 'likesCount', 'createdAt'
+            ])
+            && request.resource.data.authorUid == request.auth.uid
+            && request.resource.data.authorName is string
+            && request.resource.data.authorName.size() <= 120
+            && request.resource.data.text is string
+            && request.resource.data.text.size() <= 1000
+            && request.resource.data.voicePath is string
+            && request.resource.data.voicePath.size() <= 512
+            && request.resource.data.replyToCommentId is string
+            && request.resource.data.replyToCommentId.size() <= 20
+            && request.resource.data.likesCount == 0
+            && request.resource.data.createdAt == request.time
+            && (request.resource.data.text.size() > 0
+              || request.resource.data.voicePath.size() > 0)
+            && (request.resource.data.voicePath.size() == 0
+              || request.resource.data.voicePath.matches(
+                '^community-group-media/' + groupId + '/' + request.auth.uid +
+                '/voice_[A-Za-z0-9_-]+\\\\.(webm|mp4)$'
+              ));
+          allow update: if verifiedAccount()
+            && approvedGroupMember(groupId)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likesCount'])
+            && request.resource.data.likesCount is int
+            && request.resource.data.likesCount >= 0
+            && (request.resource.data.likesCount == resource.data.likesCount + 1
+              || request.resource.data.likesCount == resource.data.likesCount - 1);
+          allow delete: if false;
+
+          match /likes/{uid} {
+            allow read: if true;
+            allow create, delete: if verifiedAccount()
+              && approvedGroupMember(groupId)
+              && uid == request.auth.uid;
+            allow update: if false;
+          }
         }
 
         match /likes/{uid} {
