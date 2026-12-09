@@ -637,7 +637,8 @@ service cloud.firestore {
 
       match /stories/{storyId} {
         allow read: if true;
-        allow create, delete: if false;
+        allow create: if false;
+        allow delete: if groupAdmin(groupId);
         allow update: if verifiedAccount()
           && request.auth.uid == userId
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['musicTrack'])
