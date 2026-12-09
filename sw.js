@@ -1,4 +1,4 @@
-const CACHE_NAME = "golden-eagle-pwa-v3";
+const CACHE_NAME = "golden-eagle-pwa-v4";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -49,4 +49,44 @@ self.addEventListener("fetch", event => {
       }
       return response;
     })));
+});
+
+self.addEventListener("push", event => {
+    let payload = {};
+    if (event.data) {
+      try { payload = event.data.json(); }
+      catch (error) { payload = { body: event.data.text() }; }
+    }
+    const data = payload.data || payload;
+    const title = payload.title || data.title || "New Golden Eagle message";
+    event.waitUntil(self.registration.showNotification(title, {
+      body: payload.body || data.body || "Tap to open the conversation.",
+      icon: "/Image/icon-192.png",
+      badge: "/Image/icon-192.png",
+      tag: data.tag || (data.groupId ? `group-${data.groupId}` : "golden-chat"),
+      data
+    }));
+});
+
+self.addEventListener("notificationclick", event => {
+    event.notification.close();
+    const data = event.notification.data || {};
+    const target = data.groupId
+      ? `/index.html?group=${encodeURIComponent(data.groupId)}&groupChat=1`
+      : data.chatId
+        ? `/index.html?chat=${encodeURIComponent(data.otherUid || "")}`
+        : "/index.html";
+    event.waitUntil(self.clients.matchAll({
+      type: "window",
+      includeUncontrolled: true
+    }).then(async clients => {
+      const client = clients.find(item =>
+        new URL(item.url).origin === self.location.origin);
+      if (client) {
+        await client.navigate(target);
+        await client.focus();
+        return;
+      }
+      return self.clients.openWindow(target);
+    }));
 });

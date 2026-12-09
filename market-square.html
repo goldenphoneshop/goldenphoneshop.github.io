@@ -59,7 +59,7 @@
       <p class="subtitle muted">Electronics, home essentials, fashion, beauty, tools, hardware, and general goods from approved Golden Eagle vendors.</p>
       <p class="notice" id="buyerWarning"><strong>Payment protection:</strong> Never pay a vendor directly. Complete purchases only through Golden Eagle Escrow Protection.</p>
       <p class="notice vendor-notice hidden" id="vendorWarning"><strong>Vendor Anti-Fraud Warning:</strong> Fraud, scams, fake or counterfeit items, and off-platform payment manipulation can result in permanent account restriction or ban.</p>
-      <div class="hero-action" style="flex-wrap:wrap;gap:.5rem"><a class="button" href="./index.html?communityPost=create"><i class="fa-solid fa-users"></i> Create post</a><button class="button primary hidden" id="sellButton" type="button"><i class="fa-solid fa-circle-plus"></i> List an other product</button></div>
+      <div class="hero-action" style="flex-wrap:wrap;gap:.5rem"><button class="button primary hidden" id="sellButton" type="button"><i class="fa-solid fa-circle-plus"></i> List an other product</button></div>
     </section>
     <div class="filters" id="categoryFilters"></div>
     <div class="search">
@@ -67,7 +67,6 @@
       <button class="button" id="clearSearch" type="button">Clear</button>
     </div>
     <p class="status listing-count muted" id="status">Loading Market Square…</p>
-    <section class="stories" aria-labelledby="marketStoriesHeading"><div class="stories-head"><h2 id="marketStoriesHeading">24-Hour Stories</h2><a class="pill" href="./index.html?story=create">Post Story</a></div><div id="marketStoryStrip" class="story-strip"><p class="muted">Loading active stories…</p></div></section>
     <section class="groups-preview" aria-labelledby="marketGroupsHeading">
       <div class="groups-heading">
         <h2 id="marketGroupsHeading">Community Groups</h2>
@@ -170,7 +169,7 @@
       onSignIn:()=>location.assign("./index.html"),
       onSuccess:message=>alert(message)
     });
-    if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js",{scope:"/"}).catch(console.error);
+    if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("/sw.js",{scope:"/"}).catch(console.error);
     category.innerHTML=MARKET_CATEGORIES.map(value=>`<option value="${value}">${value}</option>`).join("");
     function boostedUntil(product){
       const value=product?.boosted===true?product.boostExpiresAt:product.boostedUntil;
@@ -224,11 +223,11 @@
         <div class="card-body"><span class="category">${escapeHtml(product.category)}</span>${boostedUntil(product)>Date.now()?'<span class="featured">Featured</span>':""}
         ${renderMusicControl(product.musicTrack)}
         <h3>${escapeHtml(product.title)}</h3><p class="muted">${escapeHtml(product.shortDesc||"")}</p><div class="price">₦${Number(product.price).toLocaleString()}</div>
-        <div class="seller-row muted"><button class="seller-avatar ${activeStories.has(product.ownerUid)?"story-avatar-ring":""}" data-story-owner="${escapeHtml(product.ownerUid)}" type="button" aria-label="View ${escapeHtml(product.vendorName||"vendor")} story">${escapeHtml(String(product.vendorName||"V").charAt(0).toUpperCase())}</button><span>Sold by ${escapeHtml(product.vendorName||"Golden Eagle Vendor")} ${verifiedBadge(product.ownerUid,product)} · Stock ${Number(product.stock)||0}</span></div>
+        <div class="seller-row muted"><button class="seller-avatar" data-seller-owner="${escapeHtml(product.ownerUid)}" type="button" aria-label="View ${escapeHtml(product.vendorName||"vendor")} profile">${escapeHtml(String(product.vendorName||"V").charAt(0).toUpperCase())}</button><span>Sold by ${escapeHtml(product.vendorName||"Golden Eagle Vendor")} ${verifiedBadge(product.ownerUid,product)} · Stock ${Number(product.stock)||0}</span></div>
         <div class="card-actions">${String(currentProfile?.role||"").toLowerCase()==="vendor"?"":`<a class="button primary" href="./index.html?productId=${encodeURIComponent(product.id)}">Pay with Flutterwave</a><a class="button" href="./index.html?productId=${encodeURIComponent(product.id)}&payment=wallet">Pay with Wallet</a><a class="button" href="./index.html?productId=${encodeURIComponent(product.id)}&payment=pickup">Pay at Pickup · Transfer Only</a>`}<a class="button" href="./index.html?productId=${encodeURIComponent(product.id)}">Chat with Vendor</a></div>
         </div></article>`).join("")||`<div class="empty-state"><strong>No Market Square listings found.</strong><p class="muted">Try another category or clear your search to see all available products.</p><div class="empty-actions"><button class="button" type="button" onclick="showAllCategories()">Show all categories</button><button class="button" type="button" onclick="clearMarketFilters()">Clear filters</button></div></div>`;
       status.textContent=`${visible.length} Market Square listing${visible.length===1?"":"s"}`;
-      productGrid.querySelectorAll("[data-story-owner]").forEach(button=>button.onclick=event=>{event.stopPropagation();if(activeStories.has(button.dataset.storyOwner))openStories(button.dataset.storyOwner,true);else location.assign(`./index.html?profile=${encodeURIComponent(button.dataset.storyOwner)}`)});
+      productGrid.querySelectorAll("[data-seller-owner]").forEach(button=>button.onclick=event=>{event.stopPropagation();location.assign(`./index.html?profile=${encodeURIComponent(button.dataset.sellerOwner)}`)});
     }
     function storyMillis(value){
       return value?.toMillis?.()||Number(value?.seconds||0)*1000||0;
@@ -326,13 +325,26 @@
         console.warn("Unable to read blocked group preferences.",error);return new Set();
       }
     }
+    const communityGroupMessageCounts=new Map();
+    async function loadCommunityGroupMessageCounts(snapshot){
+      if(!currentUser?.uid){snapshot.docs.forEach(doc=>communityGroupMessageCounts.set(doc.id,0));renderCommunityGroups(snapshot);return}
+      await Promise.all(snapshot.docs.map(async doc=>{
+        try{
+          const member=await db.collection("communityGroups").doc(doc.id).collection("members").doc(currentUser.uid).get();
+          if(!member.exists||member.data().status!=="approved"){communityGroupMessageCounts.set(doc.id,0);return}
+          const result=await db.collection("communityGroups").doc(doc.id).collection("messages").get();
+          communityGroupMessageCounts.set(doc.id,result.size||0);
+        }catch(error){communityGroupMessageCounts.set(doc.id,0)}
+      }));
+      renderCommunityGroups(snapshot);
+    }
     function renderCommunityGroups(snapshot){
       communityGroupSnapshot=snapshot;
       const target=$("marketCommunityGroups");
       const blocked=blockedCommunityGroupIds();
       target.innerHTML=snapshot.docs.filter(doc=>!blocked.has(doc.id)).map(doc=>{
-        const group=doc.data(),name=String(group.name||"Community Group"),photo=groupPhoto(group),initial=name.charAt(0).toUpperCase()||"G";
-        return `<a class="group-card" href="./index.html?group=${encodeURIComponent(doc.id)}&groupChat=1&groupComposer=1&groupActions=1"><span class="group-avatar">${photo?`<img src="${escapeHtml(photo)}" alt="${escapeHtml(name)} profile picture" onerror="this.parentElement.textContent='${escapeHtml(initial)}'">`:`${escapeHtml(initial)}`}</span><span class="group-copy"><strong>${escapeHtml(name)}</strong><span>${escapeHtml(group.type==="vendor"?"Vendor group":"General community")}${group.category?` · ${escapeHtml(group.category)}`:""} · ${Number(group.membersCount)||0} members</span></span></a>`;
+        const group=doc.data(),name=String(group.name||"Community Group"),photo=groupPhoto(group),initial=name.charAt(0).toUpperCase()||"G",messageCount=communityGroupMessageCounts.get(doc.id)||0;
+        return `<a class="group-card" href="./index.html?group=${encodeURIComponent(doc.id)}&groupChat=1&groupComposer=1&groupActions=1"><span class="group-avatar">${photo?`<img src="${escapeHtml(photo)}" alt="${escapeHtml(name)} profile picture" onerror="this.parentElement.textContent='${escapeHtml(initial)}'">`:`${escapeHtml(initial)}`}</span><span class="group-copy"><strong>${escapeHtml(name)}</strong><span><b style="color:var(--gold)">${messageCount} group message${messageCount===1?"":"s"}</b></span><span>${escapeHtml(group.type==="vendor"?"Vendor group":"General community")}${group.category?` · ${escapeHtml(group.category)}`:""} · ${Number(group.membersCount)||0} members</span></span></a>`;
       }).join("")+(blocked.size?`<a class="group-card" href="./index.html?groups=blocked"><span class="group-copy"><strong>Manage blocked groups</strong><span>${blocked.size} hidden on this device · unblock from Community Groups</span></span></a>`:"")||'<p class="muted">Create the first community group from Golden Chat.</p>';
     }
     auth.onAuthStateChanged(async user=>{
@@ -355,11 +367,11 @@
       snapshot.forEach(doc=>{const data=doc.data();if(data.kycVerified===true||data.isVerified===true||data.kycStatus==="approved")kycVerifiedVendors.add(doc.id)});
       renderProducts();
     },error=>console.error("Unable to load verified vendors.",error));
-    db.collection("communityGroups").orderBy("createdAt","desc").limit(8).onSnapshot(renderCommunityGroups,error=>{
+    db.collection("communityGroups").orderBy("createdAt","desc").limit(8).onSnapshot(snapshot=>{renderCommunityGroups(snapshot);loadCommunityGroupMessageCounts(snapshot)},error=>{
       console.error("Unable to load community groups.",error);
       $("marketCommunityGroups").textContent="Community groups could not load.";
     });
-    subscribeActiveStories();
+    activeStories.clear();
     renderRoleControls();
     productSearch.oninput=renderProducts;clearSearch.onclick=clearMarketFilters;
     sellButton.onclick=()=>{

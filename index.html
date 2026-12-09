@@ -1360,6 +1360,12 @@
                 <div id="publishProgressBar" class="h-full rounded-full bg-gold transition-[width] duration-75" style="width:1%"></div>
             </div>
         </div>
+
+        <button id="incomingMessageAlert" type="button" onclick="openIncomingMessageAlert()" class="fixed left-3 right-3 top-3 z-[175] hidden items-center gap-3 rounded-2xl border border-blue-400/40 bg-[#111827]/95 p-3 text-left text-white shadow-2xl backdrop-blur sm:left-auto sm:right-4 sm:w-80" aria-live="assertive">
+            <span class="grid h-9 w-9 flex-shrink-0 place-items-center rounded-full bg-blue-500/20 text-blue-200"><i class="fa-solid fa-message"></i></span>
+            <span class="min-w-0 flex-1"><strong id="incomingMessageAlertTitle" class="block truncate text-xs text-blue-100">New message</strong><span id="incomingMessageAlertText" class="block truncate text-[10px] text-gray-300"></span></span>
+            <i class="fa-solid fa-chevron-right text-xs text-gray-400"></i>
+        </button>
     </div>
 
     <div id="chatCoinStoreModal" class="fixed inset-0 z-[70] hidden items-center justify-center overflow-y-auto bg-black/80 p-4" role="dialog" aria-modal="true" aria-labelledby="chatCoinStoreHeading" onclick="if (event.target === this) closeChatCoinStore()">
@@ -3103,6 +3109,13 @@
         let editingCommunityGroupMessageId = null;
         let communityGroupsUnsubscribe = null;
         let communityGroupDocs = [];
+        const communityGroupMessageCounts = new Map();
+        const communityGroupNotificationUnsubscribes = new Map();
+        const communityGroupNotificationReady = new Set();
+        let previousGoldenChatUnreadCount = 0;
+        let messageNotificationRequestStarted = false;
+        let incomingMessageAlertTarget = null;
+        let incomingMessageAlertTimer = 0;
         let showBlockedCommunityGroups = false;
         let communityGroupMessagesUnsubscribe = null;
         let communityGroupPostsUnsubscribe = null;
@@ -3464,8 +3477,15 @@
                     try { await openCommunityGroup(groupId); }
                     catch (error) { console.error('Unable to open shared group.', error); }
                 }, 0);
+            } else if (new URLSearchParams(location.search).get('chat')) {
+                const chatId = new URLSearchParams(location.search).get('chat');
+                window.setTimeout(() => openChatPage(chatId), 0);
             }
             document.getElementById('profilePhotoInput').addEventListener('change', previewProfilePhoto);
+            document.addEventListener('pointerdown', requestMessageNotificationPermission, {
+                once: true,
+                capture: true
+            });
             subscribeActiveStories();
             document.getElementById('postMediaFiles').addEventListener('change', async event => {
                 await handleProductMediaSelection(event);
@@ -3583,6 +3603,10 @@ function initializeFirebaseAuth() {
         const revision = ++authStateRevision;
         if (!user) {
             goldenCalls.stop();
+            communityGroupNotificationUnsubscribes.forEach(unsubscribe => unsubscribe());
+            communityGroupNotificationUnsubscribes.clear();
+            communityGroupNotificationReady.clear();
+            previousGoldenChatUnreadCount = 0;
             stopVerifiedDealerSettingsSubscription();
             clearAllCommunityCommentVoices();
             communityCommentDrafts.clear();
@@ -3666,6 +3690,7 @@ function initializeFirebaseAuth() {
             isAdmin: false
         };
         subscribeToGoldenChatUnread();
+        void subscribeCommunityGroups();
         goldenCalls.subscribe(user.uid);
         renderCommunityPosts();
         if (communityGroupDocs.length) renderCommunityGroups(communityGroupDocs);
@@ -4554,6 +4579,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 .onSnapshot(snapshot => {
                     communityGroupDocs = snapshot.docs;
                     renderCommunityGroups(communityGroupDocs);
+                    void loadCommunityGroupMessageCounts(communityGroupDocs);
+                    void subscribeCommunityGroupMessageNotifications(communityGroupDocs);
                 }, error => {
                     console.error('Unable to load community groups.', error);
                     directory.textContent = 'Community groups could not load.';
@@ -4651,8 +4678,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             directory.innerHTML = visibleDocs.map(doc => {
                 const group = doc.data();
                 const blocked = blockedIds.has(doc.id);
+                const messageCount = Number(communityGroupMessageCounts.get(doc.id)) || 0;
                 communityGroupPhotoCache.set(doc.id, group);
                 return `<article class="min-w-0 rounded-xl border border-darkBorder bg-darkCard p-4">
+                    <div class="mb-2 flex items-center justify-between text-[10px]"><span class="font-bold uppercase tracking-wide text-blue-200">${messageCount} group message${messageCount === 1 ? '' : 's'}</span></div>
                     <div class="flex items-start gap-3">${renderCommunityGroupAvatar(group, 'h-12 w-12')}<div class="min-w-0 flex-1"><div class="flex items-start justify-between gap-2"><h2 class="truncate text-sm font-extrabold text-white">${escapeHtml(group.name)}</h2><span class="rounded-full border border-darkBorder px-2 py-1 text-[9px] text-gray-400">${group.locked ? 'Locked' : 'Open chat'}</span></div><p class="mt-1 text-[10px] uppercase text-gold">${escapeHtml(group.type === 'vendor' ? 'Vendor group' : 'General community')} · ${escapeHtml(group.category || 'Open topic')}</p></div></div>
                     <p class="mt-3 line-clamp-3 text-xs leading-relaxed text-gray-300">${escapeHtml(group.description)}</p>
                     <p class="mt-3 text-[10px] text-gray-500">${Number(group.membersCount) || 0} approved members</p>
@@ -4662,6 +4691,148 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     </div>
                 </article>`;
             }).join('');
+        }
+
+        async function loadCommunityGroupMessageCounts(docs = communityGroupDocs) {
+            if (!currentUser?.uid) {
+                docs.forEach(doc => communityGroupMessageCounts.set(doc.id, 0));
+                renderCommunityGroups(docs);
+                return;
+            }
+            await Promise.all(docs.map(async doc => {
+                const groupId = doc.id;
+                try {
+                    const member = await firebaseFirestore.collection('communityGroups')
+                        .doc(groupId).collection('members').doc(currentUser.uid).get();
+                    if (!member.exists || member.data().status !== 'approved') {
+                        communityGroupMessageCounts.set(groupId, 0);
+                        return;
+                    }
+                    const countSnapshot = await firebaseFirestore.collection('communityGroups')
+                        .doc(groupId).collection('messages').get();
+                    communityGroupMessageCounts.set(groupId,
+                        Number(countSnapshot.size) || 0);
+                } catch (error) {
+                    communityGroupMessageCounts.set(groupId, 0);
+                }
+            }));
+            renderCommunityGroups(docs);
+        }
+
+        async function subscribeCommunityGroupMessageNotifications(docs = communityGroupDocs) {
+            if (!currentUser?.uid) return;
+            const uid = currentUser.uid;
+            const validGroupIds = new Set(docs.map(doc => doc.id));
+            communityGroupNotificationUnsubscribes.forEach((unsubscribe, groupId) => {
+                if (!validGroupIds.has(groupId)) {
+                    unsubscribe();
+                    communityGroupNotificationUnsubscribes.delete(groupId);
+                }
+            });
+            await Promise.all(docs.map(async doc => {
+                if (communityGroupNotificationUnsubscribes.has(doc.id)) return;
+                try {
+                    const member = await firebaseFirestore.collection('communityGroups')
+                        .doc(doc.id).collection('members').doc(uid).get();
+                    if (!member.exists || member.data().status !== 'approved') return;
+                    const groupId = doc.id;
+                    let initial = true;
+                    const unsubscribe = firebaseFirestore.collection('communityGroups')
+                        .doc(groupId).collection('messages')
+                        .orderBy('createdAt', 'desc').limit(10)
+                        .onSnapshot(snapshot => {
+                            if (currentUser?.uid !== uid) return;
+                            if (initial) {
+                                initial = false;
+                                communityGroupNotificationReady.add(groupId);
+                                return;
+                            }
+                            snapshot.docChanges().filter(change => change.type === 'added')
+                                .map(change => ({ id: change.doc.id, ...change.doc.data() }))
+                                .filter(message => message.senderUid !== uid)
+                                .forEach(message => {
+                                    notifyIncomingMessage({
+                                        title: `${doc.data().name || 'Community Group'} · New message`,
+                                        body: String(message.text || 'New group media message'),
+                                        kind: 'group',
+                                        groupId
+                                    });
+                                });
+                            if (snapshot.docChanges().some(change =>
+                                change.type === 'added' || change.type === 'removed')) {
+                                firebaseFirestore.collection('communityGroups')
+                                    .doc(groupId).collection('messages').get()
+                                    .then(result => {
+                                        communityGroupMessageCounts.set(groupId,
+                                            Number(result.size) || 0);
+                                        renderCommunityGroups(communityGroupDocs);
+                                    }).catch(() => {});
+                            }
+                        }, error => console.warn('Group notification listener unavailable.',
+                            groupId, error));
+                    communityGroupNotificationUnsubscribes.set(groupId, unsubscribe);
+                } catch (error) {
+                    console.warn('Unable to subscribe to group notifications.', doc.id, error);
+                }
+            }));
+        }
+
+        function notifyIncomingMessage(payload) {
+            incomingMessageAlertTarget = payload;
+            document.getElementById('incomingMessageAlertTitle').textContent =
+                payload.title || 'New message';
+            document.getElementById('incomingMessageAlertText').textContent =
+                payload.body || 'Tap to open the conversation.';
+            const alert = document.getElementById('incomingMessageAlert');
+            alert.classList.remove('hidden');
+            alert.classList.add('flex');
+            window.clearTimeout(incomingMessageAlertTimer);
+            incomingMessageAlertTimer = window.setTimeout(() => {
+                alert.classList.add('hidden');
+                alert.classList.remove('flex');
+            }, 7000);
+            if ('Notification' in window && Notification.permission === 'granted' &&
+                document.visibilityState === 'hidden' && /^https:$/.test(location.protocol)) {
+                navigator.serviceWorker?.ready.then(registration =>
+                    registration.showNotification(payload.title || 'New message', {
+                        body: payload.body || 'Tap to open the conversation.',
+                        icon: './Image/icon-192.png',
+                        badge: './Image/icon-192.png',
+                        tag: payload.kind === 'group' ? `group-${payload.groupId}` : 'golden-chat',
+                        data: payload
+                    })
+                ).catch(() => {});
+            }
+        }
+
+        function openIncomingMessageAlert() {
+            const target = incomingMessageAlertTarget;
+            document.getElementById('incomingMessageAlert').classList.add('hidden');
+            document.getElementById('incomingMessageAlert').classList.remove('flex');
+            if (target?.kind === 'group' && target.groupId) {
+                openCommunityGroupsPage();
+                openCommunityGroup(target.groupId);
+                return;
+            }
+            if (target?.otherUid) openChatPage(target.otherUid);
+            else if (target?.chatId) openChatPage(target.chatId);
+            else openChatPage();
+        }
+
+        async function requestMessageNotificationPermission() {
+            if (messageNotificationRequestStarted || !('Notification' in window) ||
+                Notification.permission !== 'default') return;
+            messageNotificationRequestStarted = true;
+            try {
+                await Notification.requestPermission();
+                if ('serviceWorker' in navigator && /^https:$/.test(location.protocol)) {
+                    await navigator.serviceWorker.ready;
+                }
+            } catch (error) {
+                console.warn('Message notifications were not enabled.', error);
+            } finally {
+                window.setTimeout(() => { messageNotificationRequestStarted = false; }, 1000);
+            }
         }
 
         function validateCommunityGroupPhoto(file) {
@@ -11478,6 +11649,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             }
             const uid = currentUser.uid;
             if (goldenChatUnreadListenerUid === uid && goldenChatUnreadUnsubscribe) return;
+            previousGoldenChatUnreadCount = 0;
             stopGoldenChatUnreadSubscription();
             goldenChatUnreadListenerUid = uid;
             goldenChatUnreadUnsubscribe = firebaseFirestore.collection('goldenChats')
@@ -11490,8 +11662,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     const blockedUsers = typeof goldenChatBlockedUserIds === 'function'
                         ? goldenChatBlockedUserIds()
                         : new Set();
-                    updateGoldenChatUnreadBadges(
-                        snapshot.docs
+                    const chats = snapshot.docs
                             .filter(document => !deletedChats.has(document.id))
                             .map(document => ({ id: document.id, ...document.data() }))
                             .filter(chat => {
@@ -11499,9 +11670,27 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                                     participantUid => participantUid !== uid
                                 );
                                 return !partnerUid || !blockedUsers.has(partnerUid);
-                            }),
-                        uid
-                    );
+                            });
+                    const total = chats.reduce((sum, chat) =>
+                        sum + getGoldenChatUnreadCount(chat, uid), 0);
+                    updateGoldenChatUnreadBadges(chats, uid);
+                    if (previousGoldenChatUnreadCount > 0 &&
+                        total > previousGoldenChatUnreadCount) {
+                        const newest = chats.find(chat =>
+                            getGoldenChatUnreadCount(chat, uid) > 0);
+                        notifyIncomingMessage({
+                            title: newest?.participantNames?.find((_, index) =>
+                                newest?.participantIds?.[index] !== uid) ||
+                                'New Golden Chat message',
+                            body: newest?.lastMessage || 'Tap to open the conversation.',
+                            kind: 'chat',
+                            chatId: newest?.id || '',
+                            otherUid: newest?.participantIds?.find(
+                                participantUid => participantUid !== uid
+                            ) || ''
+                        });
+                    }
+                    previousGoldenChatUnreadCount = total;
                 }, error => {
                     if (currentUser?.uid !== uid) return;
                     console.error('Unable to load Golden Chat unread-message counts.', error);
