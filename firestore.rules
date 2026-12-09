@@ -74,7 +74,8 @@ service cloud.firestore {
     function validMusicTrack(track) {
       return track is map
         && track.keys().hasOnly([
-          'title', 'artist', 'url', 'sourceType', 'muteOriginalAudio'
+          'title', 'artist', 'url', 'sourceType', 'muteOriginalAudio',
+          'clipStartSec', 'clipEndSec', 'artwork', 'badgeStyle'
         ])
         && track.title is string
         && track.title.size() <= 80
@@ -86,7 +87,23 @@ service cloud.firestore {
           || track.url.matches('^https://.*$')
           || track.url.matches('^synth:(golden-rhythm|lagos-bounce|amapiano-log|highlife-guitar|street-cruise|midnight-vibes)$'))
         && track.sourceType in ['curated', 'url', 'upload', 'none']
-        && track.muteOriginalAudio is bool;
+        && track.muteOriginalAudio is bool
+        && (!track.keys().hasAny(['clipStartSec'])
+          || (track.clipStartSec is number
+            && track.clipStartSec >= 0
+            && track.clipStartSec <= 86400))
+        && (!track.keys().hasAny(['clipEndSec'])
+          || (track.clipEndSec is number
+            && track.clipEndSec >= 0
+            && track.clipEndSec <= 86400
+            && (!track.keys().hasAny(['clipStartSec'])
+              || track.clipEndSec > track.clipStartSec)))
+        && (!track.keys().hasAny(['artwork'])
+          || (track.artwork is string
+            && track.artwork.size() <= 4096
+            && track.artwork.matches('^https://.*$')))
+        && (!track.keys().hasAny(['badgeStyle'])
+          || track.badgeStyle in ['card', 'pill', 'minimal']);
     }
 
     match /footballChannels/{channelId} {

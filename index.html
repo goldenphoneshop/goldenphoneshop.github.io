@@ -223,6 +223,11 @@
         }
     </script>
     <style>
+        #musicCropperStart, #musicCropperEnd { pointer-events: none; }
+        #musicCropperStart::-webkit-slider-thumb, #musicCropperEnd::-webkit-slider-thumb { pointer-events: auto; }
+        #musicCropperStart::-moz-range-thumb, #musicCropperEnd::-moz-range-thumb { pointer-events: auto; }
+        #musicCropperWindow { min-width: 4px; pointer-events: auto; cursor: grab; transition: left .08s linear, width .08s linear; }
+        #musicCropperWindow:active { cursor: grabbing; }
         body {
             background-color: #0b0f19;
             color: #f3f4f6;
@@ -2080,7 +2085,7 @@
             </div>
             <div data-preview-footer class="border-t border-white/10 bg-[#111318] px-3 pb-3 pt-2">
                 <div id="productPreviewThumbnailStrip" class="mb-2 flex max-w-full gap-2 overflow-x-auto pb-1" aria-label="Selected product media"></div>
-                <button id="postMusicNowPlayingChip" type="button" onclick="toggleEditorMusicPreview()" class="mb-2 hidden max-w-full items-center gap-2 rounded-full border border-gold/30 bg-gold/10 px-3 py-1.5 text-left text-[10px] font-bold text-gold" aria-label="Pause selected soundtrack">
+                <button id="postMusicNowPlayingChip" type="button" onclick="openMusicCropper()" class="mb-2 hidden max-w-full items-center gap-2 rounded-full border border-gold/30 bg-gold/10 px-3 py-1.5 text-left text-[10px] font-bold text-gold" aria-label="Open music cropper">
                     <i class="fa-solid fa-pause"></i>
                     <span class="truncate">Now Playing</span>
                 </button>
@@ -2139,6 +2144,53 @@
                 <div id="productPreviewMusicRows" class="mt-3 max-h-[52vh] space-y-4 overflow-y-auto pb-3"></div>
             </div>
         </section>
+    </div>
+    <div id="musicCropper" class="fixed inset-0 z-[130] hidden bg-black" role="dialog" aria-modal="true" aria-labelledby="musicCropperHeading">
+        <div class="relative mx-auto flex h-full w-full max-w-3xl flex-col overflow-hidden bg-black">
+            <header class="relative z-20 flex h-16 items-center justify-between border-b border-white/10 bg-black/90 px-4">
+                <button type="button" onclick="removeMusicFromCropper()" class="grid h-10 w-10 place-items-center rounded-full bg-white/10 text-white" aria-label="Remove soundtrack"><i class="fa-solid fa-trash"></i></button>
+                <div class="flex items-center gap-2">
+                    <span id="musicCropperAlbum" class="h-9 w-9 overflow-hidden rounded-full border border-white/20 bg-white/10"></span>
+                    <h2 id="musicCropperHeading" class="text-xs font-extrabold text-white">Trim Music</h2>
+                </div>
+                <button type="button" onclick="finishMusicCropper()" class="rounded-full bg-gold px-5 py-2 text-xs font-black text-black">Done</button>
+            </header>
+            <div id="musicCropperStage" class="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+                <div id="musicCropperMediaBackground" class="absolute inset-0 opacity-35"></div>
+                <div class="absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/65"></div>
+                <button id="musicCropperSticker" type="button" class="relative z-10 flex max-w-[82%] touch-none items-center gap-3 rounded-2xl border border-white/25 bg-white/95 p-3 text-left text-black shadow-2xl" aria-label="Drag music sticker">
+                    <span id="musicCropperStickerArt" class="grid h-14 w-14 flex-shrink-0 place-items-center overflow-hidden rounded-xl bg-black/10"><i class="fa-solid fa-music"></i></span>
+                    <span class="min-w-0"><strong id="musicCropperStickerTitle" class="block truncate text-sm"></strong><small id="musicCropperStickerArtist" class="block truncate text-[11px] text-gray-600"></small></span>
+                </button>
+            </div>
+            <div class="space-y-3 border-t border-white/10 bg-[#0f1115] px-4 pb-5 pt-3">
+                <div class="flex items-center justify-center gap-2" role="group" aria-label="Music sticker style">
+                    <button type="button" data-music-badge-style="card" onclick="setMusicBadgeStyle('card')" class="rounded-full bg-white px-3 py-1.5 text-[10px] font-bold text-black">Card</button>
+                    <button type="button" data-music-badge-style="pill" onclick="setMusicBadgeStyle('pill')" class="rounded-full bg-white/10 px-3 py-1.5 text-[10px] font-bold text-gray-300">Pill</button>
+                    <button type="button" data-music-badge-style="minimal" onclick="setMusicBadgeStyle('minimal')" class="rounded-full bg-white/10 px-3 py-1.5 text-[10px] font-bold text-gray-300">Minimal</button>
+                </div>
+                <div class="flex items-center justify-center gap-2">
+                    <button type="button" onclick="setMusicClipDuration(15)" data-music-clip-duration="15" class="rounded-full bg-white/10 px-3 py-1 text-[10px] font-bold text-gray-300">15s</button>
+                    <button type="button" onclick="setMusicClipDuration(30)" data-music-clip-duration="30" class="rounded-full bg-white/10 px-3 py-1 text-[10px] font-bold text-gray-300">30s</button>
+                    <button type="button" onclick="setMusicClipDuration('full')" data-music-clip-duration="full" class="rounded-full bg-white/10 px-3 py-1 text-[10px] font-bold text-gray-300">Full</button>
+                </div>
+                <div class="flex items-center gap-3">
+                    <button id="musicCropperPlay" type="button" onclick="toggleMusicCropperPreview()" class="grid h-10 w-10 flex-shrink-0 place-items-center rounded-full bg-white text-black" aria-label="Play cropped audio"><i class="fa-solid fa-play"></i></button>
+                    <div class="min-w-0 flex-1">
+                        <div id="musicCropperWaveform" class="relative h-14 overflow-hidden rounded-xl border border-white/15 bg-white/5">
+                            <div id="musicCropperWaveBars" class="absolute inset-x-2 inset-y-0 flex items-center justify-between gap-px opacity-60"></div>
+                            <div id="musicCropperWindow" class="pointer-events-none absolute bottom-0 top-0 rounded-lg border-2 border-gold bg-gold/15"></div>
+                            <input id="musicCropperStart" type="range" min="0" max="30" step="0.1" value="0" aria-label="Audio clip start" oninput="updateMusicCropRange('start', this.value)" class="absolute inset-0 w-full cursor-ew-resize opacity-70 accent-gold">
+                            <input id="musicCropperEnd" type="range" min="0" max="30" step="0.1" value="30" aria-label="Audio clip end" oninput="updateMusicCropRange('end', this.value)" class="absolute inset-0 w-full cursor-ew-resize opacity-70 accent-gold">
+                        </div>
+                        <div class="mt-1 flex items-center justify-between text-[10px] font-bold text-gray-400">
+                            <span id="musicCropperTime">0:00 – 0:30</span>
+                            <span id="musicCropperTotal">0:30</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
     <div id="productEmojiSheet" class="fixed inset-0 z-[121] hidden items-end bg-black/70 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-labelledby="productEmojiHeading">
         <section class="flex max-h-[88vh] w-full max-w-xl flex-col overflow-hidden rounded-t-2xl border border-white/15 bg-[#17191d] sm:rounded-2xl">
@@ -2883,6 +2935,10 @@
         let productMusicDefaultLoaded = false;
         let editorMusicPreviewTrack = null;
         let musicAudioContext = null;
+        let musicCropperTrack = null;
+        let musicCropperAudio = null;
+        let musicCropperPreviewing = false;
+        const musicVideoSync = new WeakMap();
         const musicPickerSources = new Map();
         const MAX_PROFILE_PHOTO_BYTES = 5 * 1024 * 1024;
         let searchQuery = '';
@@ -5707,6 +5763,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     }
                     else element.alt = 'Group post media';
                     target.appendChild(element);
+                    if (item.type === 'video') bindVideoMusicSync(element, musicTrack);
                 } catch (error) { console.error('Unable to load group media.', error); }
             }
         }
@@ -6122,7 +6179,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             musicPickerSources.set(postEditorMusicPickerId(), 'curated');
             document.getElementById('postEditorMusicSheet').classList.add('hidden');
             document.getElementById('postEditorMusicSheet').classList.remove('flex');
-            playPostEditorAttachedTrack();
+            openMusicCropper(postEditorMusicTrack);
         }
 
         async function publishPostMediaEditor() {
@@ -6739,6 +6796,13 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 return;
             }
             container.innerHTML = posts.map(renderCommunityPostCard).join('');
+            posts.forEach(post => {
+                const card = container.querySelector(
+                    `[data-community-post-id="${CSS.escape(post.id)}"]`
+                );
+                card?.querySelectorAll('video').forEach(video =>
+                    bindVideoMusicSync(video, post.musicTrack));
+            });
             posts.forEach(post => {
                 subscribeToCommunityPostLikes(post.id);
                 const form = [...container.querySelectorAll('form[data-post-id]')]
@@ -8890,6 +8954,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             } else if (!url) {
                 return { musicTrack: null, storageRef: null };
             }
+            const selectedTrack = postEditorKind && postEditorKind !== 'product'
+                ? postEditorMusicTrack
+                : editorMusicPreviewTrack;
+            const clipStartSec = Math.max(0, Number(selectedTrack?.clipStartSec) || 0);
+            const clipEndSec = Number(selectedTrack?.clipEndSec);
             return {
                 musicTrack: {
                     title: titleInput.value.trim().slice(0, 80) ||
@@ -8897,7 +8966,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     artist: artistInput.value.trim().slice(0, 80),
                     url,
                     sourceType: resolvedSource,
-                    muteOriginalAudio
+                    muteOriginalAudio,
+                    ...(Number.isFinite(clipStartSec) ? { clipStartSec } : {}),
+                    ...(Number.isFinite(clipEndSec) && clipEndSec > clipStartSec
+                        ? { clipEndSec } : {}),
+                    ...(selectedTrack?.artwork && /^https:\/\//i.test(selectedTrack.artwork)
+                        ? { artwork: selectedTrack.artwork.slice(0, 4096) } : {}),
+                    ...(['card', 'pill', 'minimal'].includes(selectedTrack?.badgeStyle)
+                        ? { badgeStyle: selectedTrack.badgeStyle } : {})
                 },
                 storageRef
             };
@@ -8915,7 +8991,27 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         function togglePostMusic(button) {
             const url = String(button.dataset.musicUrl || '');
+            const clipStartSec = Math.max(0, Number(button.dataset.clipStart) || 0);
+            const clipEndSec = Number(button.dataset.clipEnd);
             if (!/^https:\/\//i.test(url) && !isSynthMusicUrl(url)) return;
+            const relatedVideo = button.closest('article')?.querySelector('video') ||
+                (button.id === 'storyViewerMusic'
+                    ? document.querySelector('#storyViewerMedia video')
+                    : null);
+            if (relatedVideo) {
+                const track = {
+                    url,
+                    clipStartSec,
+                    ...(Number.isFinite(clipEndSec) && clipEndSec > clipStartSec
+                        ? { clipEndSec } : {})
+                };
+                if (relatedVideo.paused || relatedVideo.ended) {
+                    playVideoWithMusic(relatedVideo, track);
+                } else {
+                    relatedVideo.pause();
+                }
+                return;
+            }
             if (currentPostMusicButton === button && currentPostMusicAudio) {
                 if (currentPostMusicAudio.paused) {
                     currentPostMusicAudio.play().then(() => {
@@ -8932,6 +9028,21 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const player = isSynthMusicUrl(url)
                 ? createSynthMusicPlayer(url.slice('synth:'.length))
                 : Object.assign(new Audio(url), { loop: true });
+            if (player.currentTime !== undefined) {
+                const seekToClipStart = () => {
+                    try { player.currentTime = clipStartSec; } catch (error) {}
+                };
+                if (player.readyState > 0) seekToClipStart();
+                else player.addEventListener('loadedmetadata', seekToClipStart, { once: true });
+                if (Number.isFinite(clipEndSec) && clipEndSec > clipStartSec) {
+                    player.addEventListener('timeupdate', () => {
+                        if (player.currentTime >= clipEndSec) {
+                            player.currentTime = clipStartSec;
+                            if (!player.paused) player.play().catch(() => {});
+                        }
+                    });
+                }
+            }
             currentPostMusicAudio = player;
             currentPostMusicButton = button;
             button.innerHTML = '<i class="fa-solid fa-pause mr-1"></i><span>Pause soundtrack</span>';
@@ -8943,6 +9054,98 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             player.addEventListener?.('ended', stopPostMusic, { once: true });
         }
 
+        function bindVideoMusicSync(video, track, options = {}) {
+            if (!video || !track?.url || (!/^https:\/\//i.test(track.url) &&
+                !isSynthMusicUrl(track.url))) return;
+            musicVideoSync.get(video)?.destroy?.();
+            let audio = isSynthMusicUrl(track.url)
+                ? createSynthMusicPlayer(track.url.slice('synth:'.length))
+                : new Audio(track.url);
+            const start = Math.max(0, Number(track.clipStartSec) || 0);
+            const end = Number(track.clipEndSec);
+            const hasEnd = Number.isFinite(end) && end > start;
+            let starting = false;
+            let active = true;
+
+            const seekAudioToVideo = () => {
+                if (audio.currentTime === undefined) return;
+                const duration = hasEnd ? end - start : Number(audio.duration) - start;
+                const offset = Number.isFinite(duration) && duration > 0
+                    ? Number(video.currentTime || 0) % duration
+                    : 0;
+                try { audio.currentTime = start + offset; } catch (error) {}
+            };
+            const playAudio = async () => {
+                if (!active || video.paused || video.ended || starting) return;
+                try {
+                    starting = true;
+                    if (audio.currentTime === undefined) {
+                        await audio.play();
+                    } else {
+                        seekAudioToVideo();
+                        await audio.play();
+                    }
+                } catch (error) {
+                    console.warn('Synced soundtrack needs another tap to play.', error);
+                } finally {
+                    starting = false;
+                }
+            };
+            const loop = () => {
+                if (!active || video.paused || video.ended || audio.currentTime === undefined) return;
+                if (hasEnd && audio.currentTime >= end) {
+                    audio.currentTime = start;
+                    audio.play().catch(() => {});
+                }
+            };
+            const onPlay = () => {
+                if (audio.currentTime !== undefined && options.resetOnPlay !== false) {
+                    try { video.currentTime = 0; } catch (error) {}
+                }
+                playAudio();
+            };
+            const onPause = () => { audio.pause(); };
+            const onSeeking = () => { if (video.paused) seekAudioToVideo(); else playAudio(); };
+            const onEnded = () => {
+                audio.pause();
+                if (audio.currentTime !== undefined) {
+                    try { audio.currentTime = start; } catch (error) {}
+                }
+            };
+            video.addEventListener('play', onPlay);
+            video.addEventListener('pause', onPause);
+            video.addEventListener('ended', onEnded);
+            video.addEventListener('seeking', onSeeking);
+            audio.addEventListener?.('timeupdate', loop);
+            audio.addEventListener?.('ended', () => {
+                if (!active || video.paused || video.ended) return;
+                seekAudioToVideo();
+                audio.play().catch(() => {});
+            });
+            const destroy = () => {
+                active = false;
+                audio.pause();
+                video.removeEventListener('play', onPlay);
+                video.removeEventListener('pause', onPause);
+                video.removeEventListener('ended', onEnded);
+                video.removeEventListener('seeking', onSeeking);
+                audio = null;
+            };
+            musicVideoSync.set(video, { destroy, audio, track });
+            if (!video.paused) playAudio();
+        }
+
+        async function playVideoWithMusic(video, track) {
+            if (!video) return;
+            bindVideoMusicSync(video, track);
+            try {
+                video.currentTime = 0;
+                video.play();
+            } catch (error) {
+                showToast('Tap Play on the video to start the soundtrack.', 'info');
+            }
+        }
+
         function renderPostMusicControl(track) {
             if (!track?.url) {
                 return track?.muteOriginalAudio
@@ -8950,7 +9153,15 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     : '';
             }
             const label = [track.title, track.artist].filter(Boolean).join(' · ');
-            return `<button type="button" class="post-music-control" onclick="event.stopPropagation(); togglePostMusic(this)" data-music-url="${escapeHtml(track.url)}" title="${escapeHtml(label)}"><i class="fa-solid fa-play mr-1"></i><span>${escapeHtml(label || 'Play soundtrack')}</span></button>`;
+            const style = track.badgeStyle === 'minimal'
+                ? 'border-transparent bg-black/60 text-white backdrop-blur'
+                : track.badgeStyle === 'pill'
+                    ? 'rounded-full border-white/20 bg-white/90 text-black'
+                    : 'rounded-xl border-white/20 bg-darkBg/90 text-white';
+            const artwork = track.artwork && /^https:\/\//i.test(track.artwork)
+                ? `<img src="${escapeHtml(track.artwork)}" alt="" class="h-6 w-6 rounded object-cover">`
+                : '';
+            return `<button type="button" class="post-music-control ${style}" onclick="event.stopPropagation(); togglePostMusic(this)" data-music-url="${escapeHtml(track.url)}" data-clip-start="${Number(track.clipStartSec) || 0}" data-clip-end="${Number(track.clipEndSec) || ''}" title="${escapeHtml(label)}">${artwork}<i class="fa-solid fa-play mr-1"></i><span>${escapeHtml(label || 'Play soundtrack')}</span></button>`;
         }
 
         function subscribeActiveStories() {
@@ -9293,9 +9504,15 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const track = story.musicTrack;
             music.classList.toggle('hidden', !track?.url);
             music.dataset.musicUrl = track?.url || '';
+            music.dataset.clipStart = String(Number(track?.clipStartSec) || 0);
+            music.dataset.clipEnd = Number(track?.clipEndSec) > 0
+                ? String(track.clipEndSec) : '';
             music.querySelector('span').textContent =
                 [track?.title || story.musicLabel, track?.artist].filter(Boolean).join(' · ');
-            if (media.tagName === 'VIDEO') media.muted = track?.muteOriginalAudio === true;
+            if (media.tagName === 'VIDEO') {
+                media.muted = track?.muteOriginalAudio === true;
+                bindVideoMusicSync(media, track);
+            }
             document.getElementById('storyViewerCounter').textContent =
                 `${storyViewerIndex + 1} / ${storyViewerItems.length}`;
             const interactionForm = document.getElementById('storyInteractionForm');
@@ -13244,6 +13461,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 media.muted = document.querySelector('#productMusicPicker [data-music-mute]')?.checked === true;
             }
             stage.prepend(media);
+            if (file.type.startsWith('video/') &&
+                (postEditorMusicTrack?.url || editorMusicPreviewTrack?.url)) {
+                bindVideoMusicSync(
+                    media,
+                    postEditorMusicTrack || editorMusicPreviewTrack,
+                    { resetOnPlay: true }
+                );
+            }
             document.getElementById('productPreviewTitle').value =
                 postEditorKind && postEditorKind !== 'product'
                     ? postEditorKind === 'community'
@@ -13607,30 +13832,26 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             previewAudio.play().catch(error =>
                 console.warn('Device audio preview needs a manual play action in this browser.', error));
 
+            const uploadedTrack = {
+                title: trackTitle.slice(0, 80),
+                artist: 'Local audio',
+                url: deviceMusicPreviewUrl,
+                sourceType: 'upload',
+                muteOriginalAudio: document.getElementById('productPreviewMuteToggle').checked
+            };
             if (postEditorKind && postEditorKind !== 'product') {
                 stopPostEditorAttachedAudio();
-                postEditorMusicTrack = {
-                    title: trackTitle.slice(0, 80),
-                    artist: 'Local audio',
-                    url: deviceMusicPreviewUrl,
-                    sourceType: 'upload',
-                    muteOriginalAudio: document.getElementById('productPreviewMuteToggle').checked
-                };
+                postEditorMusicTrack = uploadedTrack;
                 document.getElementById('postEditorMute').checked = postEditorMusicTrack.muteOriginalAudio;
+            } else {
+                editorMusicPreviewTrack = uploadedTrack;
             }
             const rows = document.getElementById('postEditorMusicRows');
             if (rows) {
                 const sizeLabel = `${(file.size / (1024 * 1024)).toFixed(1)} MB`;
                 rows.innerHTML = `<div class="flex items-center gap-2 rounded-xl border border-gold/30 bg-gold/10 p-3"><span class="grid h-9 w-9 place-items-center rounded-lg bg-gold/20 text-gold"><i class="fa-solid fa-file-audio"></i></span><span class="min-w-0 flex-1"><strong class="block truncate text-xs text-white">${escapeHtml(file.name)}</strong><span class="text-[10px] text-gray-400">Attached from this device · ${sizeLabel}</span></span><i class="fa-solid fa-check text-gold"></i></div>`;
             }
-            startEditorMusicPreview(postEditorMusicTrack || {
-                title: trackTitle.slice(0, 80),
-                artist: 'Local audio',
-                url: deviceMusicPreviewUrl,
-                sourceType: 'upload',
-                muteOriginalAudio: document.getElementById('productPreviewMuteToggle').checked
-            });
-            showToast(`${file.name} selected. It will upload when you publish.`, 'success');
+            openMusicCropper(uploadedTrack);
         }
 
         function openProductPreviewMusic() {
@@ -13648,6 +13869,317 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 !productMusicSearchLoading) {
                 loadProductMusicSearch('afrobeats', true);
             }
+        }
+
+        function formatMusicTime(value) {
+            const seconds = Math.max(0, Math.floor(Number(value) || 0));
+            return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+        }
+
+        function getActiveEditorVideo() {
+            return document.querySelector('#productMediaPreviewStage video');
+        }
+
+        function setMusicCropperStickerStyle(style) {
+            const sticker = document.getElementById('musicCropperSticker');
+            if (!sticker) return;
+            sticker.className = style === 'pill'
+                ? 'relative z-10 flex max-w-[82%] touch-none items-center gap-2 rounded-full border border-white/25 bg-white/95 py-2 pl-2 pr-4 text-left text-black shadow-2xl'
+                : style === 'minimal'
+                    ? 'relative z-10 flex max-w-[82%] touch-none items-center gap-2 rounded-lg bg-black/55 px-3 py-2 text-left text-white shadow-2xl backdrop-blur'
+                    : 'relative z-10 flex max-w-[82%] touch-none items-center gap-3 rounded-2xl border border-white/25 bg-white/95 p-3 text-left text-black shadow-2xl';
+            document.querySelectorAll('[data-music-badge-style]').forEach(button => {
+                const active = button.dataset.musicBadgeStyle === style;
+                button.classList.toggle('bg-white', active);
+                button.classList.toggle('text-black', active);
+                button.classList.toggle('bg-white/10', !active);
+                button.classList.toggle('text-gray-300', !active);
+            });
+            sticker.querySelector('#musicCropperStickerArt').classList.toggle('hidden', style === 'minimal');
+        }
+
+        function updateMusicCropVisuals() {
+            if (!musicCropperTrack) return;
+            const start = Math.max(0, Number(musicCropperTrack.clipStartSec) || 0);
+            const total = Math.max(start + 0.5, Number(musicCropperTrack.durationSec) || 30);
+            const end = Math.min(total, Math.max(start + 0.5, Number(
+                musicCropperTrack.clipEndSec ?? total
+            )));
+            musicCropperTrack.clipStartSec = start;
+            musicCropperTrack.clipEndSec = end;
+            const startInput = document.getElementById('musicCropperStart');
+            const endInput = document.getElementById('musicCropperEnd');
+            startInput.max = String(total);
+            endInput.max = String(total);
+            startInput.value = String(start);
+            endInput.value = String(end);
+            const windowEl = document.getElementById('musicCropperWindow');
+            windowEl.style.left = `${start / total * 100}%`;
+            windowEl.style.width = `${Math.max(1, (end - start) / total * 100)}%`;
+            document.getElementById('musicCropperTime').textContent =
+                `${formatMusicTime(start)} – ${formatMusicTime(end)}`;
+            document.getElementById('musicCropperTotal').textContent = formatMusicTime(total);
+        }
+
+        async function openMusicCropper(track = null) {
+            const selected = track || postEditorMusicTrack || editorMusicPreviewTrack;
+            if (!selected?.url) return showToast('Choose a song first.', 'info');
+            stopProductMusicPreview();
+            musicCropperTrack = {
+                ...selected,
+                artwork: selected.artwork || '',
+                clipStartSec: Number(selected.clipStartSec) || 0,
+                clipEndSec: Number(selected.clipEndSec) || 0,
+                badgeStyle: selected.badgeStyle || 'card'
+            };
+            const cropper = document.getElementById('musicCropper');
+            document.getElementById('musicCropperStickerTitle').textContent =
+                selected.title || 'Selected soundtrack';
+            document.getElementById('musicCropperStickerArtist').textContent =
+                selected.artist || '';
+            const artwork = selected.artwork && /^https:\/\//i.test(selected.artwork)
+                ? `<img src="${escapeHtml(selected.artwork)}" alt="" class="h-full w-full object-cover">`
+                : '<i class="fa-solid fa-music"></i>';
+            document.getElementById('musicCropperStickerArt').innerHTML = artwork;
+            document.getElementById('musicCropperAlbum').innerHTML = artwork;
+            const background = document.getElementById('musicCropperMediaBackground');
+            const previewMedia = getActiveEditorVideo() || document.querySelector('#productMediaPreviewStage img');
+            background.replaceChildren();
+            if (previewMedia) {
+                const clone = previewMedia.cloneNode();
+                clone.removeAttribute('controls');
+                clone.className = 'h-full w-full object-cover blur-sm';
+                if (clone.tagName === 'VIDEO') {
+                    clone.muted = true;
+                    clone.currentTime = previewMedia.currentTime;
+                }
+                background.appendChild(clone);
+            }
+            document.getElementById('musicCropperWaveBars').innerHTML =
+                Array.from({ length: 58 }, (_, index) =>
+                    `<i class="w-1 flex-1 rounded-full bg-white" style="height:${18 + ((index * 37) % 78)}%"></i>`
+                ).join('');
+            setMusicCropperStickerStyle(musicCropperTrack.badgeStyle);
+            const video = getActiveEditorVideo();
+            const fallbackDuration = video?.duration && Number.isFinite(video.duration)
+                ? video.duration : 30;
+            musicCropperTrack.durationSec = musicCropperTrack.durationSec || fallbackDuration;
+            if (!musicCropperTrack.clipEndSec) {
+                musicCropperTrack.clipEndSec = musicCropperTrack.durationSec;
+            }
+            updateMusicCropVisuals();
+            cropper.classList.remove('hidden');
+            cropper.classList.add('flex');
+            if (!isSynthMusicUrl(selected.url)) {
+                stopMusicPlayer(musicCropperAudio);
+                musicCropperAudio = new Audio(selected.url);
+                musicCropperAudio.preload = 'metadata';
+                musicCropperAudio.addEventListener('loadedmetadata', () => {
+                    if (Number.isFinite(musicCropperAudio.duration)) {
+                        musicCropperTrack.durationSec = musicCropperAudio.duration;
+                        if (!selected.clipEndSec) musicCropperTrack.clipEndSec =
+                            musicCropperAudio.duration;
+                        updateMusicCropVisuals();
+                    }
+                }, { once: true });
+            } else {
+                stopMusicPlayer(musicCropperAudio);
+                musicCropperAudio = createSynthMusicPlayer(
+                    selected.url.slice('synth:'.length)
+                );
+            }
+            bindMusicCropperStickerDrag();
+            bindMusicCropperWindowDrag();
+        }
+
+        function closeMusicCropper() {
+            stopMusicPlayer(musicCropperAudio);
+            musicCropperAudio = null;
+            musicCropperPreviewing = false;
+            document.getElementById('musicCropper').classList.add('hidden');
+            document.getElementById('musicCropper').classList.remove('flex');
+            document.querySelector('#musicCropperPlay i').className = 'fa-solid fa-play';
+        }
+
+        function removeMusicFromCropper() {
+            closeMusicCropper();
+            clearDeviceAudioPreview();
+            stopProductMusicPreview();
+            stopPostEditorAttachedAudio();
+            postEditorMusicTrack = null;
+            editorMusicPreviewTrack = null;
+            const picker = document.getElementById(postEditorMusicPickerId());
+            picker?.querySelector('[data-music-file]') && (picker.querySelector('[data-music-file]').value = '');
+            picker?.querySelector('[data-music-url]') && (picker.querySelector('[data-music-url]').value = '');
+            updateEditorMusicChip();
+            showToast('Soundtrack removed.', 'info');
+        }
+
+        function syncCropperTrackToPickers() {
+            if (!musicCropperTrack) return;
+            const pickerId = postEditorMusicPickerId();
+            const picker = document.getElementById(pickerId);
+            if (picker) {
+                picker.querySelector('[data-music-title]').value = musicCropperTrack.title || '';
+                picker.querySelector('[data-music-artist]').value = musicCropperTrack.artist || '';
+            }
+            musicCropperTrack.clipStartSec = Number(musicCropperTrack.clipStartSec) || 0;
+            musicCropperTrack.clipEndSec = Number(musicCropperTrack.clipEndSec) ||
+                musicCropperTrack.durationSec;
+            if (postEditorKind && postEditorKind !== 'product') {
+                postEditorMusicTrack = { ...musicCropperTrack, durationSec: undefined };
+            }
+            editorMusicPreviewTrack = { ...musicCropperTrack, durationSec: undefined };
+        }
+
+        function finishMusicCropper() {
+            if (!musicCropperTrack) return;
+            syncCropperTrackToPickers();
+            const track = { ...musicCropperTrack, durationSec: undefined };
+            closeMusicCropper();
+            updateEditorMusicChip();
+            const video = getActiveEditorVideo();
+            if (video) {
+                playVideoWithMusic(video, track);
+            } else {
+                startEditorMusicPreview(track, true);
+            }
+            showToast('Music crop saved to this edit.', 'success');
+        }
+
+        function updateMusicCropRange(which, value) {
+            if (!musicCropperTrack) return;
+            const total = Number(musicCropperTrack.durationSec) || 30;
+            let start = Number(musicCropperTrack.clipStartSec) || 0;
+            let end = Number(musicCropperTrack.clipEndSec) || total;
+            if (which === 'start') start = Math.min(Number(value), end - 0.5);
+            else end = Math.max(Number(value), start + 0.5);
+            musicCropperTrack.clipStartSec = Math.max(0, start);
+            musicCropperTrack.clipEndSec = Math.min(total, end);
+            updateMusicCropVisuals();
+            if (musicCropperAudio && musicCropperAudio.currentTime !== undefined) {
+                musicCropperAudio.currentTime = which === 'start'
+                    ? musicCropperTrack.clipStartSec
+                    : musicCropperTrack.clipEndSec - 0.05;
+            }
+        }
+
+        function setMusicClipDuration(seconds) {
+            if (!musicCropperTrack) return;
+            const total = Number(musicCropperTrack.durationSec) || 30;
+            const start = Math.min(Number(musicCropperTrack.clipStartSec) || 0,
+                Math.max(0, total - 0.5));
+            musicCropperTrack.clipEndSec = seconds === 'full'
+                ? total : Math.min(total, start + Number(seconds));
+            document.querySelectorAll('[data-music-clip-duration]').forEach(button =>
+                button.classList.toggle('bg-white',
+                    button.dataset.musicClipDuration === String(seconds)));
+            updateMusicCropVisuals();
+            if (musicCropperAudio?.currentTime !== undefined) {
+                musicCropperAudio.currentTime = start;
+            }
+        }
+
+        function setMusicBadgeStyle(style) {
+            if (!musicCropperTrack) return;
+            musicCropperTrack.badgeStyle = style;
+            setMusicCropperStickerStyle(style);
+        }
+
+        function toggleMusicCropperPreview() {
+            if (!musicCropperAudio || !musicCropperTrack) return;
+            const start = Number(musicCropperTrack.clipStartSec) || 0;
+            const end = Number(musicCropperTrack.clipEndSec) ||
+                Number(musicCropperTrack.durationSec) || 30;
+            const button = document.querySelector('#musicCropperPlay i');
+            if (!musicCropperAudio.paused) {
+                musicCropperAudio.pause();
+                musicCropperPreviewing = false;
+                button.className = 'fa-solid fa-play';
+                return;
+            }
+            if (musicCropperAudio.currentTime < start ||
+                musicCropperAudio.currentTime >= end) {
+                if (musicCropperAudio.currentTime !== undefined) {
+                    musicCropperAudio.currentTime = start;
+                }
+            }
+            musicCropperPreviewing = true;
+            if (!musicCropperAudio._cropBound) {
+                musicCropperAudio.addEventListener('timeupdate', () => {
+                    if (!musicCropperPreviewing) return;
+                    const currentStart = Number(musicCropperTrack?.clipStartSec) || 0;
+                    const currentEnd = Number(musicCropperTrack?.clipEndSec) ||
+                        Number(musicCropperTrack?.durationSec) || 30;
+                    if (musicCropperAudio.currentTime >= currentEnd) {
+                        musicCropperAudio.currentTime = currentStart;
+                        musicCropperAudio.play().catch(() => {});
+                    }
+                });
+                musicCropperAudio.addEventListener('ended', () => {
+                    if (!musicCropperPreviewing) return;
+                    musicCropperAudio.currentTime = musicCropperTrack.clipStartSec || 0;
+                    musicCropperAudio.play().catch(() => {});
+                });
+                musicCropperAudio._cropBound = true;
+            }
+            musicCropperAudio.play().then(() => {
+                button.className = 'fa-solid fa-pause';
+            }).catch(() => showToast('Tap play again to start the music.', 'info'));
+        }
+
+        function bindMusicCropperStickerDrag() {
+            const sticker = document.getElementById('musicCropperSticker');
+            if (sticker.dataset.dragBound === 'true') return;
+            sticker.dataset.dragBound = 'true';
+            let drag = null;
+            sticker.addEventListener('pointerdown', event => {
+                drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY,
+                    left: sticker.offsetLeft, top: sticker.offsetTop };
+                sticker.style.position = 'absolute';
+                sticker.setPointerCapture(event.pointerId);
+            });
+            sticker.addEventListener('pointermove', event => {
+                if (!drag || event.pointerId !== drag.pointerId) return;
+                const parent = sticker.parentElement.getBoundingClientRect();
+                sticker.style.left = `${Math.max(8, Math.min(parent.width - sticker.offsetWidth - 8,
+                    drag.left + event.clientX - drag.x))}px`;
+                sticker.style.top = `${Math.max(8, Math.min(parent.height - sticker.offsetHeight - 8,
+                    drag.top + event.clientY - drag.y))}px`;
+            });
+            sticker.addEventListener('pointerup', () => { drag = null; });
+            sticker.addEventListener('pointercancel', () => { drag = null; });
+        }
+
+        function bindMusicCropperWindowDrag() {
+            const windowEl = document.getElementById('musicCropperWindow');
+            if (windowEl.dataset.dragBound === 'true') return;
+            windowEl.dataset.dragBound = 'true';
+            let drag = null;
+            windowEl.addEventListener('pointerdown', event => {
+                if (!musicCropperTrack) return;
+                drag = {
+                    pointerId: event.pointerId,
+                    x: event.clientX,
+                    start: Number(musicCropperTrack.clipStartSec) || 0,
+                    end: Number(musicCropperTrack.clipEndSec) ||
+                        Number(musicCropperTrack.durationSec) || 30
+                };
+                windowEl.setPointerCapture(event.pointerId);
+            });
+            windowEl.addEventListener('pointermove', event => {
+                if (!drag || event.pointerId !== drag.pointerId) return;
+                const waveform = document.getElementById('musicCropperWaveform').getBoundingClientRect();
+                const total = Number(musicCropperTrack.durationSec) || 30;
+                const length = drag.end - drag.start;
+                const delta = (event.clientX - drag.x) / Math.max(1, waveform.width) * total;
+                const start = Math.max(0, Math.min(total - length, drag.start + delta));
+                musicCropperTrack.clipStartSec = start;
+                musicCropperTrack.clipEndSec = start + length;
+                updateMusicCropVisuals();
+            });
+            windowEl.addEventListener('pointerup', () => { drag = null; });
+            windowEl.addEventListener('pointercancel', () => { drag = null; });
         }
 
         function stopProductMusicPreview() {
@@ -13685,11 +14217,34 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             editorMusicPreviewTrack = {
                 title: track.title || 'Selected soundtrack',
                 artist: track.artist || '',
-                url: track.url
+                url: track.url,
+                artwork: track.artwork || '',
+                clipStartSec: Number(track.clipStartSec) || 0,
+                clipEndSec: Number(track.clipEndSec) || 0,
+                badgeStyle: track.badgeStyle || 'card',
+                sourceType: track.sourceType || 'url',
+                muteOriginalAudio: track.muteOriginalAudio === true
             };
             const player = isSynthMusicUrl(track.url)
                 ? createSynthMusicPlayer(track.url.slice('synth:'.length))
                 : Object.assign(new Audio(track.url), { loop: true });
+            if (player.currentTime !== undefined) {
+                const clipStartSec = Math.max(0, Number(track.clipStartSec) || 0);
+                const clipEndSec = Number(track.clipEndSec);
+                const seekStart = () => {
+                    try { player.currentTime = clipStartSec; } catch (error) {}
+                };
+                if (player.readyState > 0) seekStart();
+                else player.addEventListener('loadedmetadata', seekStart, { once: true });
+                if (Number.isFinite(clipEndSec) && clipEndSec > clipStartSec) {
+                    player.addEventListener('timeupdate', () => {
+                        if (player.currentTime >= clipEndSec) {
+                            player.currentTime = clipStartSec;
+                            if (!player.paused) player.play().catch(() => {});
+                        }
+                    });
+                }
+            }
             previewMusicAudio = player;
             previewMusicButton = null;
             player.play().then(updateEditorMusicChip).catch(error => {
@@ -13698,6 +14253,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             });
             player.addEventListener?.('ended', updateEditorMusicChip, { once: true });
             updateEditorMusicChip();
+            const video = getActiveEditorVideo();
+            if (video) bindVideoMusicSync(video, editorMusicPreviewTrack);
         }
 
         function toggleEditorMusicPreview() {
@@ -13719,7 +14276,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         function useDeviceAudioFromSheet() {
             const track = postEditorMusicTrack || editorMusicPreviewTrack;
             closeProductPreviewMusic();
-            startEditorMusicPreview(track);
+            openMusicCropper(track);
         }
 
         function closeProductPreviewMusic() {
@@ -13789,8 +14346,6 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (postEditorKind && postEditorKind !== 'product') {
                 selectPostEditorTrack(index);
                 closeProductPreviewMusic();
-                startEditorMusicPreview(postEditorMusicTrack);
-                showToast(`${track.title} added to this post.`, 'success');
                 return;
             }
             clearDeviceAudioPreview();
@@ -13803,8 +14358,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             musicPickerSources.set('productMusicPicker', 'curated');
             picker.dispatchEvent(new Event('change', { bubbles: true }));
             closeProductPreviewMusic();
-            startEditorMusicPreview(track);
-            showToast(`${track.title} added to this product draft.`, 'success');
+            editorMusicPreviewTrack = { ...track, sourceType: 'curated' };
+            openMusicCropper(editorMusicPreviewTrack);
         }
 
         function previewProductSearchTrack(trackId, button) {
@@ -13857,6 +14412,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 title: track.title.slice(0, 80),
                 artist: track.artist.slice(0, 80),
                 url: track.previewUrl,
+                artwork: track.artwork || '',
+                durationSec: Number(track.duration) / 1000 || 30,
                 sourceType: 'url',
                 muteOriginalAudio: document.getElementById('productPreviewMuteToggle').checked
             };
@@ -13864,8 +14421,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 postEditorMusicTrack = selectedTrack;
             }
             closeProductPreviewMusic();
-            startEditorMusicPreview(selectedTrack);
-            showToast(`${track.title} added to this ${postEditorKind || 'product'} draft.`, 'success');
+            openMusicCropper(selectedTrack);
         }
 
         function toggleStarProductTrack(index) {
