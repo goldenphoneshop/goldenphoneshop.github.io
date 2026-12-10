@@ -401,6 +401,7 @@
     let selectedFootballChannelMembership = null;
     const footballChannelMemberships = new Map();
     let officialVideoDocs = [];
+    let activeOfficialVideo = null;
     let officialVideoUnsubscribe = null;
     let footballChannelPostDocs = [];
     let footballChannelChatDocs = [];
@@ -1956,8 +1957,9 @@
       officialStageVideo.classList.toggle("hidden", !showingVideo);
       if (isPrematch && !showingVideo) renderPrematchCard();
       else { clearInterval(kickoffTimer); kickoffTimer = null; }
-      if (activeStageTab === "video" && selectedMatch && !officialVideoAvailable) {
-        officialStageVideo.innerHTML = "";
+      if (activeStageTab === "video" && activeOfficialVideo &&
+          !officialStageVideo.firstElementChild) {
+        playOfficialVideo(activeOfficialVideo, false);
       }
       renderDemoStageAvailability();
     }
@@ -2920,6 +2922,7 @@
 
     function playOfficialVideo(video) {
       if (!video) return;
+      activeOfficialVideo = { ...video };
       activeStageTab = "video";
       const youtubeId = youtubeOfficialVideoId(video.youtubeUrl || video.videoUrl || "");
       officialStageVideo.innerHTML = youtubeId
