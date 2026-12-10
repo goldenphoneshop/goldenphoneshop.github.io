@@ -272,8 +272,21 @@ service cloud.firestore {
           && (request.resource.data.videoUrl.size() == 0
             || request.resource.data.videoUrl.matches('^https://.*\\.(mp4|webm)(\\?.*)?$'))
           && request.resource.data.createdAt == request.time;
-        allow update: if false;
-        allow delete: if footballChannelAdmin(channelId);
+        allow update: if signedIn()
+          && (resource.data.authorUid == request.auth.uid
+            || footballChannelAdmin(channelId))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'text', 'edited', 'editedAt', 'editedBy'
+          ])
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 2000
+          && request.resource.data.edited == true
+          && request.resource.data.editedAt == request.time
+          && request.resource.data.editedBy == request.auth.uid;
+        allow delete: if signedIn()
+          && (resource.data.authorUid == request.auth.uid
+            || footballChannelAdmin(channelId));
 
         match /reactions/{uid} {
           allow read: if true;
