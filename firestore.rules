@@ -53,6 +53,47 @@ service cloud.firestore {
       allow update: if false;
     }
 
+    match /footballOfficialVideos/{videoId} {
+      allow read: if true;
+      allow create: if verifiedAccount()
+        && request.resource.data.keys().hasOnly([
+          'title', 'teams', 'league', 'matchDate', 'youtubeUrl',
+          'videoUrl', 'thumbnailUrl', 'authorUid', 'authorName', 'createdAt'
+        ])
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.authorName is string
+        && request.resource.data.authorName.size() <= 120
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 120
+        && request.resource.data.teams is string
+        && request.resource.data.teams.size() <= 160
+        && request.resource.data.league is string
+        && request.resource.data.league.size() <= 100
+        && request.resource.data.matchDate is string
+        && request.resource.data.matchDate.size() <= 10
+        && request.resource.data.youtubeUrl is string
+        && request.resource.data.youtubeUrl.size() <= 2048
+        && request.resource.data.videoUrl is string
+        && request.resource.data.videoUrl.size() <= 4096
+        && request.resource.data.thumbnailUrl is string
+        && request.resource.data.thumbnailUrl.size() <= 4096
+        && (request.resource.data.youtubeUrl.size() > 0
+          || request.resource.data.videoUrl.size() > 0)
+        && (request.resource.data.youtubeUrl.size() == 0
+          || request.resource.data.youtubeUrl.matches(
+            '^https://(www\\\\.)?(youtube\\\\.com|youtu\\\\.be)/.*$'
+          ))
+        && (request.resource.data.videoUrl.size() == 0
+          || request.resource.data.videoUrl.matches('^https://.*$'))
+        && (request.resource.data.thumbnailUrl.size() == 0
+          || request.resource.data.thumbnailUrl.matches('^https://.*$'))
+        && request.resource.data.createdAt == request.time;
+      allow delete: if ownerAdmin()
+        || (verifiedAccount() && resource.data.authorUid == request.auth.uid);
+      allow update: if false;
+    }
+
     function joinedFootballChannel(channelId) {
       return signedIn()
         && exists(/databases/$(database)/documents/footballChannels/$(channelId)/members/$(request.auth.uid))

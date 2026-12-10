@@ -55,6 +55,7 @@
     [data-reel-fullscreen],#reelFullscreenButton{display:none!important}
     @media(min-width:761px){.tv-stage{min-height:0;height:clamp(220px,22vw,280px);aspect-ratio:auto}.tv-stage.collapsed{height:180px}}
     .football-publish-pill{position:fixed;right:1rem;bottom:1rem;z-index:180;width:190px;border:1px solid rgba(245,200,76,.55);border-radius:1rem;background:rgba(17,26,42,.96);padding:.7rem;box-shadow:0 16px 50px #0009;pointer-events:auto}.football-publish-pill[hidden]{display:none}.football-publish-head{display:flex;justify-content:space-between;gap:.5rem;color:var(--gold);font-size:.75rem;font-weight:900}.football-publish-track{height:6px;margin-top:.45rem;overflow:hidden;border-radius:999px;background:#ffffff18}.football-publish-fill{height:100%;width:1%;border-radius:999px;background:var(--gold);transition:width .08s linear}.channel-comment.reply{margin-left:1rem;border-left-color:#3b82f6}.channel-comment-actions{display:flex;gap:.65rem;margin-top:.35rem}.channel-comment-actions button{border:0;background:transparent;color:var(--muted);font-size:.68rem;font-weight:800;padding:0}.channel-comment-form{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:.4rem;align-items:end}.channel-comment-form textarea{min-height:40px;resize:vertical}.channel-voice-preview{grid-column:1/-1;display:flex;gap:.45rem;align-items:center}.channel-voice-preview audio{min-width:0;flex:1}.channel-post,.match,.content-grid,.stage-head,.stage-actions{min-width:0}@media(max-width:760px){.stage-shell{top:calc(var(--football-topbar-height) + env(safe-area-inset-top));z-index:35}.stage-mini{right:.5rem;bottom:4.6rem;width:min(260px,calc(100vw - 1rem))}.skills-reel.reel-mini{right:.5rem!important;bottom:4.6rem!important;width:min(260px,calc(100vw - 1rem))!important}.pinned{top:calc(var(--football-topbar-height) + 320px);scrollbar-width:none}.stage-tabs,.filters,.pinned{overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}.matches{grid-template-columns:1fr}.match{overflow:hidden}.teams{min-width:0}.team{min-width:0}.team strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.stage-head{min-width:0}.stage-score.stage-inline-score{max-width:calc(100% - 112px)}.stage-actions .control-label,.stage-actions .reels-label{display:none}.football-publish-pill{right:.65rem;bottom:max(.65rem,env(safe-area-inset-bottom));width:170px}.channel-comment-form{grid-template-columns:minmax(0,1fr) auto auto}.channel-post-actions button{min-height:34px}.reel-controls{z-index:8}} 
+    .official-videos{margin-bottom:1rem}.official-video-head{display:flex;align-items:center;justify-content:space-between;gap:.6rem;margin-bottom:.7rem}.official-video-search{width:100%;margin:.5rem 0 .8rem}.official-video-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:.75rem}.official-video-card{text-align:left;min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:.9rem;background:var(--card);padding:0;color:#fff}.official-video-thumb{position:relative;height:145px;overflow:hidden;background:#05070d}.official-video-thumb img,.official-video-thumb video{width:100%;height:100%;object-fit:cover}.official-video-play{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:2rem;text-shadow:0 2px 10px #000}.official-video-copy{padding:.7rem}.official-video-copy strong,.official-video-copy span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.official-video-composer{display:grid;gap:.55rem;margin:.7rem 0;padding:.75rem;border:1px solid var(--line);border-radius:.9rem;background:#0a1120}.official-video-composer-grid{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}.official-video-composer-actions{display:flex;gap:.5rem;justify-content:flex-end}.official-video-date{color:var(--muted);font-size:.68rem}.official-video-league{display:inline-block!important;margin-top:.35rem;border-radius:999px;background:#f5c84c18;padding:.15rem .4rem;color:var(--gold);font-size:.65rem;font-weight:800}@media(max-width:760px){.official-video-composer-grid{grid-template-columns:1fr}.official-video-thumb{height:125px}}
   </style>
 </head>
 <body>
@@ -149,6 +150,27 @@
       </div>
       <div id="channelDirectory" class="channel-directory" aria-live="polite"><p class="muted">Loading channels…</p></div>
       <section id="channelDetail" class="channel-detail hidden" aria-live="polite"></section>
+    </section>
+
+    <section id="officialVideosPanel" class="card official-videos hidden" aria-labelledby="officialVideosHeading">
+      <div class="official-video-head">
+        <div><p class="gold small" style="margin:0 0 .2rem;font-weight:900">MATCH HIGHLIGHTS</p><h2 id="officialVideosHeading" style="margin:0">Official Videos</h2></div>
+        <button id="openOfficialVideoComposer" class="primary hidden" type="button">+ Post Highlight</button>
+      </div>
+      <form id="officialVideoComposer" class="official-video-composer hidden">
+        <div class="official-video-composer-grid">
+          <input id="officialVideoTitle" maxlength="120" placeholder="Match title" required>
+          <input id="officialVideoTeams" maxlength="160" placeholder="Teams, e.g. Arsenal vs Chelsea" required>
+          <input id="officialVideoLeague" maxlength="100" placeholder="League / competition" required>
+          <input id="officialVideoDate" type="date" required>
+        </div>
+        <input id="officialVideoUrl" type="url" placeholder="YouTube highlight URL (optional if uploading)">
+        <input id="officialVideoFile" type="file" accept="video/mp4,video/webm,video/quicktime">
+        <div class="official-video-composer-actions"><button id="cancelOfficialVideoComposer" class="secondary" type="button">Cancel</button><button class="primary" type="submit">Publish Highlight</button></div>
+        <p id="officialVideoStatus" class="muted small" role="status"></p>
+      </form>
+      <input id="officialVideoSearch" class="field official-video-search" type="search" placeholder="Search past match highlights, team, or league...">
+      <div id="officialVideoGrid" class="official-video-grid"><p class="muted">Loading official highlights…</p></div>
     </section>
 
     <section id="stagePanels" class="card" hidden>
@@ -378,6 +400,8 @@
     let selectedFootballChannel = null;
     let selectedFootballChannelMembership = null;
     const footballChannelMemberships = new Map();
+    let officialVideoDocs = [];
+    let officialVideoUnsubscribe = null;
     let footballChannelPostDocs = [];
     let footballChannelChatDocs = [];
     let pendingFootballChannelFiles = [];
@@ -462,6 +486,8 @@
       currentUser = user && (!user.email || user.emailVerified) ? user : null;
       accountButton.textContent = currentUser ? (currentUser.displayName || "Account") : "Sign in";
       adminHighlightForm.hidden = currentUser?.uid !== OWNER_UID;
+      openOfficialVideoComposer.classList.toggle("hidden",
+        !(currentUser && (currentUser.uid === OWNER_UID || currentUser.emailVerified)));
       currentProfileName = "";
       isFootballVip = false;
       if (currentUser) {
@@ -2492,15 +2518,29 @@
       document.querySelectorAll("[data-stage-tab]").forEach(item => item.classList.toggle("active", item === button));
       ["pitch","stats","chat","challenges"].forEach(name => document.getElementById(`${name}Panel`).classList.toggle("hidden", name !== activeStageTab));
       stagePanels.hidden = activeStageTab === "video" || !selectedMatch;
+      officialVideosPanel.classList.toggle("hidden", activeStageTab !== "video");
       renderStageMode();
       if (activeStageTab === "challenges") loadFanChallenges();
-      if (activeStageTab === "video" && selectedMatch) renderOfficialVideo();
+      if (activeStageTab === "video") {
+        subscribeOfficialVideos();
+      }
     });
     channelsTab.onclick = openFootballChannels;
     createChannelButton.onclick = openCreateChannelModal;
     closeCreateChannel.onclick = closeCreateChannelModal;
     cancelCreateChannel.onclick = closeCreateChannelModal;
     createChannelForm.onsubmit = createFootballChannel;
+    openOfficialVideoComposer.onclick = () => {
+      if (!currentUser || (currentUser.uid !== OWNER_UID &&
+        !currentUser.getIdTokenResult)) return openAuth();
+      officialVideoComposer.reset();
+      officialVideoComposer.classList.remove("hidden");
+      officialVideoTitle.focus();
+    };
+    cancelOfficialVideoComposer.onclick = () => officialVideoComposer
+      .classList.add("hidden");
+    officialVideoSearch.oninput = renderOfficialVideos;
+    officialVideoComposer.onsubmit = publishOfficialVideo;
     newChannelBanner.onchange = previewNewFootballChannelBanner;
     channelSearch.oninput = renderFootballChannelDirectory;
     channelCategory.onchange = renderFootballChannelDirectory;
@@ -2818,54 +2858,136 @@
       ballAnimationTimer = setInterval(moveBall, 1800);
     }
     async function renderOfficialVideo() {
-      if (!selectedMatch) return;
-      const selectedId = String(selectedMatch.id);
-      officialStageVideo.innerHTML = "";
-      officialVideoAvailable = false;
+      if (activeStageTab !== "video") return;
+      subscribeOfficialVideos();
+      officialVideosPanel.classList.remove("hidden");
+      stagePanels.hidden = true;
+    }
+
+    function youtubeOfficialVideoId(value) {
+      const raw = String(value || "").trim();
       try {
-        let snapshot = await db.collection("football_highlights")
-          .where("fixtureId","==",selectedId).limit(1).get();
-        let highlight = snapshot.empty ? null : snapshot.docs[0].data();
-        if (!highlight) {
-          const candidates = await db.collection("football_highlights")
-            .orderBy("addedAt","desc").limit(50).get();
-          const home = String(selectedMatch.teams?.home?.name || "").toLowerCase();
-          const away = String(selectedMatch.teams?.away?.name || "").toLowerCase();
-          const league = String(selectedMatch.league?.name || "").toLowerCase();
-          highlight = candidates.docs.map(doc => doc.data()).find(data => {
-            if (String(data.fixtureId || "") === selectedId) return true;
-            const title = String(data.title || "").toLowerCase();
-            const teamMatch = (home.length > 3 && title.includes(home)) ||
-              (away.length > 3 && title.includes(away));
-            return teamMatch || (league.length > 4 && title.includes(league));
-          }) || null;
+        const url = new URL(raw);
+        if (url.hostname.includes("youtu.be")) return url.pathname.slice(1, 12);
+        if (url.hostname.includes("youtube.com") || url.hostname.includes("youtube-nocookie.com")) {
+          return url.searchParams.get("v") ||
+            url.pathname.split("/").filter(Boolean).pop() || "";
         }
-        if (String(selectedMatch.id) !== selectedId) return;
-        if (highlight && /^[A-Za-z0-9_-]{11}$/.test(String(highlight.videoId || ""))) {
-          officialStageVideo.innerHTML = `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(highlight.videoId)}?autoplay=1&playsinline=1&rel=0" title="${escapeHtml(highlight.title || "Official football highlights")}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
-        } else {
-          officialStageVideo.innerHTML = '<div class="video-empty"><p class="muted">Loading official highlights…</p></div>';
-          const result = await functions.httpsCallable("findFootballHighlight")({
-            fixtureId: selectedId,
-            homeTeam: selectedMatch.teams?.home?.name || "Football",
-            awayTeam: selectedMatch.teams?.away?.name || "Match",
-            leagueName: selectedMatch.league?.name || "Football",
-            status: selectedMatch.status?.short || ""
-          });
-          if (String(selectedMatch.id) !== selectedId) return;
-          const video = result.data?.video;
-          if (result.data?.available && /^[A-Za-z0-9_-]{11}$/.test(String(video?.videoId || ""))) {
-            officialStageVideo.innerHTML = `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(video.videoId)}?autoplay=1&playsinline=1&rel=0" title="${escapeHtml(video.title || "Official football highlights")}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
-          } else {
-            officialStageVideo.innerHTML = `<div class="video-empty"><div><strong>Official Video</strong><p class="muted">${escapeHtml(result.data?.message || "Official highlights are not available for this match yet.")}</p></div></div>`;
-          }
-        }
-        officialVideoAvailable = true;
-      } catch (error) {
-        officialStageVideo.innerHTML = '<div class="video-empty"><div><strong>Official Video</strong><p class="muted">Official video is temporarily unavailable. Please try again later.</p></div></div>';
-        officialVideoAvailable = true;
-      }
+      } catch (error) {}
+      return /^[A-Za-z0-9_-]{11}$/.test(raw) ? raw : "";
+    }
+
+    function subscribeOfficialVideos() {
+      if (officialVideoUnsubscribe) return;
+      officialVideoUnsubscribe = db.collection("footballOfficialVideos")
+        .orderBy("createdAt", "desc").limit(200).onSnapshot(snapshot => {
+          officialVideoDocs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+          renderOfficialVideos();
+        }, error => {
+          officialVideoGrid.innerHTML =
+            '<p class="muted">Official highlights could not load. Please try again.</p>';
+          console.error("Unable to load official football videos.", error);
+        });
+    }
+
+    function officialVideoThumbnail(video) {
+      if (/^https:\/\//i.test(video.thumbnailUrl || "")) return video.thumbnailUrl;
+      const youtubeId = youtubeOfficialVideoId(video.youtubeUrl || video.videoUrl || "");
+      return youtubeId
+        ? `https://i.ytimg.com/vi/${encodeURIComponent(youtubeId)}/hqdefault.jpg`
+        : "./Image/app-logo.jpg";
+    }
+
+    function renderOfficialVideos() {
+      const query = officialVideoSearch.value.trim().toLowerCase();
+      const videos = officialVideoDocs.filter(video =>
+        !query || [video.title, video.teams, video.league]
+          .join(" ").toLowerCase().includes(query));
+      officialVideoGrid.innerHTML = videos.map(video => {
+        const date = video.matchDate
+          ? new Date(`${video.matchDate}T12:00:00`).toLocaleDateString()
+          : video.createdAt?.toDate?.().toLocaleDateString() || "";
+        return `<button type="button" class="official-video-card" data-official-video="${escapeHtml(video.id)}">
+          <div class="official-video-thumb"><img src="${escapeHtml(officialVideoThumbnail(video))}" alt="${escapeHtml(video.title || "Football highlight")} thumbnail" loading="lazy"><span class="official-video-play">▶</span></div>
+          <div class="official-video-copy"><strong>${escapeHtml(video.title || video.teams || "Match highlight")}</strong><span class="muted small">${escapeHtml(video.teams || "")}</span><span class="official-video-league">${escapeHtml(video.league || "Football")}</span><span class="official-video-date">${escapeHtml(date)}</span></div>
+        </button>`;
+      }).join("") || '<p class="muted">No matching highlights.</p>';
+      officialVideoGrid.querySelectorAll("[data-official-video]").forEach(button =>
+        button.onclick = () => playOfficialVideo(
+          officialVideoDocs.find(video => video.id === button.dataset.officialVideo)
+        ));
+    }
+
+    function playOfficialVideo(video) {
+      if (!video) return;
+      activeStageTab = "video";
+      const youtubeId = youtubeOfficialVideoId(video.youtubeUrl || video.videoUrl || "");
+      officialStageVideo.innerHTML = youtubeId
+        ? `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(youtubeId)}?autoplay=1&playsinline=1&rel=0" title="${escapeHtml(video.title || "Official football highlight")}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`
+        : /^https:\/\//i.test(video.videoUrl || "")
+          ? `<video src="${escapeHtml(video.videoUrl)}" controls autoplay playsinline></video>`
+          : '<div class="video-empty">This highlight is unavailable.</div>';
+      officialVideoAvailable = true;
       renderStageMode();
+      stageShell.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    async function publishOfficialVideo(event) {
+      event.preventDefault();
+      if (!currentUser) return openAuth();
+      const youtubeUrl = officialVideoUrl.value.trim();
+      const file = officialVideoFile.files?.[0] || null;
+      if (!youtubeUrl && !file) {
+        officialVideoStatus.textContent = "Paste a YouTube link or choose a video.";
+        return;
+      }
+      const youtubeId = youtubeOfficialVideoId(youtubeUrl);
+      if (youtubeUrl && !youtubeId) {
+        officialVideoStatus.textContent = "Enter a valid YouTube highlight link.";
+        return;
+      }
+      let uploadedRef = null;
+      try {
+        showFootballPublishProgress(1);
+        let videoUrl = "";
+        if (file) {
+          if (!file.type.startsWith("video/") || file.size <= 0 ||
+              file.size > 250 * 1024 * 1024) {
+            throw new Error("Choose a video up to 250 MB.");
+          }
+          const extension = (file.name.split(".").pop() || "mp4")
+            .replace(/[^A-Za-z0-9]/g, "").slice(0, 8);
+          uploadedRef = storage.ref(
+            `football-official-videos/${currentUser.uid}/${Date.now()}_${crypto.randomUUID().replace(/-/g, "")}.${extension}`
+          );
+          const task = uploadedRef.put(file, { contentType: file.type });
+          task.on("state_changed", snapshot => setFootballPublishProgress(
+            5 + (snapshot.bytesTransferred / Math.max(1, snapshot.totalBytes)) * 85
+          ));
+          await task;
+          videoUrl = await uploadedRef.getDownloadURL();
+        }
+        await db.collection("footballOfficialVideos").add({
+          title: officialVideoTitle.value.trim().slice(0, 120),
+          teams: officialVideoTeams.value.trim().slice(0, 160),
+          league: officialVideoLeague.value.trim().slice(0, 100),
+          matchDate: officialVideoDate.value,
+          youtubeUrl: youtubeId ? `https://www.youtube.com/watch?v=${youtubeId}` : "",
+          videoUrl,
+          thumbnailUrl: "",
+          authorUid: currentUser.uid,
+          authorName: currentProfileName || currentUser.displayName || "Verified creator",
+          createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        officialVideoComposer.reset();
+        officialVideoComposer.classList.add("hidden");
+        officialVideoStatus.textContent = "";
+        await finishFootballPublishProgress();
+      } catch (error) {
+        if (uploadedRef) await uploadedRef.delete().catch(() => {});
+        $("footballPublishPill").hidden = true;
+        officialVideoStatus.textContent = error.message || "Highlight could not be published.";
+      }
     }
 
     function subscribeChat() {
