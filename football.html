@@ -54,6 +54,7 @@
     .skills-reel-player iframe{transform:translate(-50%,-50%);object-fit:cover}
     [data-reel-fullscreen],#reelFullscreenButton{display:none!important}
     @media(min-width:761px){.tv-stage{min-height:0;height:clamp(220px,22vw,280px);aspect-ratio:auto}.tv-stage.collapsed{height:180px}}
+    .football-publish-pill{position:fixed;right:1rem;bottom:1rem;z-index:180;width:190px;border:1px solid rgba(245,200,76,.55);border-radius:1rem;background:rgba(17,26,42,.96);padding:.7rem;box-shadow:0 16px 50px #0009;pointer-events:auto}.football-publish-pill[hidden]{display:none}.football-publish-head{display:flex;justify-content:space-between;gap:.5rem;color:var(--gold);font-size:.75rem;font-weight:900}.football-publish-track{height:6px;margin-top:.45rem;overflow:hidden;border-radius:999px;background:#ffffff18}.football-publish-fill{height:100%;width:1%;border-radius:999px;background:var(--gold);transition:width .08s linear}.channel-comment.reply{margin-left:1rem;border-left-color:#3b82f6}.channel-comment-actions{display:flex;gap:.65rem;margin-top:.35rem}.channel-comment-actions button{border:0;background:transparent;color:var(--muted);font-size:.68rem;font-weight:800;padding:0}.channel-comment-form{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:.4rem;align-items:end}.channel-comment-form textarea{min-height:40px;resize:vertical}.channel-voice-preview{grid-column:1/-1;display:flex;gap:.45rem;align-items:center}.channel-voice-preview audio{min-width:0;flex:1}.channel-post,.match,.content-grid,.stage-head,.stage-actions{min-width:0}@media(max-width:760px){.stage-shell{top:calc(var(--football-topbar-height) + env(safe-area-inset-top));z-index:35}.stage-mini{right:.5rem;bottom:4.6rem;width:min(260px,calc(100vw - 1rem))}.skills-reel.reel-mini{right:.5rem!important;bottom:4.6rem!important;width:min(260px,calc(100vw - 1rem))!important}.pinned{top:calc(var(--football-topbar-height) + 320px);scrollbar-width:none}.stage-tabs,.filters,.pinned{overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}.matches{grid-template-columns:1fr}.match{overflow:hidden}.teams{min-width:0}.team{min-width:0}.team strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.stage-head{min-width:0}.stage-score.stage-inline-score{max-width:calc(100% - 112px)}.stage-actions .control-label,.stage-actions .reels-label{display:none}.football-publish-pill{right:.65rem;bottom:max(.65rem,env(safe-area-inset-bottom));width:170px}.channel-comment-form{grid-template-columns:minmax(0,1fr) auto auto}.channel-post-actions button{min-height:34px}.reel-controls{z-index:8}} 
   </style>
 </head>
 <body>
@@ -295,6 +296,10 @@
     </section>
   </div>
 
+  <div id="footballPublishPill" class="football-publish-pill" hidden role="status" aria-live="polite">
+    <div class="football-publish-head"><span>Publishing</span><strong id="footballPublishValue">1%</strong></div>
+    <div class="football-publish-track"><div id="footballPublishFill" class="football-publish-fill"></div></div>
+  </div>
   <script>
     const firebaseConfig = {
       apiKey: "AIzaSyAuEIGypz6qdsHfTYuSg4nS-CloXcqDGGc",
@@ -313,7 +318,7 @@
     const functions = firebase.functions();
     let messaging = null;
     if ("serviceWorker" in navigator && firebase.messaging.isSupported()) messaging = firebase.messaging();
-    if ("serviceWorker" in navigator) {
+    if ("serviceWorker" in navigator && location.protocol === "https:") {
       navigator.serviceWorker.register("/sw.js", { scope: "/" })
         .catch(error => console.error("Unable to register the Golden Eagle service worker.", error));
     }
@@ -368,6 +373,7 @@
     let footballChannelPendingUnsubscribe = null;
     let footballChannelMembershipUnsubscribe = null;
     const footballChannelReactionUnsubscribers = new Map();
+    const footballChannelCommentUnsubscribers = new Map();
     let footballChannels = [];
     let selectedFootballChannel = null;
     let selectedFootballChannelMembership = null;
@@ -375,6 +381,67 @@
     let footballChannelPostDocs = [];
     let footballChannelChatDocs = [];
     let pendingFootballChannelFiles = [];
+    let footballPublishProgress = 1;
+    let footballPublishJob = null;
+    let footballPublishDbPromise = null;
+    const footballCommentRecorders = new Map();
+    const footballCommentReplyTargets = new Map();
+
+    function setFootballPublishProgress(value) {
+      footballPublishProgress = Math.max(
+        footballPublishProgress,
+        Math.max(1, Math.min(100, Math.round(value)))
+      );
+      $("footballPublishValue").textContent = `${footballPublishProgress}%`;
+      $("footballPublishFill").style.width = `${footballPublishProgress}%`;
+    }
+    function showFootballPublishProgress(value = 1) {
+      footballPublishProgress = Math.max(0, Number(value) - 1);
+      $("footballPublishPill").hidden = false;
+      setFootballPublishProgress(value);
+    }
+    async function finishFootballPublishProgress() {
+      setFootballPublishProgress(100);
+      await new Promise(resolve => setTimeout(resolve, 160));
+      $("footballPublishPill").hidden = true;
+    }
+    function footballPublishDb() {
+      if (footballPublishDbPromise) return footballPublishDbPromise;
+      footballPublishDbPromise = new Promise((resolve, reject) => {
+        const request = indexedDB.open("golden-football-publish", 1);
+        request.onupgradeneeded = () => request.result
+          .createObjectStore("jobs", { keyPath: "id" });
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      return footballPublishDbPromise;
+    }
+    async function saveFootballPublishJob(job) {
+      const db = await footballPublishDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction("jobs", "readwrite");
+        tx.objectStore("jobs").put(job);
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+    async function footballPublishJobs() {
+      const db = await footballPublishDb();
+      return new Promise((resolve, reject) => {
+        const request = db.transaction("jobs", "readonly").objectStore("jobs").getAll();
+        request.onsuccess = () => resolve(request.result || []);
+        request.onerror = () => reject(request.error);
+      });
+    }
+    async function deleteFootballPublishJob(id) {
+      const db = await footballPublishDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction("jobs", "readwrite");
+        tx.objectStore("jobs").delete(id);
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+    }
 
     const openAuth = () => { authModal.hidden = false; };
     const closeAuthModal = () => { authModal.hidden = true; };
@@ -412,7 +479,11 @@
       loadPredictionPoints();
       if (selectedMatch) loadFanChallenges();
       await loadFootballChannelMemberships();
+      if (currentUser) await resumeFootballPublishJobs();
     });
+    window.addEventListener("online", () => resumeFootballPublishJobs().catch(
+      error => console.warn("Football publish resume failed.", error)
+    ));
     accountButton.onclick = () => currentUser ? openAlertPreferences() : openAuth();
 
     function safeChannelImage(value) {
@@ -914,7 +985,8 @@
     async function uploadFootballChannelChatMedia() {
       const uploaded = [];
       try {
-        for (const item of pendingFootballChannelFiles) {
+        for (let index = 0; index < pendingFootballChannelFiles.length; index += 1) {
+          const item = pendingFootballChannelFiles[index];
           const file = item.file;
           if ((!file.type.startsWith("image/") && !file.type.startsWith("video/")) ||
               file.size <= 0 ||
@@ -924,12 +996,29 @@
           }
           const extension = (file.name.split(".").pop() || "bin")
             .replace(/[^A-Za-z0-9]/g, "").slice(0, 8).toLowerCase();
-          const filename = `${Date.now()}_${crypto.randomUUID().replace(/-/g, "")}.${extension}`;
+          const filename = footballPublishJob?.storageNames?.[index] ||
+            `${footballPublishJob?.id || Date.now()}_${index}.${extension}`;
           const ref = storage.ref(
             `community-media/${currentUser.uid}/${selectedFootballChannel.id}/${filename}`
           );
           uploaded.push(ref);
-          await ref.put(file, { contentType: file.type });
+          if (footballPublishJob) {
+            footballPublishJob.storageNames ||= [];
+            footballPublishJob.storageNames[index] = filename;
+          }
+          const task = ref.put(file, { contentType: file.type });
+          task.on("state_changed", snapshot => {
+            const ratio = snapshot.totalBytes
+              ? snapshot.bytesTransferred / snapshot.totalBytes : 0;
+            const progress = 5 + ((index + ratio) /
+              Math.max(1, pendingFootballChannelFiles.length)) * 85;
+            setFootballPublishProgress(progress);
+            if (footballPublishJob) {
+              footballPublishJob.progress = footballPublishProgress;
+              saveFootballPublishJob(footballPublishJob).catch(() => {});
+            }
+          });
+          await task;
           item.url = await ref.getDownloadURL();
           item.ref = ref;
           item.type = file.type.startsWith("video/") ? "video" : "image";
@@ -1146,43 +1235,188 @@
       if (!target.classList.contains("hidden")) {
         target.classList.add("hidden");
         target.replaceChildren();
+        footballChannelCommentUnsubscribers.get(postId)?.();
+        footballChannelCommentUnsubscribers.delete(postId);
         return;
       }
       target.classList.remove("hidden");
       target.textContent = "Loading comments…";
-      try {
-        const snapshot = await db.collection("footballChannels").doc(selectedFootballChannel.id)
-          .collection("posts").doc(postId).collection("comments")
-          .orderBy("createdAt", "asc").limit(100).get();
-        target.innerHTML = snapshot.docs.map(doc =>
-          `<div class="channel-comment"><strong class="gold">${escapeHtml(doc.data().authorName || "Member")}</strong><div>${escapeHtml(doc.data().text || "")}</div></div>`
-        ).join("") || '<p class="muted small">No comments yet.</p>';
-        if (selectedFootballChannelMembership?.status === "joined") {
-          const form = document.createElement("form");
-          form.className = "row";
-          form.innerHTML = `<input class="channel-field" maxlength="500" required placeholder="Comment on this update…"><button class="primary" type="submit">Send</button>`;
-          form.onsubmit = event => postFootballChannelComment(event, postId, form);
-          target.appendChild(form);
-        }
-      } catch (error) {
-        target.textContent = error.message || "Comments could not load.";
+      footballChannelCommentUnsubscribers.get(postId)?.();
+      const commentsRef = db.collection("footballChannels").doc(selectedFootballChannel.id)
+        .collection("posts").doc(postId).collection("comments");
+      const unsubscribe = commentsRef.orderBy("createdAt", "asc").limit(100)
+        .onSnapshot(snapshot => renderFootballChannelComments(postId, target,
+          snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))),
+        error => { target.textContent = error.message || "Comments could not load."; });
+      footballChannelCommentUnsubscribers.set(postId, unsubscribe);
+    }
+
+    function renderFootballChannelComments(postId, target, comments) {
+      const replies = new Map();
+      comments.forEach(comment => {
+        const parent = comment.replyToCommentId || "";
+        replies.set(parent, [...(replies.get(parent) || []), comment]);
+      });
+      const render = (comment, depth = 0) => {
+        const children = replies.get(comment.id) || [];
+        return `<div class="channel-comment ${depth ? "reply" : ""}" data-football-comment="${escapeHtml(comment.id)}">
+          <strong class="gold">${escapeHtml(comment.authorName || "Member")}</strong>
+          ${comment.text ? `<div>${escapeHtml(comment.text)}</div>` : ""}
+          ${comment.voicePath ? `<audio controls preload="none" data-football-comment-voice="${escapeHtml(comment.voicePath)}"></audio>` : ""}
+          <div class="channel-comment-actions">
+            <button type="button" data-football-comment-like="${escapeHtml(comment.id)}">Like · ${Number(comment.likesCount) || 0}</button>
+            <button type="button" data-football-comment-reply="${escapeHtml(comment.id)}">Reply</button>
+          </div>
+          <div data-football-reply-box="${escapeHtml(comment.id)}"></div>
+          ${children.map(child => render(child, depth + 1)).join("")}
+        </div>`;
+      };
+      target.innerHTML = (replies.get("") || []).map(comment => render(comment)).join("") ||
+        '<p class="muted small">No comments yet.</p>';
+      target.querySelectorAll("[data-football-comment-voice]").forEach(async audio => {
+        try { audio.src = await storage.ref(audio.dataset.footballCommentVoice).getDownloadURL(); }
+        catch (error) { console.warn("Voice comment could not load.", error); }
+      });
+      target.querySelectorAll("[data-football-comment-like]").forEach(button =>
+        button.onclick = () => toggleFootballChannelCommentLike(postId,
+          button.dataset.footballCommentLike, button));
+      target.querySelectorAll("[data-football-comment-reply]").forEach(button =>
+        button.onclick = () => openFootballChannelCommentReply(postId,
+          button.dataset.footballCommentReply, button));
+      if (selectedFootballChannelMembership?.status === "joined") {
+        target.appendChild(createFootballChannelCommentForm(postId));
       }
+    }
+
+    function createFootballChannelCommentForm(postId, replyToCommentId = "") {
+      const form = document.createElement("form");
+      form.className = "channel-comment-form";
+      form.dataset.replyToCommentId = replyToCommentId;
+      form.innerHTML = `<textarea class="channel-field" maxlength="500" placeholder="${replyToCommentId ? "Write a reply…" : "Comment on this update…"}"></textarea><button class="secondary" type="button" data-football-record aria-label="Record voice note">🎙️</button><button class="primary" type="submit">Send</button><div class="channel-voice-preview hidden"><audio controls></audio><button class="secondary danger small" type="button" data-football-record-cancel>Cancel</button></div>`;
+      form.onsubmit = event => postFootballChannelComment(event, postId, form);
+      form.querySelector("[data-football-record]").onclick = () =>
+        toggleFootballChannelCommentRecording(postId, form);
+      form.querySelector("[data-football-record-cancel]").onclick = () =>
+        clearFootballChannelCommentRecording(postId, form);
+      return form;
+    }
+
+    function openFootballChannelCommentReply(postId, commentId, button) {
+      const box = button.closest("[data-football-comment]")
+        ?.querySelector(`[data-football-reply-box="${CSS.escape(commentId)}"]`);
+      if (!box) return;
+      if (box.querySelector("form")) {
+        clearFootballChannelCommentRecording(postId, box.querySelector("form"));
+        box.replaceChildren();
+        footballCommentReplyTargets.delete(postId);
+        return;
+      }
+      footballCommentReplyTargets.set(postId, commentId);
+      box.replaceChildren(createFootballChannelCommentForm(postId, commentId));
+      box.querySelector("textarea")?.focus();
+    }
+
+    async function toggleFootballChannelCommentLike(postId, commentId, button) {
+      if (selectedFootballChannelMembership?.status !== "joined" || !currentUser) return openAuth();
+      const commentRef = db.collection("footballChannels").doc(selectedFootballChannel.id)
+        .collection("posts").doc(postId).collection("comments").doc(commentId);
+      const likeRef = commentRef.collection("likes").doc(currentUser.uid);
+      button.disabled = true;
+      try {
+        await db.runTransaction(async transaction => {
+          const [comment, like] = await Promise.all([
+            transaction.get(commentRef), transaction.get(likeRef)
+          ]);
+          const count = Number(comment.data()?.likesCount) || 0;
+          if (like.exists) {
+            transaction.delete(likeRef);
+            transaction.update(commentRef, { likesCount: Math.max(0, count - 1) });
+          } else {
+            transaction.set(likeRef, {
+              uid: currentUser.uid,
+              createdAt: firebase.firestore.FieldValue.serverTimestamp()
+            });
+            transaction.update(commentRef, { likesCount: count + 1 });
+          }
+        });
+      } catch (error) { alert(error.message || "Comment like could not be saved."); }
+      finally { button.disabled = false; }
+    }
+
+    async function toggleFootballChannelCommentRecording(postId, form) {
+      const key = `${postId}:${form.dataset.replyToCommentId || "root"}`;
+      const existing = footballCommentRecorders.get(key);
+      if (existing?.recorder?.state === "recording") return existing.recorder.stop();
+      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+        alert("Live voice recording is not supported in this browser.");
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mime = MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "audio/mp4";
+        const recorder = new MediaRecorder(stream, { mimeType: mime });
+        const chunks = [];
+        const state = { recorder, stream, chunks, blob: null, url: "" };
+        footballCommentRecorders.set(key, state);
+        recorder.ondataavailable = event => event.data?.size && chunks.push(event.data);
+        recorder.onstop = () => {
+          stream.getTracks().forEach(track => track.stop());
+          state.blob = new Blob(chunks, { type: mime });
+          state.url = URL.createObjectURL(state.blob);
+          const preview = form.querySelector(".channel-voice-preview");
+          preview.classList.remove("hidden");
+          preview.querySelector("audio").src = state.url;
+          form.querySelector("[data-football-record]").textContent = "🎙️";
+        };
+        recorder.start();
+        form.querySelector("[data-football-record]").textContent = "⏹";
+      } catch (error) {
+        alert("Microphone access was denied. Text comments still work.");
+      }
+    }
+
+    function clearFootballChannelCommentRecording(postId, form) {
+      const key = `${postId}:${form.dataset.replyToCommentId || "root"}`;
+      const state = footballCommentRecorders.get(key);
+      if (state?.recorder?.state === "recording") state.recorder.stop();
+      state?.stream?.getTracks().forEach(track => track.stop());
+      if (state?.url) URL.revokeObjectURL(state.url);
+      footballCommentRecorders.delete(key);
+      const preview = form.querySelector(".channel-voice-preview");
+      preview.classList.add("hidden");
+      preview.querySelector("audio").removeAttribute("src");
+      form.querySelector("[data-football-record]").textContent = "🎙️";
     }
     async function postFootballChannelComment(event, postId, form) {
       event.preventDefault();
       if (selectedFootballChannelMembership?.status !== "joined") return openAuth();
-      const text = form.querySelector("input").value.trim();
-      if (!text) return;
+      const text = form.querySelector("textarea").value.trim();
+      const key = `${postId}:${form.dataset.replyToCommentId || "root"}`;
+      const voiceState = footballCommentRecorders.get(key);
+      if (voiceState?.recorder?.state === "recording") return alert("Stop recording before sending.");
+      const voice = voiceState?.blob;
+      if (!text && !voice) return;
+      let voicePath = "", voiceRef = null;
       try {
+        if (voice) {
+          if (voice.size > 2 * 1024 * 1024) throw new Error("Voice comments must be 2 MB or smaller.");
+          const extension = voice.type.includes("mp4") ? "mp4" : "webm";
+          voicePath = `match_voice_notes/${selectedFootballChannel.id}/${currentUser.uid}_${Date.now()}.${extension}`;
+          voiceRef = storage.ref(voicePath);
+          await voiceRef.put(voice, { contentType: voice.type });
+        }
         await db.collection("footballChannels").doc(selectedFootballChannel.id)
           .collection("posts").doc(postId).collection("comments").add({
             authorUid: currentUser.uid,
             authorName: currentProfileName || currentUser.displayName || "Member",
-            text, createdAt: firebase.firestore.FieldValue.serverTimestamp()
+            text, voicePath, replyToCommentId: form.dataset.replyToCommentId || "",
+            likesCount: 0, createdAt: firebase.firestore.FieldValue.serverTimestamp()
           });
-        await toggleFootballChannelComments(postId);
-        await toggleFootballChannelComments(postId);
+        form.querySelector("textarea").value = "";
+        clearFootballChannelCommentRecording(postId, form);
+        footballCommentReplyTargets.delete(postId);
       } catch (error) {
+        if (voiceRef) await voiceRef.delete().catch(() => {});
         alert(error.message || "Comment could not be posted.");
       }
     }
@@ -1195,6 +1429,41 @@
         alert(error.message || "The channel update could not be deleted.");
       }
     }
+    async function enqueueFootballPublish(files, text) {
+      if (footballPublishJob) return footballPublishJob;
+      const job = {
+        id: `football_${crypto.randomUUID?.() || Date.now()}`,
+        uid: currentUser.uid,
+        channelId: selectedFootballChannel.id,
+        channelName: selectedFootballChannel.name || "Football Channel",
+        authorName: currentProfileName || currentUser.displayName || "Channel admin",
+        text: String(text || "").slice(0, 2000),
+        files: Array.from(files || []).map(item => item.file || item),
+        progress: 1,
+        createdAt: Date.now()
+      };
+      await saveFootballPublishJob(job);
+      footballPublishJob = job;
+      showFootballPublishProgress(job.progress);
+      return job;
+    }
+    async function resumeFootballPublishJobs() {
+      if (!currentUser?.uid || footballPublishJob) return;
+      const jobs = (await footballPublishJobs())
+        .filter(job => job.uid === currentUser.uid && job.progress < 100)
+        .sort((a, b) => a.createdAt - b.createdAt);
+      const job = jobs[0];
+      if (!job) return;
+      footballPublishJob = job;
+      selectedFootballChannel = footballChannels.find(item => item.id === job.channelId) ||
+        { id: job.channelId, name: job.channelName };
+      pendingFootballChannelFiles = job.files.map(file => ({
+        file, url: URL.createObjectURL(file)
+      }));
+      channelChatInput.value = job.text || "";
+      showFootballPublishProgress(job.progress || 1);
+      await sendFootballChannelChat({ preventDefault() {} }, true);
+    }
     async function sendFootballChannelChat(event) {
       event.preventDefault();
       if (currentUser?.uid !== selectedFootballChannel?.creatorUid) return;
@@ -1204,6 +1473,8 @@
       submit.disabled = true;
       submit.textContent = "Sending…";
       try {
+        await enqueueFootballPublish(pendingFootballChannelFiles,
+          channelChatInput.value.trim());
         if (pendingFootballChannelFiles.length) {
           const attachments = await uploadFootballChannelChatMedia();
           const imageUrl = attachments.filter(item => item.type === "image")
@@ -1229,7 +1500,14 @@
             });
         }
         channelChatInput.value = "";
+        if (footballPublishJob) {
+          footballPublishJob.progress = 100;
+          await deleteFootballPublishJob(footballPublishJob.id);
+          footballPublishJob = null;
+        }
+        await finishFootballPublishProgress();
       } catch (error) {
+        $("footballPublishPill").hidden = true;
         const status = document.getElementById("channelChatMediaStatus");
         if (status) status.textContent = error.message || "Channel message could not be sent.";
         else alert(error.message || "Channel message could not be sent.");
@@ -1785,9 +2063,9 @@
           Math.max(Number(clip.startSeconds) || 0, saved.currentTime)),
         true
       );
-      if (reelMuted) reelYouTubePlayer.mute();
-      else reelYouTubePlayer.unMute();
-      reelYouTubePlayer.playVideo();
+      if (reelMuted) reelYouTubePlayer.mute?.();
+      else reelYouTubePlayer.unMute?.();
+      reelYouTubePlayer.playVideo?.();
     }
     async function toggleReelFullscreen() {
       if (document.fullscreenElement === skillsReel) {
@@ -1880,12 +2158,12 @@
           ...playSpec,
           startSeconds: resumeTime
         });
-        if (reelMuted) reelYouTubePlayer.mute();
+        if (reelMuted) reelYouTubePlayer.mute?.();
         else {
-          reelYouTubePlayer.setVolume(100);
-          reelYouTubePlayer.unMute();
+          reelYouTubePlayer.setVolume?.(100);
+          reelYouTubePlayer.unMute?.();
         }
-        reelYouTubePlayer.playVideo();
+        reelYouTubePlayer.playVideo?.();
         reelLoadTimer = setTimeout(() => verifyReelStillPlaying(generation), 1500);
         reelWatchdogTimer = setTimeout(() => {
           if (generation === reelGeneration &&
@@ -1996,8 +2274,8 @@
       if (generation !== reelGeneration || selectedMatch || !reelYouTubePlayer) return;
       const state = reelYouTubePlayer.getPlayerState?.();
       if (state === window.YT?.PlayerState?.PLAYING) return;
-      reelYouTubePlayer.mute();
-      reelYouTubePlayer.playVideo();
+      reelYouTubePlayer.mute?.();
+      reelYouTubePlayer.playVideo?.();
       setTimeout(() => {
         if (generation === reelGeneration &&
             reelYouTubePlayer?.getPlayerState?.() !== window.YT?.PlayerState?.PLAYING) {

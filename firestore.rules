@@ -286,20 +286,44 @@ service cloud.firestore {
           allow read: if true;
           allow create: if joinedFootballChannel(channelId)
             && request.resource.data.keys().hasOnly([
-              'authorUid', 'authorName', 'text', 'createdAt'
+              'authorUid', 'authorName', 'text', 'voicePath',
+              'replyToCommentId', 'likesCount', 'createdAt'
             ])
             && request.resource.data.authorUid == request.auth.uid
             && request.resource.data.authorName is string
             && request.resource.data.authorName.size() > 0
             && request.resource.data.authorName.size() <= 120
             && request.resource.data.text is string
-            && request.resource.data.text.size() > 0
             && request.resource.data.text.size() <= 500
+            && request.resource.data.voicePath is string
+            && request.resource.data.voicePath.size() <= 512
+            && request.resource.data.replyToCommentId is string
+            && request.resource.data.replyToCommentId.size() <= 20
+            && request.resource.data.likesCount == 0
+            && (request.resource.data.text.size() > 0
+              || request.resource.data.voicePath.size() > 0)
+            && (request.resource.data.voicePath.size() == 0
+              || request.resource.data.voicePath.matches(
+                '^match_voice_notes/' + channelId + '/' + request.auth.uid +
+                '_[0-9]+\\\\.(webm|mp4)$'
+              ))
             && request.resource.data.createdAt == request.time;
-          allow update: if false;
+          allow update: if joinedFootballChannel(channelId)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likesCount'])
+            && request.resource.data.likesCount is int
+            && request.resource.data.likesCount >= 0
+            && (request.resource.data.likesCount == resource.data.likesCount + 1
+              || request.resource.data.likesCount == resource.data.likesCount - 1);
           allow delete: if joinedFootballChannel(channelId)
             && (request.auth.uid == resource.data.authorUid
               || footballChannelAdmin(channelId));
+
+          match /likes/{uid} {
+            allow read: if true;
+            allow create, delete: if joinedFootballChannel(channelId)
+              && uid == request.auth.uid;
+            allow update: if false;
+          }
         }
       }
 
