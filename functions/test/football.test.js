@@ -468,15 +468,31 @@ test("1v1 Fan Point challenge atomically locks one opponent and a distinct side"
     ["users/creator", { name: "Creator" }],
     ["users/one", { name: "One" }],
     ["users/two", { name: "Two" }],
-    ["footballPredictionStats/creator", { points: 25 }],
-    ["footballPredictionStats/one", { points: 25 }],
-    ["footballPredictionStats/two", { points: 25 }]
+    ["footballPredictionStats/creator", { points: 25, starterGrantClaimed: true }],
+    ["footballPredictionStats/one", { points: 25, starterGrantClaimed: true }],
+    ["footballPredictionStats/two", { points: 25, starterGrantClaimed: true }]
   ]));
   const created = await functions.createFootballChallenge({
     auth: { uid: "creator", token: {} },
-    data: { fixtureId: 101, choice: "home", stake: 10 }
+    data: {
+      fixtureId: 101,
+      challengeId: "challenge_create_once_101",
+      choice: "home",
+      stake: 10
+    }
   });
-  assert.equal(documents.get("footballPredictionStats/creator").points, 115);
+  assert.equal(documents.get("footballPredictionStats/creator").points, 15);
+  const duplicate = await functions.createFootballChallenge({
+    auth: { uid: "creator", token: {} },
+    data: {
+      fixtureId: 101,
+      challengeId: "challenge_create_once_101",
+      choice: "home",
+      stake: 10
+    }
+  });
+  assert.equal(duplicate.created, false);
+  assert.equal(documents.get("footballPredictionStats/creator").points, 15);
   await assert.rejects(functions.joinFootballChallenge({
     auth: { uid: "one", token: {} },
     data: { challengeId: created.challengeId, choice: "home" }
@@ -498,6 +514,14 @@ test("1v1 Fan Point challenge atomically locks one opponent and a distinct side"
   assert.equal(challenge.status, "MATCHED");
   assert.notEqual(challenge.opponentChoice, challenge.creatorChoice);
   assert.equal(challenge.pool, 20);
+  const joined = attempts[0].status === "fulfilled" ? "one" : "two";
+  const joinedChoice = challenge.opponentUid === "one" ? "away" : "draw";
+  const duplicateJoin = await functions.joinFootballChallenge({
+    auth: { uid: joined, token: {} },
+    data: { challengeId: created.challengeId, choice: joinedChoice }
+  });
+  assert.equal(duplicateJoin.alreadyJoined, true);
+  assert.equal(documents.get(`footballPredictionStats/${joined}`).points, 15);
 });
 
 test("new football fan receives 100 starter points and can create a challenge", async () => {
@@ -510,7 +534,12 @@ test("new football fan receives 100 starter points and can create a challenge", 
   ]));
   await functions.createFootballChallenge({
     auth: { uid: "newfan", token: {} },
-    data: { fixtureId: 202, choice: "home", stake: 10 }
+    data: {
+      fixtureId: 202,
+      challengeId: "challenge_newfan_once_202",
+      choice: "home",
+      stake: 10
+    }
   });
   const profile = documents.get("footballPredictionStats/newfan");
   assert.equal(profile.points, 90);
@@ -604,6 +633,28 @@ test("full-time challenge settlement refunds unmatched and uncovered outcomes", 
   assert.equal(documents.get("footballChallenges/void").settlement, "VOID_REFUND");
   assert.equal(documents.get("footballPredictionStats/creator2").points, 8);
   assert.equal(documents.get("footballPredictionStats/opponent").points, 9);
+});
+
+test("full-time settlement reconciles a legacy locked challenge once", async () => {
+  const { context, documents } = challengeHarness(new Map([
+    ["footballChallenges/legacy-locked", {
+      fixtureId: 101, creatorUid: "creator", creatorName: "Creator", creatorChoice: "draw",
+      opponentUid: "opponent", opponentName: "Opponent", opponentChoice: "away",
+      stake: 10, pool: 20, status: "LOCKED"
+    }],
+    ["footballPredictionStats/creator", { points: 0 }],
+    ["footballPredictionStats/opponent", { points: 0 }]
+  ]));
+  const start = source.indexOf("async function settleFootballChallenges");
+  const end = source.indexOf("\nexports.awardFootballPredictionPoints", start);
+  vm.runInNewContext(source.slice(start, end), context);
+  const fixture = { id: 101, status: { short: "FT" },
+    goals: { home: 2, away: 2 } };
+  await context.settleFootballChallenges(fixture);
+  assert.equal(documents.get("footballChallenges/legacy-locked").status, "SETTLED");
+  assert.equal(documents.get("footballPredictionStats/creator").points, 20);
+  await context.settleFootballChallenges(fixture);
+  assert.equal(documents.get("footballPredictionStats/creator").points, 20);
 });
 
 test("Football 1v1 challenge UI and rules are server-only and cash-free", () => {

@@ -1834,17 +1834,41 @@ exports.createFootballChallenge = onCall(async request => {
     }
     const choice = footballChallengeChoice(request.data?.choice);
     const stake = footballChallengeStake(request.data?.stake);
+    const requestedId = request.data?.challengeId;
+    if (typeof requestedId !== "string" ||
+        !/^[A-Za-z0-9_-]{10,128}$/.test(requestedId)) {
+      throw new HttpsError("invalid-argument", "A valid challenge ID is required.");
+    }
     const [fixture, profileSnapshot] = await Promise.all([
       footballChallengeFixture(fixtureId),
       db.collection("users").doc(auth.uid).get()
     ]);
-    validateFootballChallengeFixture(fixture);
     const displayName = String(profileSnapshot.data()?.name ||
       request.auth?.token?.name || auth.token?.email || "Fan").trim().slice(0, 120);
-    const challengeRef = db.collection("footballChallenges").doc();
-    await db.runTransaction(async transaction => {
+    const challengeRef = db.collection("footballChallenges").doc(requestedId);
+    const transactionResult = await db.runTransaction(async transaction => {
       const statsRef = db.collection("footballPredictionStats").doc(auth.uid);
-      const stats = await transaction.get(statsRef);
+      const [existingChallenge, stats] = await Promise.all([
+        transaction.get(challengeRef), transaction.get(statsRef)
+      ]);
+      if (existingChallenge.exists) {
+        const existing = existingChallenge.data();
+        if (existing.creatorUid !== auth.uid ||
+            existing.fixtureId !== fixtureId ||
+            existing.creatorChoice !== choice ||
+            existing.stake !== stake) {
+          throw new HttpsError("already-exists",
+            "This challenge ID does not match the requested challenge.");
+        }
+        if (!["OPEN", "ACTIVE", "LOCKED", "MATCHED", "SETTLED"].includes(
+          String(existing.status || "").toUpperCase()
+        )) {
+          throw new HttpsError("failed-precondition",
+            "This challenge request has already been completed.");
+        }
+        return { created: false };
+      }
+      validateFootballChallengeFixture(fixture);
       const current = stats.data() || {};
       const missing = !stats.exists || !Number.isSafeInteger(current.points);
       const starterAlreadyClaimed = current.starterGrantClaimed === true ||
@@ -1881,8 +1905,14 @@ exports.createFootballChallenge = onCall(async request => {
         createdAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp()
       });
+      return { created: true };
     });
-    return { challengeId: challengeRef.id, created: true, stake, choice };
+    return {
+      challengeId: challengeRef.id,
+      created: transactionResult.created,
+      stake,
+      choice
+    };
   } catch (error) {
     footballCallableError(error, "Creating football challenge");
   }
@@ -1900,6 +1930,14 @@ exports.joinFootballChallenge = onCall(async request => {
     const challengeRef = db.collection("footballChallenges").doc(challengeId);
     const initial = await challengeRef.get();
     if (!initial.exists) throw new HttpsError("not-found", "This fan challenge no longer exists.");
+    const initialData = initial.data();
+    if (initialData.opponentUid === auth.uid &&
+        initialData.opponentChoice === choice &&
+        ["ACTIVE", "LOCKED", "MATCHED", "SETTLED"].includes(
+          String(initialData.status || "").toUpperCase()
+        )) {
+      return { challengeId, joined: false, choice, alreadyJoined: true };
+    }
     const fixture = await footballChallengeFixture(Number(initial.data().fixtureId));
     validateFootballChallengeFixture(fixture);
     const profile = await db.collection("users").doc(auth.uid).get();
@@ -1910,11 +1948,19 @@ exports.joinFootballChallenge = onCall(async request => {
       const [challenge, stats] = await Promise.all([
         transaction.get(challengeRef), transaction.get(statsRef)
       ]);
-      if (!challenge.exists || challenge.data().status !== "OPEN" ||
+      if (!challenge.exists) {
+        throw new HttpsError("not-found", "This fan challenge no longer exists.");
+      }
+      const data = challenge.data();
+      const status = String(data.status || "").toUpperCase();
+      if (data.opponentUid === auth.uid && data.opponentChoice === choice &&
+          ["ACTIVE", "LOCKED", "MATCHED", "SETTLED"].includes(status)) {
+        return;
+      }
+      if (status !== "OPEN" ||
           challenge.data().opponentUid !== null) {
         throw new HttpsError("failed-precondition", "This challenge has already been claimed.");
       }
-      const data = challenge.data();
       if (data.creatorUid === auth.uid) {
         throw new HttpsError("failed-precondition", "You cannot accept your own challenge.");
       }
@@ -1964,6 +2010,10 @@ exports.listFootballChallenges = onCall(async request => {
     const fixtureId = Number(request.data?.fixtureId);
     if (!Number.isSafeInteger(fixtureId) || fixtureId < 1) {
       throw new HttpsError("invalid-argument", "Choose a valid match.");
+    }
+    const fixture = await footballChallengeFixture(fixtureId);
+    if (fixture?.status?.short === "FT") {
+      await settleFootballChallenges(fixture);
     }
     await footballFanPointsProfile(auth.uid);
     const [challengeSnapshot, leaderboardSnapshot] = await Promise.all([
@@ -2284,14 +2334,17 @@ async function settleFootballChallenges(fixture) {
     async transaction => {
       const challengeRef = db.collection("footballChallenges").doc(challengeSnapshot.id);
       const challenge = await transaction.get(challengeRef);
-      if (!challenge.exists || !["OPEN", "MATCHED"].includes(challenge.data().status)) return;
+      const challengeStatus = String(challenge.exists ? challenge.data().status : "")
+        .toUpperCase();
+      if (!challenge.exists ||
+          !["OPEN", "ACTIVE", "LOCKED", "MATCHED"].includes(challengeStatus)) return;
       const data = challenge.data();
       const stake = footballChallengeStake(data.stake);
       const creatorStatsRef = db.collection("footballPredictionStats").doc(data.creatorUid);
       const creatorLeaderboardRef =
         db.collection("footballPredictorLeaderboard").doc(data.creatorUid);
       const creatorStats = await transaction.get(creatorStatsRef);
-      if (data.status === "OPEN") {
+      if (!data.opponentUid) {
         if (data.pool !== stake) {
           throw new HttpsError("failed-precondition",
             "An open fan challenge needs reconciliation.");
@@ -2386,22 +2439,45 @@ async function settleFootballChallenges(fixture) {
 
 exports.awardFootballPredictionPoints = onSchedule("every 5 minutes", async () => {
   const caches = await db.collection("football_cache").get();
+  const challengeSnapshot = await db.collection("footballChallenges").get();
+  const activeChallenges = challengeSnapshot.docs.filter(doc =>
+    ["OPEN", "ACTIVE", "LOCKED", "MATCHED"].includes(
+      String(doc.data().status || "").toUpperCase()
+    )
+  );
+  const finishedFixtures = new Map();
   for (const result of caches.docs) {
     const fixture = result.data();
-    if (!Number.isSafeInteger(fixture.fixture?.id) ||
-        fixture.fixture?.status?.short !== "FT" ||
-        !Number.isInteger(fixture.fixture?.goals?.home) ||
-        !Number.isInteger(fixture.fixture?.goals?.away)) continue;
-    const outcome = fixture.fixture.goals.home === fixture.fixture.goals.away
+    if (Number.isSafeInteger(fixture.fixture?.id) &&
+        fixture.fixture?.status?.short === "FT" &&
+        Number.isInteger(fixture.fixture?.goals?.home) &&
+        Number.isInteger(fixture.fixture?.goals?.away)) {
+      finishedFixtures.set(Number(fixture.fixture.id), fixture.fixture);
+    }
+  }
+  for (const challenge of activeChallenges) {
+    const fixtureId = Number(challenge.data().fixtureId);
+    if (finishedFixtures.has(fixtureId)) continue;
+    const detail = await db.collection("football_cache")
+      .doc(`fixture_${fixtureId}`).get();
+    const fixture = detail.data()?.fixture;
+    if (fixture?.status?.short === "FT" &&
+        Number.isInteger(fixture.goals?.home) &&
+        Number.isInteger(fixture.goals?.away)) {
+      finishedFixtures.set(fixtureId, fixture);
+    }
+  }
+  for (const [fixtureId, fixture] of finishedFixtures) {
+    await settleFootballChallenges(fixture);
+    const outcome = fixture.goals.home === fixture.goals.away
       ? "draw"
-      : fixture.fixture.goals.home > fixture.fixture.goals.away ? "home" : "away";
-    await settleFootballChallenges(fixture.fixture);
-    const votes = await db.collection("match_polls").doc(String(fixture.fixture.id))
+      : fixture.goals.home > fixture.goals.away ? "home" : "away";
+    const votes = await db.collection("match_polls").doc(String(fixtureId))
       .collection("votes").get();
     await Promise.all(votes.docs.map(vote => db.runTransaction(async transaction => {
       const awardRef = db.collection("footballPredictionStats").doc(vote.id);
       const existingSnapshot = await transaction.get(awardRef);
-      const key = `fixture_${fixture.fixture.id}`;
+      const key = `fixture_${fixtureId}`;
       const existing = existingSnapshot.data() || {};
       if (existing.resolved?.[key]) return;
       const correct = vote.data().choice === outcome;
