@@ -302,7 +302,6 @@ service cloud.firestore {
           && request.resource.data.authorName.size() > 0
           && request.resource.data.authorName.size() <= 120
           && request.resource.data.text is string
-          && request.resource.data.text.size() > 0
           && request.resource.data.text.size() <= 2000
           && request.resource.data.youtubeVideoId is string
           && (request.resource.data.youtubeVideoId.size() == 0
@@ -315,6 +314,10 @@ service cloud.firestore {
           && request.resource.data.videoUrl.size() <= 2048
           && (request.resource.data.videoUrl.size() == 0
             || request.resource.data.videoUrl.matches('^https://.*\\.(mp4|webm)(\\?.*)?$'))
+          && (request.resource.data.text.size() > 0
+            || request.resource.data.youtubeVideoId.size() > 0
+            || request.resource.data.imageUrl.size() > 0
+            || request.resource.data.videoUrl.size() > 0)
           && request.resource.data.createdAt == request.time;
         allow update: if signedIn()
           && (resource.data.authorUid == request.auth.uid
@@ -334,13 +337,14 @@ service cloud.firestore {
 
         match /reactions/{uid} {
           allow read: if true;
-          allow create: if joinedFootballChannel(channelId)
+          allow create, update: if joinedFootballChannel(channelId)
             && uid == request.auth.uid
             && request.resource.data.keys().hasOnly(['uid', 'emoji', 'createdAt'])
             && request.resource.data.uid == request.auth.uid
-            && request.resource.data.emoji == '⚽'
+            && request.resource.data.emoji in [
+              '👍', '❤️', '😂', '😮', '😢', '🔥', '👏', '⚽'
+            ]
             && request.resource.data.createdAt == request.time;
-          allow update: if false;
           allow delete: if joinedFootballChannel(channelId) && uid == request.auth.uid;
         }
 
@@ -403,7 +407,18 @@ service cloud.firestore {
           && request.resource.data.text.size() > 0
           && request.resource.data.text.size() <= 500
           && request.resource.data.createdAt == request.time;
-        allow update: if false;
+        allow update: if joinedFootballChannel(channelId)
+          && (request.auth.uid == resource.data.authorUid
+            || footballChannelAdmin(channelId))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'text', 'edited', 'editedAt', 'editedBy'
+          ])
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 500
+          && request.resource.data.edited == true
+          && request.resource.data.editedAt == request.time
+          && request.resource.data.editedBy == request.auth.uid;
         allow delete: if joinedFootballChannel(channelId)
           && (request.auth.uid == resource.data.authorUid
             || footballChannelAdmin(channelId));
@@ -418,8 +433,8 @@ service cloud.firestore {
         ])
         && request.resource.data.authorId == request.auth.uid
         && request.resource.data.authorName is string
-        && request.resource.data.authorName
-          == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.name
+        && request.resource.data.authorName.size() > 0
+        && request.resource.data.authorName.size() <= 120
         && request.resource.data.text is string
         && request.resource.data.text.size() < 300
         && (request.resource.data.text.size() > 0
@@ -438,9 +453,19 @@ service cloud.firestore {
             && request.resource.data.replyTo.textPreview is string
             && request.resource.data.replyTo.textPreview.size() <= 120))
         && request.resource.data.createdAt == request.time;
-      allow update: if false;
+      allow update: if verifiedAccount()
+        && (request.auth.uid == resource.data.authorId || ownerAdmin())
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'text', 'edited', 'editedAt', 'editedBy'
+        ])
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() < 300
+        && request.resource.data.edited == true
+        && request.resource.data.editedAt == request.time
+        && request.resource.data.editedBy == request.auth.uid;
       allow delete: if verifiedAccount()
-        && request.auth.uid == resource.data.authorId;
+        && (request.auth.uid == resource.data.authorId || ownerAdmin());
     }
 
     match /match_polls/{matchId}/votes/{userId} {

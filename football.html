@@ -22,6 +22,7 @@
     :root{color-scheme:dark;--bg:#080d16;--card:#111a2a;--card2:#182235;--line:#29364d;--gold:#f5c84c;--muted:#98a5ba;--green:#36d399;--football-topbar-height:65px}
     *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#17243a 0,var(--bg) 48%);color:#f7f9fc;font-family:Inter,system-ui,sans-serif}button,input,textarea,select{font:inherit}button{cursor:pointer}a{color:inherit;text-decoration:none}[hidden]{display:none!important}
     .top{position:sticky;top:0;z-index:40;display:flex;align-items:center;justify-content:space-between;gap:.7rem;padding:.8rem clamp(.8rem,3vw,2rem);border-bottom:1px solid var(--line);background:rgba(8,13,22,.94);backdrop-filter:blur(15px)}.brand{display:flex;align-items:center;gap:.65rem;font-weight:900}.brand img{width:40px;height:40px;border-radius:50%;border:1px solid var(--gold);object-fit:cover}.pill{border:1px solid var(--line);border-radius:999px;background:var(--card);padding:.55rem .8rem;color:#fff}.pill.active,.primary{border-color:var(--gold);background:var(--gold);color:#111827;font-weight:900}.row{display:flex;gap:.6rem}.muted{color:var(--muted)}.gold{color:var(--gold)}
+    #accountButton.account-user-chip{display:inline-flex;align-items:center;gap:.45rem;min-width:0;padding:.32rem .65rem .32rem .38rem;text-align:left}.account-user-avatar{display:grid;place-items:center;width:26px;height:26px;flex:0 0 auto;overflow:hidden;border:1px solid rgba(245,200,76,.65);border-radius:50%;background:linear-gradient(135deg,#f5c84c,#d49a17);color:#111827;font-size:.72rem;font-weight:1000}.account-user-avatar img{width:100%;height:100%;object-fit:cover}.account-user-name{max-width:116px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.76rem;font-weight:800}
     .football-brand-showcase{position:relative;isolation:isolate;display:flex;align-items:center;justify-content:space-between;gap:clamp(1rem,3vw,3rem);width:100%;min-height:124px;margin:.05rem 0 .9rem;padding:.75rem clamp(1rem,4vw,3rem);overflow:hidden;border:1px solid rgba(245,200,76,.34);border-radius:1rem;background:radial-gradient(circle at 20% 76%,rgba(54,211,153,.18),transparent 23%),radial-gradient(circle at 78% 24%,rgba(245,200,76,.24),transparent 30%),linear-gradient(120deg,rgba(10,18,31,.86),rgba(7,13,23,.97));box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 14px 42px rgba(0,0,0,.28),0 0 32px rgba(245,200,76,.05)}.football-brand-showcase:before,.football-brand-showcase:after{content:"";position:absolute;z-index:-1;border-radius:50%;filter:blur(2px);pointer-events:none}.football-brand-showcase:before{left:3%;top:8%;width:118px;height:118px;background:radial-gradient(circle,rgba(245,200,76,.62),rgba(245,200,76,.1) 42%,transparent 72%);box-shadow:155px 48px 0 -48px rgba(54,211,153,.4),330px -8px 0 -46px rgba(245,200,76,.34),520px 52px 0 -52px rgba(54,211,153,.24)}.football-brand-showcase:after{right:3%;bottom:-28%;width:150px;height:150px;background:radial-gradient(circle,rgba(54,211,153,.4),transparent 68%);box-shadow:-190px -36px 0 -58px rgba(245,200,76,.36),-390px 8px 0 -62px rgba(245,200,76,.26)}.football-brand-showcase img{position:relative;order:2;width:92px;height:92px;flex:0 0 auto;border:1px solid rgba(255,224,133,.95);border-radius:50%;object-fit:cover;box-shadow:0 0 0 7px rgba(245,200,76,.07),0 0 38px rgba(245,200,76,.38)}.football-brand-wordmark{position:relative;flex:1 1 auto;min-width:0;color:#ffebb2;font-size:clamp(2.25rem,5.4vw,4.15rem);font-weight:900;font-stretch:expanded;font-variation-settings:"wdth" 112;line-height:.9;letter-spacing:.035em;text-align:center;text-shadow:0 0 8px rgba(255,255,255,.16),0 0 20px rgba(245,200,76,.5),0 4px 0 rgba(82,55,4,.72);white-space:nowrap;transform:scaleX(1.04);transform-origin:center}.football-brand-wordmark span{display:block;margin-top:.55rem;color:#a0f5d5;font-size:clamp(.6rem,1.15vw,.82rem);font-weight:1000;letter-spacing:.42em;text-shadow:none;text-transform:uppercase}
     main{width:min(1220px,100%);margin:auto;padding:1rem}.card{border:1px solid var(--line);border-radius:1rem;background:var(--card);padding:1rem}.secondary{border:1px solid var(--line);border-radius:.7rem;background:var(--card2);color:#fff;padding:.6rem .85rem}.danger{border-color:#7f2930;color:#ffb8bd}.small{font-size:.78rem}
     .stage-shell{position:sticky;top:72px;z-index:30;margin-bottom:.8rem;background:var(--bg);isolation:isolate}.tv-stage{position:relative;width:100%;min-height:380px;aspect-ratio:16/9;overflow:hidden;border:1px solid rgba(245,200,76,.45);border-radius:1.2rem;background:linear-gradient(160deg,#1a2438,#080d16 65%);box-shadow:0 20px 70px rgba(0,0,0,.35)}.tv-stage.collapsed{aspect-ratio:4/1;min-height:180px}.stage-head{position:absolute;inset:0 0 auto;z-index:3;display:flex;justify-content:space-between;gap:.5rem;padding:.7rem}.stage-head .row{justify-content:flex-end;flex-wrap:nowrap;gap:.35rem}.stage-head button{white-space:nowrap}.stage-live{display:inline-flex;align-items:center;gap:.4rem;border-radius:999px;background:#b51e32;padding:.35rem .65rem;font-size:.75rem;font-weight:900}.stage-body{position:absolute;inset:3.2rem 0 0;display:grid;place-items:center;padding:1rem;text-align:center}.stage-score{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:clamp(.7rem,4vw,3rem);width:min(900px,100%)}.stage-team{min-width:0}.stage-team img{width:clamp(52px,9vw,110px);height:clamp(52px,9vw,110px);object-fit:contain}.stage-team strong{display:block;margin-top:.5rem;font-size:clamp(.9rem,2vw,1.4rem);overflow-wrap:anywhere;line-height:1.1}.stage-number{font-size:clamp(2rem,8vw,5rem);font-weight:1000;color:var(--gold);white-space:nowrap}.stage-mini{position:fixed;right:1rem;bottom:1rem;z-index:60;width:min(360px,calc(100vw - 2rem));min-height:0;aspect-ratio:16/9;border:1px solid var(--gold);border-radius:.9rem;background:var(--card);box-shadow:0 20px 60px #000;overflow:hidden}.stage-mini .stage-body{inset:2.8rem 0 0;padding:.5rem}.stage-mini .stage-team img{width:44px;height:44px}.stage-mini .stage-number{font-size:1.8rem}.stage-mini .stage-team strong{font-size:.72rem}
@@ -47,7 +48,7 @@
     #fanMessageMenu,#fanMessageMoreMenu{position:fixed;z-index:120}.fan-menu-open{overflow:hidden}
     .tracker-ball.away-attack .attack-wave{transform:none;animation-name:attackWaveAway}.attack-wave[hidden]{display:none!important}@keyframes attackWaveAway{0%,100%{transform:translateX(0)}50%{transform:translateX(-6px);opacity:.5}}
     .fan-reaction-counts{display:flex;gap:.25rem;flex-wrap:wrap;margin-top:.35rem}.fan-reaction-count{display:inline-flex;border:1px solid var(--line);border-radius:999px;background:#111a2a;padding:.08rem .35rem;font-size:.7rem}.fan-inline-editor textarea{resize:vertical}
-    @media(max-width:760px){.stage-shell{top:64px}.content-grid,.challenge-layout{grid-template-columns:1fr}.challenge-form{grid-template-columns:1fr}.tv-stage{min-height:320px}.stage-number{font-size:1.45rem}.top{padding:.65rem .7rem;gap:.35rem}.top nav{min-width:0;gap:.3rem;overflow:hidden}.top nav .pill{padding:.42rem .5rem;font-size:.74rem;white-space:nowrap}.top nav .active{display:none}.top #accountButton{max-width:96px;overflow:hidden;text-overflow:ellipsis}.brand{min-width:0;gap:.4rem}.brand img{width:32px;height:32px;flex:0 0 auto}.brand>span{display:block;min-width:0;max-width:156px;font-size:.72rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.promo{flex-direction:column;align-items:flex-start}main{padding:.75rem}.stage-shell{margin-top:.3rem}.filters{padding-bottom:.2rem}.stage-team{gap:.2rem}.stage-team img{width:28px;height:28px;margin:0}.stage-team strong{max-width:92px;font-size:.66rem}.stage-body{padding:.2rem;gap:.25rem}.stage-head{padding:.4rem;gap:.3rem}.stage-head button{padding:.38rem .45rem;font-size:.66rem}.stage-live{padding:.28rem .45rem;font-size:.62rem}.stage-score p{font-size:.62rem}.ball-orb{width:1.9rem;height:1.9rem;font-size:.95rem}.ball-meta{max-width:140px;font-size:.56rem}.discipline-strip{min-height:1.55rem;padding:.2rem .3rem}.discipline-item{font-size:.6rem}.prematch-card{padding:.6rem}.prematch-actions .pill{font-size:.72rem}.matches{grid-template-columns:minmax(0,1fr)}.teams{gap:.4rem}.team img{width:36px;height:36px}.team strong{font-size:.85rem}.score{font-size:1.25rem}.match{padding:.8rem}}@media(max-width:419px){.brand .gold{display:none}.brand>span{max-width:100px}.stage-head button{padding:.32rem .38rem}.stage-head #alertsButton .alert-label{display:none}.stage-head #alertsButton{font-size:.9rem}.vip-plans{grid-template-columns:1fr}.challenge-side-row{grid-template-columns:1fr}}
+    @media(max-width:760px){.stage-shell{top:64px}.content-grid,.challenge-layout{grid-template-columns:1fr}.challenge-form{grid-template-columns:1fr}.tv-stage{min-height:320px}.stage-number{font-size:1.45rem}.top{padding:.65rem .7rem;gap:.35rem;flex-wrap:nowrap}.top nav{min-width:0;gap:.3rem;overflow:hidden;flex-wrap:nowrap}.top nav .pill{padding:.42rem .5rem;font-size:.74rem;white-space:nowrap}.top nav .active{display:none}.top #accountButton{max-width:130px;overflow:hidden}.top #accountButton:not(.account-user-chip){text-overflow:ellipsis}.account-user-name{max-width:70px}.brand{min-width:0;gap:.4rem}.brand img{width:32px;height:32px;flex:0 0 auto}.brand>span{display:block;min-width:0;max-width:156px;font-size:.72rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.promo{flex-direction:column;align-items:flex-start}main{padding:.75rem}.stage-shell{margin-top:.3rem}.filters{padding-bottom:.2rem}.stage-team{gap:.2rem}.stage-team img{width:28px;height:28px;margin:0}.stage-team strong{max-width:92px;font-size:.66rem}.stage-body{padding:.2rem;gap:.25rem}.stage-head{padding:.4rem;gap:.3rem}.stage-head button{padding:.38rem .45rem;font-size:.66rem}.stage-live{padding:.28rem .45rem;font-size:.62rem}.stage-score p{font-size:.62rem}.ball-orb{width:1.9rem;height:1.9rem;font-size:.95rem}.ball-meta{max-width:140px;font-size:.56rem}.discipline-strip{min-height:1.55rem;padding:.2rem .3rem}.discipline-item{font-size:.6rem}.prematch-card{padding:.6rem}.prematch-actions .pill{font-size:.72rem}.matches{grid-template-columns:minmax(0,1fr)}.teams{gap:.4rem}.team img{width:36px;height:36px}.team strong{font-size:.85rem}.score{font-size:1.25rem}.match{padding:.8rem}}@media(max-width:419px){.brand .gold{display:none}.brand>span{max-width:100px}.stage-head button{padding:.32rem .38rem}.stage-head #alertsButton .alert-label{display:none}.stage-head #alertsButton{font-size:.9rem}.vip-plans{grid-template-columns:1fr}.challenge-side-row{grid-template-columns:1fr}}
     @media(max-width:760px){.stage-body{inset:0;padding:0;gap:0}.stage-head{padding:.4rem}.stage-score.stage-inline-score{max-width:calc(100% - 128px);height:2.1rem;gap:.25rem;padding:.22rem .35rem}.stage-inline-score .stage-live{display:none}.stage-inline-score .inline-team span{max-width:62px;font-size:.58rem}.stage-inline-score .inline-team img{width:17px;height:17px}.stage-inline-score .stage-number{font-size:.78rem}.inline-score-clock{font-size:.5rem}.stage-actions{gap:.18rem}.stage-actions button{min-width:27px;padding:.3rem .36rem!important;font-size:.72rem}.stage-actions .control-label,.stage-actions .reels-label{display:none}.stage-actions .control-icon{display:inline}.reel-controls{right:.45rem;bottom:.45rem}.reel-control{width:2.15rem;height:2.15rem}.pitch.stage-pitch{width:100%;border-radius:0}.pitch-markings{inset:2.25rem .35rem .35rem}.penalty-box{width:17%;height:42%}.goal-box{width:7%;height:20%}.pitch-side-label{max-width:100px;padding:.18rem .3rem}.pitch-side-label img{width:17px;height:17px}.pitch-side-label span{font-size:.52rem}.ball-meta{max-width:130px;font-size:.52rem}.goal-scorers-strip{min-height:1.7rem;padding:.22rem .35rem}.goal-scorer{font-size:.56rem}.goal-type{font-size:.47rem}.discipline-strip{border-radius:0 0 .9rem .9rem;padding:.25rem .4rem}.stage-mini .stage-actions #miniStage{display:none}.lineup-grid{grid-template-columns:1fr}.match-detail-header{gap:.35rem;padding:.6rem}.match-detail-score{min-width:75px}.match-detail-team img{width:34px;height:34px}.match-detail-team strong{font-size:.75rem}.match-detail-score .score{font-size:1.2rem}.match-detail-status{font-size:.62rem}.timeline-event{grid-template-columns:2.8rem minmax(0,1fr);padding:.5rem}.football-brand-showcase{min-height:108px;gap:.65rem;margin:0 0 .65rem;padding:.65rem .7rem}.football-brand-showcase img{width:80px;height:80px;box-shadow:0 0 0 5px rgba(245,200,76,.07),0 0 28px rgba(245,200,76,.34)}.football-brand-wordmark{font-size:clamp(1.45rem,7.2vw,2rem);letter-spacing:.025em;transform:scaleX(1.02)}.football-brand-wordmark span{margin-top:.42rem;font-size:.47rem;letter-spacing:.17em}.channels-head{flex-direction:column}.channels-tools{width:100%}.channels-tools button{flex:1}.channels-search-row{grid-template-columns:1fr}.channel-directory{grid-template-columns:1fr}.channel-columns{grid-template-columns:1fr}.channel-detail-info{flex-wrap:wrap}.channel-detail-actions{width:100%;justify-content:flex-start}.channel-form-grid,.channel-grid-inputs{grid-template-columns:1fr}.channel-form-grid .wide{grid-column:auto}}
     body{overflow-x:clip}.top{isolation:isolate;overflow:hidden;z-index:60;border:0;border-radius:0;outline:0;background:radial-gradient(circle at 9% 112%,rgba(245,178,42,.52),transparent 16%),radial-gradient(circle at 31% 8%,rgba(208,67,45,.38),transparent 13%),radial-gradient(circle at 56% 126%,rgba(54,211,153,.3),transparent 17%),radial-gradient(circle at 78% -4%,rgba(245,200,76,.42),transparent 15%),linear-gradient(105deg,#07101a,#11130f 50%,#06131b);box-shadow:none}.top:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(circle at 17% 30%,#f5c84c 0 3px,transparent 5px),radial-gradient(circle at 23% 82%,rgba(255,112,62,.9) 0 5px,transparent 8px),radial-gradient(circle at 43% 20%,rgba(54,211,153,.8) 0 3px,transparent 6px),radial-gradient(circle at 66% 74%,rgba(245,200,76,.72) 0 6px,transparent 10px),radial-gradient(circle at 88% 24%,rgba(255,138,66,.74) 0 4px,transparent 8px);filter:blur(.3px);opacity:.82;pointer-events:none}.top>.brand,.top>nav{position:relative;z-index:1}.top .pill{background:rgba(9,15,23,.76);border-color:rgba(255,227,153,.28);box-shadow:0 5px 18px rgba(0,0,0,.2);backdrop-filter:blur(10px)}main{padding-top:0}.football-brand-showcase{width:100%;max-width:none;margin:0;border:0;border-radius:0;outline:0;box-shadow:none;background:radial-gradient(circle at 8% 78%,rgba(245,178,42,.4),transparent 14%),radial-gradient(circle at 28% 18%,rgba(208,67,45,.34),transparent 15%),radial-gradient(circle at 62% 86%,rgba(54,211,153,.3),transparent 18%),radial-gradient(circle at 88% 22%,rgba(245,200,76,.4),transparent 17%),linear-gradient(105deg,#07101a,#11130f 50%,#06131b)}.football-brand-showcase:before,.football-brand-showcase:after{z-index:0;filter:blur(2px);opacity:.92}.football-brand-showcase>img,.football-brand-wordmark{z-index:1}.stage-shell{top:var(--football-topbar-height);z-index:50;width:100%;margin:0;border:0;border-radius:0;outline:0;background:transparent}.tv-stage{height:clamp(380px,calc(56.25vw - 1.125rem),668.25px);aspect-ratio:auto;border:0;border-radius:0;outline:0;box-shadow:none}.tv-stage.collapsed{height:clamp(180px,calc(25vw - .5rem),297px)}.football-spinner{display:grid;place-items:center;z-index:2;pointer-events:none;line-height:1;filter:drop-shadow(0 3px 7px #0008);animation:footballSpin 1.45s linear infinite;will-change:transform}.brand .header-spinner{position:relative;display:inline-flex;align-items:center;flex:0 0 auto;font-size:1.05rem;opacity:.95}.football-spinner.hero-spinner{position:absolute;right:1.1rem;top:50%;font-size:1.9rem;transform:translateY(-50%)}@keyframes footballSpin{from{rotate:0deg}to{rotate:360deg}}@media(max-width:760px){main{padding-top:0}.football-brand-showcase{margin:0}.top{padding-top:max(.65rem,env(safe-area-inset-top))}.stage-shell{top:var(--football-topbar-height);margin-top:0}.tv-stage{height:320px}.tv-stage.collapsed{height:180px}.brand{display:inline-flex;align-items:center;gap:.35rem;flex-shrink:0}.brand .header-spinner{font-size:.82rem}.football-spinner.hero-spinner{right:.28rem;font-size:1.15rem}}
     .stage-shell{margin-left:0;margin-right:0;width:100%}
@@ -55,7 +56,7 @@
     [data-reel-fullscreen],#reelFullscreenButton{display:none!important}
     @media(min-width:761px){.tv-stage{min-height:0;height:clamp(220px,22vw,280px);aspect-ratio:auto}.tv-stage.collapsed{height:180px}}
     .football-publish-pill{position:fixed;right:1rem;bottom:1rem;z-index:180;width:190px;border:1px solid rgba(245,200,76,.55);border-radius:1rem;background:rgba(17,26,42,.96);padding:.7rem;box-shadow:0 16px 50px #0009;pointer-events:auto}.football-publish-pill[hidden]{display:none}.football-publish-head{display:flex;justify-content:space-between;gap:.5rem;color:var(--gold);font-size:.75rem;font-weight:900}.football-publish-track{height:6px;margin-top:.45rem;overflow:hidden;border-radius:999px;background:#ffffff18}.football-publish-fill{height:100%;width:1%;border-radius:999px;background:var(--gold);transition:width .08s linear}.channel-comment.reply{margin-left:1rem;border-left-color:#3b82f6}.channel-comment-actions{display:flex;gap:.65rem;margin-top:.35rem}.channel-comment-actions button{border:0;background:transparent;color:var(--muted);font-size:.68rem;font-weight:800;padding:0}.channel-comment-form{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:.4rem;align-items:end}.channel-comment-form textarea{min-height:40px;resize:vertical}.channel-voice-preview{grid-column:1/-1;display:flex;gap:.45rem;align-items:center}.channel-voice-preview audio{min-width:0;flex:1}.channel-post,.match,.content-grid,.stage-head,.stage-actions{min-width:0}@media(max-width:760px){.stage-shell{top:calc(var(--football-topbar-height) + env(safe-area-inset-top));z-index:35}.stage-mini{right:.5rem;bottom:4.6rem;width:min(260px,calc(100vw - 1rem))}.skills-reel.reel-mini{right:.5rem!important;bottom:4.6rem!important;width:min(260px,calc(100vw - 1rem))!important}.pinned{top:calc(var(--football-topbar-height) + 320px);scrollbar-width:none}.stage-tabs,.filters,.pinned{overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}.matches{grid-template-columns:1fr}.match{overflow:hidden}.teams{min-width:0}.team{min-width:0}.team strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.stage-head{min-width:0}.stage-score.stage-inline-score{max-width:calc(100% - 112px)}.stage-actions .control-label,.stage-actions .reels-label{display:none}.football-publish-pill{right:.65rem;bottom:max(.65rem,env(safe-area-inset-bottom));width:170px}.channel-comment-form{grid-template-columns:minmax(0,1fr) auto auto}.channel-post-actions button{min-height:34px}.reel-controls{z-index:8}} 
-    .official-videos{margin-bottom:1rem}.official-video-head{display:flex;align-items:center;justify-content:space-between;gap:.6rem;margin-bottom:.7rem}.official-video-search{width:100%;margin:.5rem 0 .8rem}.official-video-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:.75rem}.official-video-card{position:relative;text-align:left;min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:.9rem;background:var(--card);padding:0;color:#fff}.official-video-open{display:block;width:100%;border:0;background:transparent;padding:0;color:inherit;text-align:left}.official-video-thumb{position:relative;height:145px;overflow:hidden;background:#05070d}.official-video-thumb img,.official-video-thumb video{width:100%;height:100%;object-fit:cover}.official-video-play{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:2rem;text-shadow:0 2px 10px #000}.official-video-copy{padding:.7rem}.official-video-copy strong,.official-video-copy span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.official-video-delete,.official-video-report{position:absolute;bottom:.45rem;border-radius:999px;padding:.25rem .5rem;font-size:.65rem;font-weight:900}.official-video-delete{right:.45rem;border:1px solid #ef444466;background:#17080bd9;color:#fca5a5}.official-video-report{left:.45rem;border:1px solid rgba(245,200,76,.45);background:#171305d9;color:var(--gold)}.official-video-delete:disabled,.official-video-report:disabled{opacity:.55}.official-video-rights{display:flex;align-items:flex-start;gap:.5rem;color:var(--muted);font-size:.75rem}.official-video-rights input{margin-top:.15rem}.football-safety-footer{margin:.9rem 0 0;padding:.85rem;border-top:1px solid var(--line);color:var(--muted);font-size:.7rem;line-height:1.45;text-align:center}.official-video-sound-controls{display:flex;justify-content:flex-end;padding:.45rem .15rem .1rem}.official-video-sound-button{min-width:112px;min-height:38px}.official-video-composer{display:grid;gap:.55rem;margin:.7rem 0;padding:.75rem;border:1px solid var(--line);border-radius:.9rem;background:#0a1120}.official-video-composer-grid{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}.official-video-composer-actions{display:flex;gap:.5rem;justify-content:flex-end}.official-video-date{color:var(--muted);font-size:.68rem}.official-video-league{display:inline-block!important;margin-top:.35rem;border-radius:999px;background:#f5c84c18;padding:.15rem .4rem;color:var(--gold);font-size:.65rem;font-weight:800}.channel-message-actions{position:relative;margin-left:auto}.channel-message-menu-button{min-width:34px!important;padding:.2rem .45rem!important;font-size:1rem!important;line-height:1}.channel-message-menu{position:absolute;right:0;top:calc(100% + .3rem);z-index:20;display:grid;min-width:132px;overflow:hidden;border:1px solid var(--line);border-radius:.65rem;background:#111a29;box-shadow:0 10px 28px #0009}.channel-message-menu[hidden]{display:none}.channel-message-menu button{border:0;border-radius:0;background:transparent;padding:.55rem .7rem;color:#fff;text-align:left;font-size:.72rem}.channel-message-menu button:hover{background:#ffffff0d}.channel-message-menu .danger{color:#fca5a5}.channel-message-edit{display:grid;gap:.4rem;margin-top:.45rem}.channel-message-edit textarea{min-height:72px;resize:vertical}.channel-message-edit-actions{display:flex;justify-content:flex-end;gap:.4rem}.channel-message-edited{margin-left:.3rem;color:var(--muted);font-size:.62rem}@media(max-width:760px){.official-video-composer-grid{grid-template-columns:1fr}.official-video-thumb{height:125px}.official-video-sound-button{min-width:44px}}
+    .official-videos{margin-bottom:1rem}.official-video-head{display:flex;align-items:center;justify-content:space-between;gap:.6rem;margin-bottom:.7rem}.official-video-search{width:100%;margin:.5rem 0 .8rem}.official-video-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:.75rem}.official-video-card{position:relative;text-align:left;min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:.9rem;background:var(--card);padding:0;color:#fff}.official-video-open{display:block;width:100%;border:0;background:transparent;padding:0;color:inherit;text-align:left}.official-video-thumb{position:relative;height:145px;overflow:hidden;background:#05070d}.official-video-thumb img,.official-video-thumb video{width:100%;height:100%;object-fit:cover}.official-video-play{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:2rem;text-shadow:0 2px 10px #000}.official-video-copy{padding:.7rem}.official-video-copy strong,.official-video-copy span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.official-video-delete,.official-video-report{position:absolute;bottom:.45rem;border-radius:999px;padding:.25rem .5rem;font-size:.65rem;font-weight:900}.official-video-delete{right:.45rem;border:1px solid #ef444466;background:#17080bd9;color:#fca5a5}.official-video-report{left:.45rem;border:1px solid rgba(245,200,76,.45);background:#171305d9;color:var(--gold)}.official-video-delete:disabled,.official-video-report:disabled{opacity:.55}.official-video-rights{display:flex;align-items:flex-start;gap:.5rem;color:var(--muted);font-size:.75rem}.official-video-rights input{margin-top:.15rem}.football-safety-footer{margin:.9rem 0 0;padding:.85rem;border-top:1px solid var(--line);color:var(--muted);font-size:.7rem;line-height:1.45;text-align:center}.official-video-sound-controls{display:flex;justify-content:flex-end;padding:.45rem .15rem .1rem}.official-video-sound-button{min-width:112px;min-height:38px}.official-video-composer{display:grid;gap:.55rem;margin:.7rem 0;padding:.75rem;border:1px solid var(--line);border-radius:.9rem;background:#0a1120}.official-video-composer-grid{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}.official-video-composer-actions{display:flex;gap:.5rem;justify-content:flex-end}.official-video-date{color:var(--muted);font-size:.68rem}.official-video-league{display:inline-block!important;margin-top:.35rem;border-radius:999px;background:#f5c84c18;padding:.15rem .4rem;color:var(--gold);font-size:.65rem;font-weight:800}.channel-message-actions{position:relative;margin-left:auto}.channel-message-menu-button{min-width:34px!important;padding:.2rem .45rem!important;font-size:1rem!important;line-height:1}.channel-message-menu{position:fixed;z-index:1200;display:grid;min-width:150px;max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);overflow:auto;border:1px solid var(--line);border-radius:.65rem;background:#111a29;box-shadow:0 10px 28px #0009}.channel-message-menu[hidden]{display:none}.channel-message-menu button{border:0;border-radius:0;background:transparent;padding:.58rem .75rem;color:#fff;text-align:left;font-size:.74rem;white-space:nowrap}.channel-message-menu button:hover{background:#ffffff0d}.channel-message-menu .danger{color:#fca5a5}.channel-message-edit{display:grid;gap:.4rem;margin-top:.45rem}.channel-message-edit textarea{min-height:72px;resize:vertical}.channel-message-edit-actions{display:flex;justify-content:flex-end;gap:.4rem}.channel-message-edited{margin-left:.3rem;color:var(--muted);font-size:.62rem}@media(max-width:760px){.official-video-composer-grid{grid-template-columns:1fr}.official-video-thumb{height:125px}.official-video-sound-button{min-width:44px}}
   </style>
 </head>
 <body>
@@ -489,6 +490,25 @@
 
     const openAuth = () => { authModal.hidden = false; };
     const closeAuthModal = () => { authModal.hidden = true; };
+    function renderFootballAccountChip(name = "", photoUrl = "") {
+      accountButton.classList.toggle("account-user-chip", Boolean(currentUser));
+      if (!currentUser) {
+        accountButton.textContent = "Sign in";
+        return;
+      }
+      const displayName = String(name || "Account").trim() || "Account";
+      const initial = displayName.charAt(0).toUpperCase();
+      accountButton.innerHTML =
+        `<span class="account-user-avatar">${photoUrl
+          ? `<img alt="" src="${escapeHtml(photoUrl)}" referrerpolicy="no-referrer">`
+          : escapeHtml(initial)
+        }</span><span class="account-user-name">${escapeHtml(displayName)}</span>`;
+      accountButton.title = displayName;
+      const image = accountButton.querySelector("img");
+      if (image) image.onerror = () => {
+        image.replaceWith(document.createTextNode(initial));
+      };
+    }
     closeAuth.onclick = closeAuthModal;
     authForm.addEventListener("submit", async event => {
       event.preventDefault();
@@ -505,7 +525,10 @@
     auth.onAuthStateChanged(async user => {
       currentAuthUser = user || null;
       currentUser = user && (!user.email || user.emailVerified) ? user : null;
-      accountButton.textContent = currentUser ? (currentUser.displayName || "Account") : "Sign in";
+      renderFootballAccountChip(
+        currentUser?.displayName || currentUser?.email?.split("@")[0] || "",
+        currentUser?.photoURL || ""
+      );
       adminHighlightForm.hidden = currentUser?.uid !== OWNER_UID;
       openOfficialVideoComposer.classList.toggle("hidden", !currentAuthUser);
       currentProfileName = "";
@@ -515,6 +538,18 @@
         const profile = await db.collection("users").doc(currentUser.uid).get();
         const data = profile.data() || {};
         currentProfileName = data.name || currentUser.displayName || currentUser.email || "Member";
+        let profilePhotoUrl = data.photoURL || currentUser.photoURL || "";
+        const profilePhotoPath = String(data.profilePhotoPath || "");
+        if (profilePhotoPath.startsWith(`profile-photos/${currentUser.uid}/`)) {
+          try {
+            profilePhotoUrl = await storage.ref(profilePhotoPath).getDownloadURL();
+          } catch (error) {
+            console.warn("Football header profile photo could not load.", error);
+          }
+        }
+        if (currentUser?.uid === user?.uid) {
+          renderFootballAccountChip(currentProfileName, profilePhotoUrl);
+        }
         const expiresAt = data.vipExpiresAt?.toMillis?.() || Date.parse(data.vipExpiresAt);
         isFootballVip = data.vipActive === true && Number.isFinite(expiresAt) && expiresAt > Date.now();
         vipProfileCache.set(currentUser.uid, isFootballVip);
@@ -543,6 +578,7 @@
         console.warn("Blocked football users could not load.", error);
       }
       renderFootballChannelChat();
+      if (selectedMatch) subscribeChat();
     }
     function blockFootballUser(authorUid, authorName = "this user") {
       if (!authorUid || authorUid === currentUser?.uid) return;
@@ -557,6 +593,7 @@
         console.warn("Blocked football users could not be saved.", error);
       }
       renderFootballChannelChat();
+      if (selectedMatch) subscribeChat();
     }
     async function reportFootballContent(report) {
       if (!currentUser) return openAuth();
@@ -1216,7 +1253,7 @@
           ? `<button type="button" data-channel-download="${escapeHtml(data.videoUrl)}" data-channel-download-name="channel-${escapeHtml(entry.doc.id)}.mp4">Download video</button>`
           : ""}`;
         return `<article class="msg channel-chat-update" data-channel-post="${escapeHtml(entry.doc.id)}">
-          <div class="row" style="align-items:center;justify-content:space-between"><strong class="gold">${escapeHtml(data.authorName || "Channel admin")}${data.edited ? '<span class="channel-message-edited">(edited)</span>' : ""}</strong>${downloads || canManage || isOtherAuthor ? `<div class="channel-message-actions"><button class="secondary channel-message-menu-button" type="button" data-channel-message-menu="${escapeHtml(entry.doc.id)}" aria-label="Message actions" aria-expanded="false">•••</button><div class="channel-message-menu" data-channel-message-menu-panel="${escapeHtml(entry.doc.id)}" role="menu" hidden>${downloads}${canManage ? `<button type="button" data-channel-edit-post="${escapeHtml(entry.doc.id)}">Edit</button><button type="button" class="danger" data-channel-delete-post="${escapeHtml(entry.doc.id)}">Delete</button>` : ""}${isOtherAuthor ? `<button type="button" data-channel-report-post="${escapeHtml(entry.doc.id)}">Report</button><button type="button" data-channel-block-user="${escapeHtml(data.authorUid)}" data-channel-block-name="${escapeHtml(data.authorName || "this user")}">Block User</button>` : ""}</div></div>` : ""}</div>
+          <div class="row" style="align-items:center;justify-content:space-between"><strong class="gold">${escapeHtml(data.authorName || "Channel admin")}${data.edited ? '<span class="channel-message-edited">(edited)</span>' : ""}</strong>${downloads || canManage || isOtherAuthor ? `<div class="channel-message-actions"><button class="secondary channel-message-menu-button" type="button" data-channel-message-menu="${escapeHtml(entry.doc.id)}" aria-label="Message actions" aria-expanded="false">•••</button><div class="channel-message-menu" data-channel-message-menu-panel="${escapeHtml(entry.doc.id)}" role="menu" hidden>${downloads}${canManage ? `<button type="button" data-channel-edit-post="${escapeHtml(entry.doc.id)}">Edit</button><button type="button" class="danger" data-channel-delete-post="${escapeHtml(entry.doc.id)}">Delete</button>` : ""}<button type="button" data-channel-report-post="${escapeHtml(entry.doc.id)}">Report</button><button type="button" data-channel-block-user="${escapeHtml(data.authorUid)}" data-channel-block-name="${escapeHtml(data.authorName || "this user")}" ${isOtherAuthor ? "" : "disabled"}>Block User</button></div></div>` : ""}</div>
           ${data.text ? `<div class="channel-post-copy channel-reactable" data-channel-react-target="${escapeHtml(entry.doc.id)}" style="margin-top:.3rem">${linkifyFootballChannelText(data.text)}</div><div class="channel-message-edit-target" data-channel-edit-target="${escapeHtml(entry.doc.id)}"></div>` : `<div class="channel-message-edit-target" data-channel-edit-target="${escapeHtml(entry.doc.id)}"></div>`}
           ${images || video || youtube ? `<div class="channel-chat-update-media">${images}${video}${youtube}</div>` : ""}
           <div class="channel-media-actions"><button class="secondary" type="button" data-channel-react="${escapeHtml(entry.doc.id)}" aria-label="React to channel update">😊 React</button></div>
@@ -1236,6 +1273,15 @@
             .forEach(item => item.setAttribute("aria-expanded", "false"));
           if (panel && opening) {
             panel.hidden = false;
+            const rect = button.getBoundingClientRect();
+            const width = panel.offsetWidth;
+            const height = panel.offsetHeight;
+            panel.style.left = `${Math.max(12, Math.min(
+              innerWidth - width - 12, rect.right - width
+            ))}px`;
+            panel.style.top = `${Math.max(12, Math.min(
+              innerHeight - height - 12, rect.bottom + 6
+            ))}px`;
             button.setAttribute("aria-expanded", "true");
           }
         });
@@ -3840,13 +3886,15 @@
               Number.isFinite(expiresAt) && expiresAt > Date.now());
           }));
         }
-        matchChat.innerHTML = snapshot.docs.map(doc => {
+        matchChat.innerHTML = snapshot.docs
+          .filter(doc => !blockedFootballUserIds.has(doc.data().authorId))
+          .map(doc => {
           const msg = doc.data(); const own = msg.authorId === currentUser?.uid;
           const displayed=fanMessageDisplayText(doc.id,msg.text||"");
           const createdAtMs=msg.createdAt?.toMillis?.()||0;
           return `<div id="message-${escapeHtml(doc.id)}" class="msg ${own ? "mine" : ""}" data-message-context="${encodeURIComponent(JSON.stringify({id:doc.id,authorId:msg.authorId||"",authorName:msg.authorName||"",text:displayed,voicePath:msg.voicePath||"",createdAtMs}))}">
             ${msg.replyTo ? `<button type="button" class="reply" onclick="jumpToMessage('${escapeHtml(msg.replyTo.id)}')"><strong>${escapeHtml(msg.replyTo.senderName)}</strong><br>${escapeHtml(msg.replyTo.textPreview)}</button>` : ""}
-            <strong>${escapeHtml(msg.authorName)}</strong> ${vipProfileCache.get(msg.authorId) ? '<span class="vip-badge">VIP</span>' : ""}<br>${displayed ? `<span data-fan-message-text>${escapeHtml(displayed)}</span>` : ""}
+            <strong>${escapeHtml(msg.authorName)}</strong> ${vipProfileCache.get(msg.authorId) ? '<span class="vip-badge">VIP</span>' : ""}${msg.edited ? '<span class="channel-message-edited">(edited)</span>' : ""}<br>${displayed ? `<span data-fan-message-text>${escapeHtml(displayed)}</span>` : ""}
             ${msg.voicePath ? `<audio controls preload="none" class="voice-wave" data-voice-path="${escapeHtml(msg.voicePath)}"></audio>` : ""}
             <div class="fan-reaction-counts" data-fan-reactions="${escapeHtml(doc.id)}">${fanMessageReactionHtml(doc.id)}</div>
           </div>`;
@@ -3901,8 +3949,9 @@
     function showFanMessageMenu(node,message){
       const own=message.authorId===currentUser?.uid,label=fanMessageDisplayText(message.id,message.text)|| (message.voicePath?"Voice note":"Message");
       const createdMs=message.createdAtMs||0;
-      const canEdit=own&&message.text&&(!createdMs||Date.now()-createdMs<=30000);
-      fanMessageMenu.innerHTML=`<div class="row" style="justify-content:center;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:.4rem;margin-bottom:.4rem">${["👍","👎","❤️","😂","🤣","😊","😮","😢","😡","🔥","👏","🙏","🎉","⚽","🏆","💯","😍","🤝"].map(emoji=>`<button class="secondary small" type="button" data-emoji="${emoji}">${emoji}</button>`).join("")}</div><div class="row" style="justify-content:center;flex-wrap:wrap"><button class="secondary small" data-action="reply" type="button">Reply</button><button class="secondary small" data-action="forward" type="button">Forward</button><button class="secondary small" data-action="copy" type="button">Copy</button><button class="secondary small" data-action="more" type="button">••• More</button>${canEdit?'<button class="secondary small" data-action="edit" type="button">Edit</button>':""}${own?'<button class="secondary small" data-action="delete" type="button">Delete</button>':""}</div>`;
+      const canEdit=(own||currentUser?.uid===OWNER_UID)&&message.text;
+      const canDelete=own||currentUser?.uid===OWNER_UID;
+      fanMessageMenu.innerHTML=`<div class="row" style="justify-content:center;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:.4rem;margin-bottom:.4rem">${["👍","👎","❤️","😂","🤣","😊","😮","😢","😡","🔥","👏","🙏","🎉","⚽","🏆","💯","😍","🤝"].map(emoji=>`<button class="secondary small" type="button" data-emoji="${emoji}">${emoji}</button>`).join("")}</div><div class="row" style="justify-content:center;flex-wrap:wrap"><button class="secondary small" data-action="reply" type="button">Reply</button><button class="secondary small" data-action="forward" type="button">Forward</button><button class="secondary small" data-action="copy" type="button">Copy</button><button class="secondary small" data-action="more" type="button">••• More</button>${canEdit?'<button class="secondary small" data-action="edit" type="button">Edit</button>':""}${canDelete?'<button class="secondary small" data-action="delete" type="button">Delete</button>':""}</div>`;
       fanMessageMenu.classList.remove("hidden");
       const rect=node.getBoundingClientRect(),width=fanMessageMenu.offsetWidth,height=fanMessageMenu.offsetHeight;
       fanMessageMenu.style.left=`${Math.min(innerWidth-width-12,Math.max(12,rect.left+rect.width/2-width/2))}px`;
@@ -3932,14 +3981,26 @@
       editor.innerHTML=`<textarea maxlength="299" class="field" rows="2">${escapeHtml(current)}</textarea><div class="row" style="justify-content:flex-end;margin-top:.35rem"><button class="secondary small" data-edit-cancel type="button">Cancel</button><button class="primary small" data-edit-save type="button">Save</button></div>`;
       const restore=()=>editor.replaceWith(textNode);
       editor.querySelector("[data-edit-cancel]").onclick=restore;
-      editor.querySelector("[data-edit-save]").onclick=()=>{
+      editor.querySelector("[data-edit-save]").onclick=async()=>{
         const text=editor.querySelector("textarea").value.trim();
         if(!text)return;
-        const state=fanMessageState();
-        state[message.id]={...(state[message.id]||{}),text};
-        saveFanMessageState(state);
-        textNode.textContent=text;
-        editor.replaceWith(textNode);
+        const saveButton=editor.querySelector("[data-edit-save]");
+        saveButton.disabled=true;
+        try{
+          await db.collection("match_chats").doc(String(selectedMatch.id))
+            .collection("messages").doc(message.id).update({
+              text,
+              edited:true,
+              editedAt:firebase.firestore.FieldValue.serverTimestamp(),
+              editedBy:currentUser.uid
+            });
+          const state=fanMessageState();
+          delete state[message.id]?.text;
+          saveFanMessageState(state);
+        }catch(error){
+          alert(error.message||"The message could not be edited.");
+          saveButton.disabled=false;
+        }
       };
       textNode.replaceWith(editor);
       editor.querySelector("textarea").focus();
@@ -3952,12 +4013,13 @@
       alert("Report submitted for review.");
     }
     function showFanMoreMenu(anchor,message,label){
-      fanMessageMoreMenu.innerHTML='<button class="secondary small" data-more="report" style="display:block;width:100%" type="button">Report</button><button class="secondary small" data-more="translate" style="display:block;width:100%;margin-top:.35rem" type="button">Translate</button>';
+      fanMessageMoreMenu.innerHTML=`<button class="secondary small" data-more="report" style="display:block;width:100%" type="button">Report</button>${message.authorId&&message.authorId!==currentUser?.uid?'<button class="secondary small" data-more="block" style="display:block;width:100%;margin-top:.35rem" type="button">Block User</button>':""}<button class="secondary small" data-more="translate" style="display:block;width:100%;margin-top:.35rem" type="button">Translate</button>`;
       fanMessageMoreMenu.classList.remove("hidden");
       const rect=anchor.getBoundingClientRect();
       fanMessageMoreMenu.style.left=`${Math.min(innerWidth-fanMessageMoreMenu.offsetWidth-12,Math.max(12,rect.left))}px`;
       fanMessageMoreMenu.style.top=`${Math.min(innerHeight-fanMessageMoreMenu.offsetHeight-12,rect.bottom+6)}px`;
       fanMessageMoreMenu.querySelector('[data-more="report"]').onclick=()=>{closeFanMessageMenus();reportFanMessage(message,label)};
+      fanMessageMoreMenu.querySelector('[data-more="block"]')?.addEventListener("click",()=>{closeFanMessageMenus();blockFootballUser(message.authorId,message.authorName||"this user")});
       fanMessageMoreMenu.querySelector('[data-more="translate"]').onclick=()=>{closeFanMessageMenus();if(!label.trim())return alert("There is no text to translate.");window.open(`https://translate.google.com/?sl=auto&tl=en&text=${encodeURIComponent(label)}&op=translate`,"_blank","noopener,noreferrer")};
     }
     document.addEventListener("pointerdown",event=>{if(!event.target.closest("#fanMessageMenu,#fanMessageMoreMenu"))closeFanMessageMenus()});
@@ -3965,7 +4027,7 @@
     function setReply(id,name,text){ replyTarget={id,senderName:name,textPreview:text}; replyContext.hidden=false; replyContext.innerHTML=`<div class="row" style="justify-content:space-between"><span>Replying to <strong>${escapeHtml(name)}</strong><br><span class="muted">${escapeHtml(text)}</span></span><button class="secondary" type="button" onclick="clearReply()">×</button></div>`; }
     function replyWithEmoji(id,name,emoji,text){if(!currentUser)return openAuth();setReply(id,name,text);chatMessage.value=emoji;chatMessage.focus()}
     async function deleteMatchMessage(messageId){
-      if(!currentUser||!selectedMatch||!confirm("Delete your message for everyone?"))return;
+      if(!currentUser||!selectedMatch||!confirm("Delete this message for everyone?"))return;
       try{await db.collection("match_chats").doc(String(selectedMatch.id)).collection("messages").doc(messageId).delete()}
       catch(error){alert(error.message||"The message could not be deleted.")}
     }
@@ -3975,14 +4037,21 @@
     async function sendMatchMessage(event) {
       event.preventDefault();
       if (!currentUser) return openAuth();
+      const submit=event.currentTarget.querySelector('button[type="submit"]');
+      if(submit.disabled)return;
       const text = chatMessage.value.trim();
       if (!selectedMatch || (!text && !recordChunks.length)) return;
       if (text.length >= 300) return;
-      await db.collection("match_chats").doc(String(selectedMatch.id)).collection("messages").add({
-        authorId:currentUser.uid,authorName:currentProfileName,text,createdAt:firebase.firestore.FieldValue.serverTimestamp(),
-        ...(replyTarget ? {replyTo:replyTarget} : {})
-      });
-      chatMessage.value=""; clearReply();
+      submit.disabled=true;
+      try{
+        await db.collection("match_chats").doc(String(selectedMatch.id)).collection("messages").add({
+          authorId:currentUser.uid,authorName:currentProfileName,text,createdAt:firebase.firestore.FieldValue.serverTimestamp(),
+          ...(replyTarget ? {replyTo:replyTarget} : {})
+        });
+        chatMessage.value=""; clearReply();
+      }catch(error){
+        alert(error.message||"The message could not be sent.");
+      }finally{submit.disabled=false}
     }
     voiceRecordButton.onclick = async () => {
       if (!currentUser) return openAuth();

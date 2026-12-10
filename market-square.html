@@ -21,7 +21,8 @@
     header{position:sticky;top:0;z-index:20;border-bottom:1px solid var(--line);background:rgba(8,13,22,.94);backdrop-filter:blur(14px)}
     .nav{display:flex;align-items:center;justify-content:space-between;gap:.75rem;max-width:1180px;margin:auto;padding:.8rem 1rem}
     .brand{display:flex;align-items:center;gap:.6rem;font-weight:900}.brand img{width:38px;height:38px;border-radius:50%;border:1px solid var(--gold)}
-    .nav-actions{display:flex;gap:.45rem}.button,.pill{border:1px solid var(--line);border-radius:.75rem;background:var(--card2);color:#fff;padding:.55rem .8rem;font-weight:700}
+    .nav-actions{display:flex;align-items:center;gap:.45rem;flex-wrap:nowrap}.button,.pill{border:1px solid var(--line);border-radius:.75rem;background:var(--card2);color:#fff;padding:.55rem .8rem;font-weight:700}
+    #accountButton.account-user-chip{display:inline-flex;align-items:center;gap:.4rem;min-width:0;padding:.3rem .6rem .3rem .35rem;text-align:left}.account-user-avatar{display:grid;place-items:center;width:26px;height:26px;flex:0 0 auto;overflow:hidden;border:1px solid rgba(245,158,11,.65);border-radius:50%;background:linear-gradient(135deg,#f59e0b,#c98108);color:#111827;font-size:.72rem;font-weight:1000}.account-user-avatar img{width:100%;height:100%;object-fit:cover}.account-user-name{max-width:116px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.76rem;font-weight:800}
     .primary{border-color:var(--gold);background:var(--gold);color:#111827}.pill{border-radius:999px}.active{border-color:var(--gold);background:rgba(245,158,11,.14);color:var(--gold)}
     main{max-width:1180px;margin:auto;padding:1rem}.hero{padding:1.4rem .25rem .75rem;text-align:center}.hero h1{margin:.2rem 0;font-size:clamp(1.55rem,5vw,2.8rem)}.hero .subtitle{max-width:760px;margin:.5rem auto}.eyebrow{margin:0;font-size:.72rem;font-weight:800;letter-spacing:.05em}.muted{color:var(--muted)}
     .notice{max-width:850px;margin:1rem auto 0;border:1px solid rgba(245,158,11,.45);border-radius:1rem;background:rgba(245,158,11,.09);padding:.8rem 1rem;color:#fde68a;text-align:left}.vendor-notice{border-color:#ef444466;background:#ef444412;color:#fecaca}.hero-action{display:flex;justify-content:center;margin-top:.8rem}.hero-action:has(.hidden){margin-top:0}
@@ -37,7 +38,7 @@
     .media-sheet{position:fixed;inset:0;z-index:100;display:flex;background:#050608;color:#fff}.media-sheet[hidden]{display:none}.media-sheet-inner{display:flex;width:min(100%,768px);height:100%;flex-direction:column;margin:auto}.media-sheet-head{display:flex;align-items:center;justify-content:space-between;padding:.8rem}.sheet-close{display:grid;width:2.25rem;height:2.25rem;place-items:center;border:0;border-radius:50%;background:#ffffff16;color:#fff;font-size:1.15rem}.sheet-tabs{display:flex;border-radius:999px;background:#17191e;padding:.22rem}.sheet-tabs button{border:0;border-radius:999px;background:transparent;color:#9097a5;padding:.4rem 1.15rem;font-size:.72rem;font-weight:800}.sheet-tabs button.active{background:#fff;color:#111}.sheet-tools{display:grid;grid-template-columns:repeat(3,1fr);gap:.55rem;padding:0 .75rem .75rem}.sheet-tool{aspect-ratio:1.45/1;display:flex;min-width:0;flex-direction:column;align-items:center;justify-content:center;border:0;border-radius:1rem;background:#111318;color:#fff}.sheet-tool b{font-size:1rem}.sheet-tool span{margin-top:.3rem;font-size:.6rem;font-weight:900;text-transform:uppercase}.sheet-hint{margin:0;padding:0 .75rem .5rem;color:#6f7785;font-size:.65rem}.media-sheet-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;min-height:0;flex:1;overflow-y:auto;padding-bottom:.35rem}.sheet-tile{position:relative;aspect-ratio:1;overflow:hidden;border:0;background:#111318;color:#fff}.sheet-tile img,.sheet-tile video{width:100%;height:100%;object-fit:cover}.sheet-tile.camera{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.45rem}.sheet-tile span{font-size:.65rem;font-weight:800}.sheet-footer{display:flex;align-items:center;justify-content:space-between;gap:.6rem;border-top:1px solid #ffffff18;background:#000;padding:.7rem 1rem}.sheet-footer span{color:#9097a5;font-size:.75rem}.sheet-footer button{border:0;border-radius:999px;background:#fff;color:#111;padding:.55rem 1.1rem;font-size:.72rem;font-weight:900}
     .groups-preview{margin:1.25rem 0 0}.groups-heading{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:.7rem}.groups-heading h2{margin:0;font-size:1rem}.groups-strip{display:grid;grid-auto-columns:minmax(220px,1fr);grid-auto-flow:column;gap:.7rem;overflow-x:auto;padding-bottom:.35rem;scroll-snap-type:x proximity}.group-card{display:flex;min-width:0;align-items:center;gap:.7rem;border:1px solid var(--line);border-radius:.9rem;background:var(--card);padding:.75rem;scroll-snap-align:start}.group-avatar{display:grid;width:3rem;height:3rem;flex:0 0 auto;place-items:center;overflow:hidden;border:1px solid rgba(245,158,11,.5);border-radius:50%;background:linear-gradient(135deg,#453511,#17243a);color:var(--gold);font-weight:900}.group-avatar img{width:100%;height:100%;object-fit:cover}.group-copy{min-width:0;flex:1}.group-copy strong,.group-copy span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.group-copy strong{font-size:.82rem}.group-copy span{margin-top:.2rem;color:var(--muted);font-size:.68rem}
     .stories{margin:1.1rem 0;border:1px solid var(--line);border-radius:1rem;background:var(--card);padding:.85rem}.stories-head{display:flex;justify-content:space-between;gap:.6rem;align-items:center}.stories-head h2{margin:0;font-size:1rem}.story-strip{display:flex;gap:.8rem;overflow-x:auto;padding:.7rem .2rem}.story-avatar-ring{position:relative;cursor:pointer;box-shadow:0 0 0 2px var(--card),0 0 0 4px #f5c84c,0 0 0 6px #22d3ee,0 0 16px #f5c84c55}.story-circle{display:grid;width:3.6rem;height:3.6rem;flex:0 0 auto;place-items:center;border-radius:50%;background:linear-gradient(135deg,#f5c84c,#0f766e);color:#111827;font-weight:900}.seller-avatar{display:grid;width:2rem;height:2rem;flex:0 0 auto;place-items:center;border:1px solid #f59e0b66;border-radius:50%;background:#17243a;color:var(--gold);font-size:.72rem;font-weight:900}.seller-row{display:flex;align-items:center;gap:.45rem;min-width:0}.story-viewer{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:1rem;background:#000e}.story-viewer[hidden]{display:none}.story-stage{position:relative;width:min(420px,100%);height:min(86vh,720px);overflow:hidden;border:1px solid var(--line);border-radius:1rem;background:#02040a}.story-stage img,.story-stage video{width:100%;height:100%;object-fit:contain}.story-progress{position:absolute;left:.65rem;right:.65rem;top:.6rem;display:flex;gap:.25rem}.story-progress span{height:4px;flex:1;overflow:hidden;border-radius:999px;background:#ffffff55}.story-progress i{display:block;height:100%;background:#fff}.story-overlay{position:absolute;inset:auto 0 0;padding:3rem 1rem 1rem;background:linear-gradient(transparent,#000e);color:#fff}.story-close{position:absolute;right:.75rem;top:1.3rem;z-index:3;border:1px solid #fff5;border-radius:50%;background:#0009;color:#fff;width:2.2rem;height:2.2rem}.story-controls{display:flex;justify-content:space-between;gap:.4rem;margin-top:.6rem}.story-controls button{border:1px solid #fff4;border-radius:999px;background:#0008;color:#fff;padding:.45rem .65rem}
-    @media(max-width:640px){html,body{max-width:100%;overflow-x:hidden}.nav-actions .market{display:none}.form-grid{grid-template-columns:1fr}.nav{padding:.6rem}.brand{min-width:0;font-size:.7rem}.brand img{width:34px;height:34px}.brand-text{overflow:hidden;max-width:145px;text-overflow:ellipsis;white-space:nowrap}.nav-actions{gap:.3rem}.nav-actions .button{padding:.48rem .55rem;font-size:.72rem}.nav-actions .button i{margin-right:.1rem}.hero{padding:1.15rem .1rem .6rem}.hero .subtitle{font-size:.82rem}.notice{font-size:.78rem}.hero-action .button{font-size:.78rem}.filters{margin-right:-1rem;padding-right:1rem}.filters .pill{padding:.5rem .7rem;font-size:.76rem}.search input{font-size:.85rem}.search .button{padding:.6rem .7rem;font-size:.8rem}.grid{grid-template-columns:1fr}.media-preview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.media-preview-card img,.media-preview-card video{height:125px}}
+    @media(max-width:640px){html,body{max-width:100%;overflow-x:hidden}.nav-actions .market{display:none}.form-grid{grid-template-columns:1fr}.nav{padding:.6rem;gap:.35rem;flex-wrap:nowrap}.brand{min-width:0;font-size:.7rem}.brand img{width:34px;height:34px;flex:0 0 auto}.brand-text{overflow:hidden;max-width:145px;text-overflow:ellipsis;white-space:nowrap}.nav-actions{min-width:0;gap:.3rem;flex-wrap:nowrap;overflow:hidden}.nav-actions .button{padding:.48rem .55rem;font-size:.72rem}.nav-actions .button i{margin-right:.1rem}.account-user-name{max-width:66px}.hero{padding:1.15rem .1rem .6rem}.hero .subtitle{font-size:.82rem}.notice{font-size:.78rem}.hero-action .button{font-size:.78rem}.filters{margin-right:-1rem;padding-right:1rem}.filters .pill{padding:.5rem .7rem;font-size:.76rem}.search input{font-size:.85rem}.search .button{padding:.6rem .7rem;font-size:.8rem}.grid{grid-template-columns:1fr}.media-preview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.media-preview-card img,.media-preview-card video{height:125px}}
   </style>
 </head>
 <body>
@@ -70,7 +71,6 @@
     <section class="groups-preview" aria-labelledby="marketGroupsHeading">
       <div class="groups-heading">
         <h2 id="marketGroupsHeading">Community Groups</h2>
-        <a class="pill" href="./index.html?groups=1"><i class="fa-solid fa-users"></i> View all</a>
       </div>
       <div class="groups-strip" id="marketCommunityGroups"><p class="muted">Loading groups…</p></div>
     </section>
@@ -347,12 +347,35 @@
         return `<a class="group-card" href="./index.html?group=${encodeURIComponent(doc.id)}&groupChat=1&groupComposer=1&groupActions=1"><span class="group-avatar">${photo?`<img src="${escapeHtml(photo)}" alt="${escapeHtml(name)} profile picture" onerror="this.parentElement.textContent='${escapeHtml(initial)}'">`:`${escapeHtml(initial)}`}</span><span class="group-copy"><strong>${escapeHtml(name)}</strong><span><b style="color:var(--gold)">${messageCount} group message${messageCount===1?"":"s"}</b></span><span>${escapeHtml(group.type==="vendor"?"Vendor group":"General community")}${group.category?` · ${escapeHtml(group.category)}`:""} · ${Number(group.membersCount)||0} members</span></span></a>`;
       }).join("")+(blocked.size?`<a class="group-card" href="./index.html?groups=blocked"><span class="group-copy"><strong>Manage blocked groups</strong><span>${blocked.size} hidden on this device · unblock from Community Groups</span></span></a>`:"")||'<p class="muted">Create the first community group from Golden Chat.</p>';
     }
+    function renderMarketAccountChip(user,profile,photoUrl=""){
+      accountButton.classList.toggle("account-user-chip",Boolean(user));
+      if(!user){accountButton.textContent="Sign in";return}
+      const displayName=String(profile?.name||user.displayName||user.email?.split("@")[0]||"Account").trim()||"Account";
+      const initial=displayName.charAt(0).toUpperCase()||"U";
+      accountButton.innerHTML=`<span class="account-user-avatar">${photoUrl?`<img alt="" src="${escapeHtml(photoUrl)}" referrerpolicy="no-referrer">`:escapeHtml(initial)}</span><span class="account-user-name">${escapeHtml(displayName)}</span>`;
+      accountButton.title=displayName;
+      const image=accountButton.querySelector("img");
+      if(image)image.onerror=()=>image.replaceWith(document.createTextNode(initial));
+    }
+    async function marketProfilePhotoUrl(user,profile){
+      let url=String(profile?.photoURL||user?.photoURL||"").trim();
+      const path=String(profile?.profilePhotoPath||"");
+      if(user?.uid&&path.startsWith(`profile-photos/${user.uid}/`)){
+        try{url=await storage.ref(path).getDownloadURL()}
+        catch(error){console.warn("Market Square profile photo could not load.",error)}
+      }
+      return /^https:\/\//i.test(url)?url:"";
+    }
     auth.onAuthStateChanged(async user=>{
       currentUser=user;
-      accountButton.textContent=user?(user.displayName||"Account"):"Sign in";
+      renderMarketAccountChip(user,null,user?.photoURL||"");
       if(user){
         const profile=await db.collection("users").doc(user.uid).get();
-        currentProfile=profile.data()||null;
+        currentProfile=profile.exists?profile.data()||{}:{};
+        if(currentUser?.uid===user.uid){
+          renderMarketAccountChip(user,currentProfile,
+            await marketProfilePhotoUrl(user,currentProfile));
+        }
       }else currentProfile=null;
       renderRoleControls();renderProducts();
       if(communityGroupSnapshot)renderCommunityGroups(communityGroupSnapshot);
