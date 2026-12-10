@@ -32,7 +32,7 @@
     .skills-reel{position:absolute;inset:0;z-index:7;width:100%;height:100%;padding:0;overflow:hidden;background:#000}.skills-reel[hidden]{display:none!important}.skills-reel-player{position:absolute;inset:0;width:100%;height:100%;padding:0;overflow:hidden;background:#000}    .skills-reel-player iframe{position:absolute;left:50%;top:50%;display:block;width:100%!important;height:100%!important;border:0;transform:translate(-50%,-50%) scale(1.15);transform-origin:center;object-fit:cover;pointer-events:none}
     .skills-reel-shield{position:absolute;inset:0;z-index:3;background:transparent;pointer-events:auto;cursor:default}.reel-controls{position:absolute;right:.65rem;bottom:.65rem;z-index:5;display:flex;gap:.35rem;pointer-events:none}.reel-control{display:grid;place-items:center;pointer-events:auto;width:2.35rem;height:2.35rem;border:1px solid rgba(245,200,76,.65);border-radius:999px;background:rgba(5,10,18,.84);color:#fff;font-size:1rem;box-shadow:0 6px 20px #000a;backdrop-filter:blur(8px)}.reel-control:hover{border-color:var(--gold);background:rgba(245,200,76,.2)}.skills-reel.reel-fullscreen-fallback{position:fixed!important;inset:0!important;z-index:2000;width:100vw!important;height:100vh!important;border:0;border-radius:0}.skills-reel.reel-mini{position:fixed!important;inset:auto 1rem 1rem auto!important;z-index:1900;width:min(360px,calc(100vw - 2rem))!important;height:min(203px,calc(100vh - 2rem))!important;border:1px solid rgba(245,200,76,.8);border-radius:.85rem;box-shadow:0 18px 60px #000d}    .skills-reel.reel-mini{top:auto!important;right:max(1rem,env(safe-area-inset-right))!important;bottom:max(1rem,env(safe-area-inset-bottom))!important;left:auto!important}.skills-reel.reel-mini .reel-control{width:2rem;height:2rem;font-size:.85rem}    .reel-fullscreen-fallback .reel-control[data-reel-fullscreen]{color:var(--gold)}
     .match-detail-header{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:.8rem;margin-bottom:.8rem;padding:.75rem;border:1px solid var(--line);border-radius:.85rem;background:linear-gradient(135deg,rgba(245,200,76,.08),rgba(8,13,22,.55))}.match-detail-team{min-width:0;text-align:center}.match-detail-team img{width:42px;height:42px;object-fit:contain}.match-detail-team strong{display:block;overflow-wrap:anywhere}.match-detail-score{min-width:90px;text-align:center}.match-detail-score .score{display:block;font-size:1.65rem}.match-detail-status{display:block;color:var(--gold);font-size:.72rem;font-weight:900}.match-detail-meta{display:flex;justify-content:center;gap:.45rem 1rem;flex-wrap:wrap;margin-bottom:.7rem;color:var(--muted);font-size:.76rem}.timeline{display:grid;gap:.45rem}.timeline-event{display:grid;grid-template-columns:3.2rem minmax(0,1fr);gap:.6rem;align-items:start;padding:.55rem .65rem;border:1px solid var(--line);border-radius:.75rem;background:var(--card2)}.timeline-minute{color:var(--gold);font-variant-numeric:tabular-nums;font-weight:900}.timeline-copy strong{display:block}.event-badge{display:inline-flex;margin-right:.35rem;padding:.08rem .35rem;border-radius:999px;background:rgba(245,200,76,.14);color:var(--gold);font-size:.62rem;font-weight:1000}.event-badge.red{background:#7f1d1d;color:#fecaca}.event-badge.yellow{background:#783f04;color:#fde68a}.coverage-note{padding:.8rem;border:1px solid var(--line);border-radius:.75rem;background:var(--card2);color:var(--muted);text-align:center}.detail-section{margin-top:1rem}.stats-grid{display:grid;gap:.65rem}.stat-compare{padding:.55rem;border:1px solid var(--line);border-radius:.75rem;background:var(--card2)}.stat-values{display:grid;grid-template-columns:3rem minmax(0,1fr) 3rem;align-items:center;gap:.55rem;margin-bottom:.3rem;font-variant-numeric:tabular-nums;text-align:center}.stat-bar-row{display:grid;grid-template-columns:1fr 1fr;gap:3px;height:.45rem}.stat-bar{height:100%;border-radius:999px;background:var(--line);overflow:hidden}.stat-bar.home{display:flex;justify-content:flex-end}.stat-bar span{display:block;height:100%;background:var(--gold)}.stat-bar.away span{background:#38bdf8}.stat-label{grid-column:2;color:var(--muted);font-size:.72rem}.lineup-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}.lineup-team{min-width:0;padding:.7rem;border:1px solid var(--line);border-radius:.8rem;background:var(--card2)}.lineup-team h4{margin:0 0 .25rem}.lineup-team ol,.lineup-team ul{margin:.35rem 0 0;padding-left:1.35rem}.lineup-team li{padding:.12rem 0;font-size:.75rem}.lineup-number{display:inline-block;min-width:1.6rem;color:var(--gold);font-variant-numeric:tabular-nums}.video-empty{display:grid;place-items:center;width:100%;height:100%;padding:1rem;background:#080d16;color:var(--muted);text-align:center}
-    .inline-score-block{display:flex;flex-direction:column;align-items:center;line-height:1}.inline-score-clock{margin-top:.15rem;color:#fff;font-size:.58rem;font-weight:900;font-variant-numeric:tabular-nums}.inline-score-added{margin-left:.25rem;border-radius:999px;background:#f5c84c;color:#111827;padding:.1rem .28rem;font-size:.52rem;font-weight:1000}.pitch-side-label{position:absolute;top:50%;z-index:2;display:flex;align-items:center;gap:.28rem;max-width:145px;transform:translateY(-50%);border:1px solid rgba(255,255,255,.2);border-radius:999px;background:rgba(3,8,13,.72);backdrop-filter:blur(7px);padding:.25rem .45rem;color:#fff;white-space:nowrap;transition:left .35s ease,right .35s ease,transform .35s ease;cursor:pointer}.pitch-side-label img{width:21px;height:21px;object-fit:contain}.pitch-side-label span{overflow:hidden;text-overflow:ellipsis;font-size:.63rem;font-weight:900}.pitch-side-label.left-side{left:.45rem}.pitch-side-label.right-side{right:.45rem}.goal-scorers-strip{flex:0 0 auto;display:flex;gap:.45rem;align-items:center;width:100%;min-height:2rem;overflow-x:auto;padding:.28rem .55rem;border:1px solid rgba(245,200,76,.22);border-bottom:0;background:#0a111bd9;text-align:left}.goal-scorer{display:inline-flex;align-items:center;gap:.3rem;flex:0 0 auto;color:#fff;font-size:.67rem}.goal-type{border-radius:999px;background:rgba(245,200,76,.16);border:1px solid rgba(245,200,76,.42);padding:.1rem .32rem;color:var(--gold);font-size:.54rem;font-weight:1000}.goal-minute{color:#d8dee9;font-variant-numeric:tabular-nums}.goals-empty{width:100%;color:var(--muted);font-size:.62rem;text-align:center}
+    .inline-score-block{display:flex;flex-direction:column;align-items:center;line-height:1}.inline-score-clock{margin-top:.15rem;color:#fff;font-size:.58rem;font-weight:900;font-variant-numeric:tabular-nums}.inline-score-added{margin-left:.25rem;border-radius:999px;background:#f5c84c;color:#111827;padding:.1rem .28rem;font-size:.52rem;font-weight:1000}.pitch-side-label{position:absolute;top:50%;z-index:2;display:flex;align-items:center;gap:.28rem;max-width:145px;transform:translateY(-50%);border:1px solid rgba(255,255,255,.2);border-radius:999px;background:rgba(3,8,13,.72);backdrop-filter:blur(7px);padding:.25rem .45rem;color:#fff;white-space:nowrap;transition:left .35s ease,right .35s ease,transform .35s ease;cursor:pointer}.pitch-side-label img{width:21px;height:21px;object-fit:contain}.pitch-side-label span{overflow:hidden;text-overflow:ellipsis;font-size:.63rem;font-weight:900}.pitch-side-label.left-side{left:.45rem}.pitch-side-label.right-side{right:.45rem}.goal-scorers-strip{flex:0 0 auto;display:flex;gap:.45rem;align-items:center;width:100%;min-height:2rem;overflow-x:auto;padding:.28rem .55rem;border:1px solid rgba(245,200,76,.22);border-bottom:0;background:#0a111bd9;text-align:left}.goal-scorer{display:inline-flex;align-items:center;gap:.3rem;flex:0 0 auto;color:#fff;font-size:.67rem}.goal-type{border-radius:999px;background:rgba(245,200,76,.16);border:1px solid rgba(245,200,76,.42);padding:.1rem .32rem;color:var(--gold);font-size:.54rem;font-weight:1000}.goal-minute{color:#d8dee9;font-variant-numeric:tabular-nums}.goals-empty{width:100%;color:var(--muted);font-size:.62rem;text-align:center}.match-summary-card{margin-bottom:.55rem;border:1px solid rgba(245,200,76,.25);border-radius:.8rem;background:linear-gradient(135deg,rgba(245,200,76,.09),#0a1120);padding:.65rem}.match-summary-teams{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:.55rem}.match-summary-team{min-width:0;text-align:center;font-size:.76rem;font-weight:900}.match-summary-team img{display:block;width:28px;height:28px;margin:0 auto .25rem;object-fit:contain}.match-summary-score{text-align:center}.match-summary-score strong{display:block;color:var(--gold);font-size:1.25rem}.match-summary-score span,.match-summary-meta{color:var(--muted);font-size:.68rem}.match-summary-meta{margin-top:.45rem;text-align:center}.stage-vip-prompt{position:absolute;inset:0;z-index:25;display:grid;place-items:center;padding:1rem;background:linear-gradient(145deg,rgba(5,10,18,.95),rgba(32,22,7,.95));text-align:center}.stage-vip-prompt[hidden]{display:none}.stage-vip-prompt-card{width:min(420px,100%);border:1px solid rgba(245,200,76,.5);border-radius:1rem;background:#0b1220;padding:1.1rem}.stage-vip-prompt-card h3{margin:.4rem 0;color:var(--gold)}.stage-vip-prompt-card p{margin:.4rem 0 .9rem;color:var(--muted)}
     .pinned{position:sticky;top:72px;z-index:25;display:flex;gap:.5rem;margin:.7rem 0 1rem;overflow-x:auto;padding:.35rem;border:1px solid var(--line);border-radius:.9rem;background:rgba(8,13,22,.92);backdrop-filter:blur(10px)}.pin-card{min-width:180px;border:1px solid var(--line);border-radius:.75rem;background:var(--card);padding:.55rem .7rem;text-align:left}.pin-card.active{border-color:var(--gold)}.filters{display:flex;gap:.45rem;overflow-x:auto;margin-bottom:.7rem}.filter{white-space:nowrap}.filter.active{background:var(--gold);border-color:var(--gold);color:#111827}.search{display:flex;gap:.5rem;margin-bottom:1rem}.search input,.field{width:100%;border:1px solid var(--line);border-radius:.7rem;background:#0a1120;color:white;padding:.65rem}
     .matches{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:.85rem}.match{position:relative;min-width:0;transition:.2s}.match:hover{border-color:rgba(245,200,76,.65);transform:translateY(-2px)}.match-top{display:flex;justify-content:space-between;gap:.5rem}.icon{border:1px solid var(--line);border-radius:50%;width:32px;height:32px;background:var(--card2);color:#fff}.icon.active{border-color:var(--gold);color:var(--gold)}.teams{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:.6rem;margin:1rem 0}.team{min-width:0;text-align:center}.team strong{display:block;line-height:1.15;overflow-wrap:anywhere}.team img{width:42px;height:42px;object-fit:contain}.score{font-size:1.45rem;font-weight:900;color:var(--gold);white-space:nowrap}.watch{width:100%;margin-top:.6rem}
     .content-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(290px,.8fr);gap:1rem}.pitch{position:relative;min-height:260px;border:1px solid #31533f;border-radius:1rem;background:repeating-linear-gradient(90deg,#0e4f31 0 16.6%,#105c38 16.6% 33.2%);overflow:hidden}.pitch:before{content:"";position:absolute;inset:12px;border:2px solid rgba(255,255,255,.55)}.pitch-mid{position:absolute;left:50%;top:12px;bottom:12px;border-left:2px solid rgba(255,255,255,.5)}.ball{position:absolute;left:50%;top:50%;font-size:1.4rem;transition:all 1s ease}.feed{max-height:330px;overflow:auto}.event{border-left:3px solid var(--gold);padding:.55rem .7rem;margin-bottom:.5rem;background:#0b1220;border-radius:.3rem}.goal-flash{animation:goal .9s ease}.floating{position:absolute;font-size:1.8rem;animation:floatUp 2.4s ease forwards;pointer-events:none}@keyframes goal{50%{box-shadow:0 0 45px rgba(245,200,76,.8)}}@keyframes floatUp{to{transform:translateY(-130px) scale(1.5);opacity:0}}
@@ -112,6 +112,7 @@
           <div id="disciplineStrip" class="discipline-strip hidden" aria-label="Cards and warnings"></div>
           <div id="officialStageVideo" class="stage-video hidden"></div>
         </div>
+        <div id="stageVipPrompt" class="stage-vip-prompt" hidden></div>
       </div>
           <div id="officialVideoSoundControls" class="official-video-sound-controls hidden">
             <button id="officialVideoSoundButton" class="secondary small official-video-sound-button" type="button" aria-label="Mute official video" title="Mute official video">🔊 <span>Mute</span></button>
@@ -414,6 +415,7 @@
     let officialVideoPlaybackCheck = 0;
     let officialStageYouTubePlayer = null;
     let officialVideoMuted = false;
+    let pendingVipPlayback = null;
     let challengeCreateSubmitting = false;
     let challengeCreateRequestId = null;
     const challengeJoinSubmitting = new Set();
@@ -514,6 +516,7 @@
         vipProfileCache.set(currentUser.uid, isFootballVip);
       }
       upgradeVipButton.hidden = isFootballVip;
+      if (isFootballVip && pendingVipPlayback) resumePendingVipPlayback();
       renderOfficialVideos();
       await syncPinnedMatches();
       if (selectedMatch) { subscribeChat(); subscribeReactions(); }
@@ -1767,7 +1770,7 @@
       const matches = filteredMatches();
       matchGrid.innerHTML = matches.map(match => `
         <article class="card match" role="button" tabindex="0" data-fixture-card="${escapeHtml(match.id)}" onclick="openMatch('${match.id}',true)">
-          <div class="match-top"><span class="muted small">${escapeHtml(match.league?.name || "Football")}</span><span class="row"><button class="icon ${pinnedIds.has(String(match.id)) ? "active" : ""}" type="button" aria-label="${pinnedIds.has(String(match.id)) ? "Unpin" : "Pin"} match" title="${pinnedIds.has(String(match.id)) ? "Unpin match" : "Pin match"}" onclick="event.stopPropagation();togglePin('${match.id}')">📌</button><button class="icon" type="button" aria-label="Inspect match stage" onclick="event.stopPropagation();openMatch('${match.id}',true)">📺</button></span></div>
+          <div class="match-top"><span class="muted small">${escapeHtml(match.league?.name || "Football")}</span><span class="row"><button class="icon ${pinnedIds.has(String(match.id)) ? "active" : ""}" type="button" aria-label="${pinnedIds.has(String(match.id)) ? "Unpin" : "Pin"} match" title="${pinnedIds.has(String(match.id)) ? "Unpin match" : "Pin match"}" onclick="event.stopPropagation();togglePin('${match.id}')">📌</button><button class="icon" type="button" aria-label="Play Live TV match" title="Play Live TV match" onclick="event.stopPropagation();openMatch('${match.id}',true,true)">📺</button></span></div>
           <div class="teams">
             <div class="team">${match.teams?.home?.logo ? `<img src="${escapeHtml(match.teams.home.logo)}" alt="">` : ""}<strong>${escapeHtml(match.teams?.home?.name)}</strong></div>
             <div class="score">${match.goals?.home ?? "-"} : ${match.goals?.away ?? "-"}</div>
@@ -1853,7 +1856,7 @@
       ).join("");
     }
 
-    async function openMatch(matchId, scroll = false) {
+    async function openMatch(matchId, scroll = false, playbackRequested = false) {
       stopSkillsReel();
       selectedMatch = allMatches.find(match => String(match.id) === String(matchId));
       if (!selectedMatch) return;
@@ -1885,6 +1888,16 @@
       clearInterval(challengeTimer); challengeTimer = setInterval(loadFanChallenges, 60000);
       renderPinnedBar();
       renderDemoStageAvailability();
+      if (playbackRequested && ["1H","HT","2H","ET","BT","P","LIVE"].includes(
+        String(selectedMatch.status?.short || "")
+      ) && !isFootballVip) {
+        showStageVipPrompt(
+          "Live TV playback is available to Matchday VIP members. Match scores, stats, timeline, and chat remain free.",
+          { type: "match" }
+        );
+      } else {
+        hideStageVipPrompt();
+      }
     }
     function matchClock(status = {}) {
       const short = String(status.short || "");
@@ -2115,6 +2128,31 @@
     }
     officialVideoSoundButton.onclick = () =>
       setOfficialVideoMuted(!officialVideoMuted);
+    function showStageVipPrompt(message, pendingPlayback = null) {
+      pendingVipPlayback = pendingPlayback;
+      stopSkillsReel();
+      officialStageVideo.querySelector("video")?.pause?.();
+      officialStageYouTubePlayer?.pauseVideo?.();
+      stageVipPrompt.innerHTML =
+        `<div class="stage-vip-prompt-card"><strong class="gold small">MATCHDAY VIP</strong><h3>Upgrade to watch on the Live TV stage</h3><p>${escapeHtml(message)}</p><button id="stageVipUpgradeButton" class="primary" type="button">Upgrade to VIP</button></div>`;
+      stageVipPrompt.hidden = false;
+      document.getElementById("stageVipUpgradeButton").onclick = openVipModal;
+    }
+    function hideStageVipPrompt() {
+      stageVipPrompt.hidden = true;
+      stageVipPrompt.replaceChildren();
+      pendingVipPlayback = null;
+    }
+    function resumePendingVipPlayback() {
+      if (!isFootballVip) return;
+      const pending = pendingVipPlayback;
+      hideStageVipPrompt();
+      if (pending?.type === "official" && pending.video) {
+        playOfficialVideo(pending.video);
+      } else {
+        renderStageMode();
+      }
+    }
     function renderDemoStageAvailability() {
       const showingOfficialVideo = activeStageTab === "video" &&
         officialVideoAvailable;
@@ -2763,6 +2801,7 @@
       return [String(event?.detail || event?.type || "Event"), ""];
     }
     function renderMatchTimeline(events, loading = false) {
+      const summary = renderMatchSummaryCard(selectedMatch);
       const relevant = (events || []).filter(event =>
         /goal|card|subst/i.test(`${event.type || ""} ${event.detail || ""}`)
       ).slice().sort((left, right) =>
@@ -2770,7 +2809,7 @@
         (Number(right.time) || 0) - (Number(right.extra) || 0)
       );
       if (relevant.length) {
-        eventFeed.innerHTML = `<div class="timeline">${relevant.map(event => {
+        eventFeed.innerHTML = `${summary}<div class="timeline">${relevant.map(event => {
           const [label, badgeClass] = detailEventBadge(event);
           const minute = `${event.time ?? ""}${event.extra ? `+${event.extra}` : ""}'`;
           const assist = event.assist ? ` · Assist: ${event.assist}` : "";
@@ -2786,8 +2825,27 @@
           : ((Number(selectedMatch?.goals?.home) || 0) +
               (Number(selectedMatch?.goals?.away) || 0)) === 0
             ? "Match underway — waiting for first key event."
-            : "Scorer details unavailable for this league. Card and substitution coverage is also unavailable.";
-      eventFeed.innerHTML = `<p class="coverage-note">${escapeHtml(message)}</p>`;
+            : "This league does not provide goal, card, or substitution event coverage for this match.";
+      eventFeed.innerHTML = `${summary}<p class="coverage-note">${escapeHtml(message)}</p>`;
+    }
+    function renderMatchSummaryCard(fixture) {
+      if (!fixture) return "";
+      const home = fixture.teams?.home || {};
+      const away = fixture.teams?.away || {};
+      const period = fixture.status?.short === "NS"
+        ? localKickoff(fixture.date)
+        : matchClock(fixture.status || {});
+      const venue = fixture.venue?.name ||
+        fixture.league?.name ||
+        "Venue unavailable";
+      return `<section class="match-summary-card" aria-label="Live match summary">
+        <div class="match-summary-teams">
+          <div class="match-summary-team">${home.logo ? `<img src="${escapeHtml(home.logo)}" alt="">` : ""}${escapeHtml(home.name || "Home")}</div>
+          <div class="match-summary-score"><strong>${fixture.goals?.home ?? "-"} : ${fixture.goals?.away ?? "-"}</strong><span>${escapeHtml(period)}</span></div>
+          <div class="match-summary-team">${away.logo ? `<img src="${escapeHtml(away.logo)}" alt="">` : ""}${escapeHtml(away.name || "Away")}</div>
+        </div>
+        <div class="match-summary-meta">${escapeHtml(venue)}</div>
+      </section>`;
     }
     function normalizedStatName(value) {
       return String(value || "").toLowerCase()
@@ -2901,7 +2959,7 @@
       const comparisons = requiredStats.map(stat => {
         const homeValue = statValue(homeStats, stat.aliases);
         const awayValue = statValue(awayStats, stat.aliases);
-        if (status === "NS" && homeValue === null && awayValue === null) return "";
+        if (homeValue === null && awayValue === null) return "";
         const homeNumber = numericStat(homeValue);
         const awayNumber = numericStat(awayValue);
         const total = Math.max(homeNumber + awayNumber, 1);
@@ -2911,7 +2969,7 @@
         ? `<section class="detail-section"><h3>${escapeHtml(home?.name || "Home")} vs ${escapeHtml(away?.name || "Away")} Statistics</h3><div class="stats-grid">${comparisons}</div></section>`
         : `<p class="coverage-note">${status === "NS"
           ? `Pre-match · Scheduled kickoff ${escapeHtml(localKickoff(selectedMatch.date))}. Statistics will refresh automatically after kickoff.`
-          : "Statistics are unavailable for this competition."}</p>`;
+          : "Detailed match statistics are not supplied by this competition's feed."}</p>`;
       const usableLineups = [homeLineup, awayLineup].filter(team =>
         team && (Array.isArray(team.startXI) ? team.startXI.length > 0 :
           Array.isArray(team.substitutes) && team.substitutes.length > 0)
@@ -2922,7 +2980,7 @@
         ).join("")}</div></section>`
         : `<p class="coverage-note">${status === "NS"
           ? `Official lineups have not been released. Kickoff is ${escapeHtml(localKickoff(selectedMatch.date))}; this tab will refresh automatically.`
-          : "Lineups are unavailable for this competition."}</p>`;
+          : "Starting lineups and substitutes are not supplied by this competition's feed."}</p>`;
       statsContent.innerHTML = statsHtml + lineupHtml;
     }
     async function loadLiveDetails() {
@@ -2975,7 +3033,9 @@
         if (detail.events?.some(event => String(event.type).toLowerCase() === "goal")) tvStage.classList.add("goal-flash");
         setTimeout(() => tvStage.classList.remove("goal-flash"), 1000);
       } catch (error) {
-        eventFeed.textContent = error.message || "Live details unavailable.";
+        const cachedEvents = fixtureStageState
+          .get(String(selectedMatch?.id))?.events || selectedMatch?.events || [];
+        renderMatchTimeline(cachedEvents);
         if (selectedMatch?.status?.short === "NS") {
           renderStatsAndLineups(
             selectedMatch.statistics || [],
@@ -3411,6 +3471,24 @@
 
     async function playOfficialVideo(video) {
       if (!video || video.sport !== "football") return;
+      if (!isFootballVip) {
+        activeOfficialVideo = { ...video };
+        activeStageTab = "video";
+        closeFootballChannels();
+        document.querySelectorAll("[data-stage-tab]").forEach(button =>
+          button.classList.toggle("active", button.dataset.stageTab === "video"));
+        officialVideosPanel.classList.remove("hidden");
+        stagePanels.hidden = true;
+        officialVideoAvailable = true;
+        clearOfficialStagePlayer();
+        renderStageMode();
+        showStageVipPrompt(
+          "Upgrade to play Official Videos and watch football highlights inside the Live TV stage.",
+          { type: "official", video: { ...video } }
+        );
+        stageShell.scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
+      }
       const directVideoUrl = officialVideoDirectUrl(video);
       const embedUrl = officialVideoEmbedUrl(video);
       const youtubeId = youtubeOfficialVideoId(video.youtubeUrl || video.videoUrl || "");
@@ -4034,6 +4112,14 @@
             if (isFootballVip) {
               upgradeVipButton.hidden = true;
               vipStatus.textContent = `VIP active for ${plan === "7d" ? "7" : "30"} days.`;
+              if (Number.isSafeInteger(result.data?.fanPoints)) {
+                challengeFanPoints.textContent = result.data.fanPoints;
+              }
+              if (result.data?.fanPointsGranted === 50) {
+                vipStatus.textContent += " +50 Fan Points added.";
+              }
+              await loadPredictionPoints();
+              resumePendingVipPlayback();
               setTimeout(() => { vipModal.hidden = true; }, 1200);
             }
           } catch (error) {

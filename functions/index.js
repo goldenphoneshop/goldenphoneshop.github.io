@@ -2099,12 +2099,27 @@ exports.verifyFootballVipPayment = onCall({ secrets: [FLW_SECRET_KEY] }, async r
   }
   const transactionRef = db.collection("footballVipTransactions").doc(txRef);
   const userRef = db.collection("users").doc(auth.uid);
+  const statsRef = db.collection("footballPredictionStats").doc(auth.uid);
   let expiresAtMs = 0;
-  await db.runTransaction(async transaction => {
-    const [transactionSnapshot, userSnapshot] =
-      await Promise.all([transaction.get(transactionRef), transaction.get(userRef)]);
+  const vipGrant = await db.runTransaction(async transaction => {
+    const [transactionSnapshot, userSnapshot, statsSnapshot] =
+      await Promise.all([
+        transaction.get(transactionRef),
+        transaction.get(userRef),
+        transaction.get(statsRef)
+      ]);
     if (transactionSnapshot.exists) {
-      throw new HttpsError("already-exists", "This payment reference has already been used.");
+      if (transactionSnapshot.data()?.uid !== auth.uid) {
+        throw new HttpsError("already-exists",
+          "This payment reference belongs to another account.");
+      }
+      expiresAtMs = timestampMillis(userSnapshot.data()?.vipExpiresAt);
+      return {
+        granted: false,
+        fanPoints: Number.isSafeInteger(statsSnapshot.data()?.points)
+          ? statsSnapshot.data().points
+          : 100
+      };
     }
     if (!userSnapshot.exists) {
       throw new HttpsError("failed-precondition", "Complete your Golden Eagle profile first.");
@@ -2112,6 +2127,12 @@ exports.verifyFootballVipPayment = onCall({ secrets: [FLW_SECRET_KEY] }, async r
     const previousExpiry = timestampMillis(userSnapshot.data().vipExpiresAt);
     const startsAtMs = Math.max(Date.now(), previousExpiry);
     expiresAtMs = startsAtMs + plan.durationMs;
+    const stats = statsSnapshot.data() || {};
+    const starterAlreadyClaimed = stats.starterGrantClaimed === true ||
+      stats.starterPointsGranted === true;
+    const currentPoints = (Number.isSafeInteger(stats.points) ? stats.points : 0) +
+      (starterAlreadyClaimed ? 0 : 100);
+    const fanPoints = currentPoints + 50;
     transaction.create(transactionRef, {
       uid: auth.uid,
       plan: input.plan,
@@ -2119,6 +2140,7 @@ exports.verifyFootballVipPayment = onCall({ secrets: [FLW_SECRET_KEY] }, async r
       currency: "NGN",
       transactionId,
       txRef,
+      fanPointsGranted: 50,
       verifiedAt: FieldValue.serverTimestamp()
     });
     transaction.set(userRef, {
@@ -2126,11 +2148,31 @@ exports.verifyFootballVipPayment = onCall({ secrets: [FLW_SECRET_KEY] }, async r
       vipTier: input.plan,
       vipExpiresAt: Timestamp.fromMillis(expiresAtMs),
       vipTxRef: txRef,
-      vipActivatedAt: FieldValue.serverTimestamp()
+      vipActivatedAt: FieldValue.serverTimestamp(),
+      lastVipFanPointsGrantTxRef: txRef,
+      lastVipFanPointsGrantAt: FieldValue.serverTimestamp()
     }, { merge: true });
+    transaction.set(statsRef, {
+      points: fanPoints,
+      starterGrantClaimed: true,
+      starterPointsGranted: true,
+      correct: Number.isSafeInteger(stats.correct) ? stats.correct : 0,
+      streak: Number.isSafeInteger(stats.streak) ? stats.streak : 0,
+      lastVipFanPointsGrantTxRef: txRef,
+      lastVipFanPointsGrantAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+      ...(!statsSnapshot.exists ? { createdAt: FieldValue.serverTimestamp() } : {})
+    }, { merge: true });
+    return { granted: true, fanPoints };
   });
   logger.info("Matchday VIP payment verified.", { uid: auth.uid, plan: input.plan, transactionId });
-  return { vipActive: true, vipTier: input.plan, vipExpiresAtMs: expiresAtMs };
+  return {
+    vipActive: true,
+    vipTier: input.plan,
+    vipExpiresAtMs: expiresAtMs,
+    fanPoints: vipGrant.fanPoints,
+    fanPointsGranted: vipGrant.granted ? 50 : 0
+  };
 });
 
 async function footballRecipientsForMatch(matchId) {
@@ -3718,10 +3760,15 @@ async function fulfillFootballVipWebhook(payment, transactionId, txRef) {
   }
   const transactionRef = db.collection("footballVipTransactions").doc(txRef);
   const userRef = db.collection("users").doc(parsed.uid);
+  const statsRef = db.collection("footballPredictionStats").doc(parsed.uid);
   let duplicate = false;
   await db.runTransaction(async transaction => {
-    const [usedPayment, userSnapshot] =
-      await Promise.all([transaction.get(transactionRef), transaction.get(userRef)]);
+    const [usedPayment, userSnapshot, statsSnapshot] =
+      await Promise.all([
+        transaction.get(transactionRef),
+        transaction.get(userRef),
+        transaction.get(statsRef)
+      ]);
     if (usedPayment.exists) {
       duplicate = true;
       return;
@@ -3731,6 +3778,11 @@ async function fulfillFootballVipWebhook(payment, transactionId, txRef) {
     }
     const expiresAtMs = Math.max(Date.now(),
       timestampMillis(userSnapshot.data().vipExpiresAt)) + plan.durationMs;
+    const stats = statsSnapshot.data() || {};
+    const starterAlreadyClaimed = stats.starterGrantClaimed === true ||
+      stats.starterPointsGranted === true;
+    const currentPoints = (Number.isSafeInteger(stats.points) ? stats.points : 0) +
+      (starterAlreadyClaimed ? 0 : 100);
     transaction.create(transactionRef, {
       uid: parsed.uid,
       plan: parsed.planId,
@@ -3738,6 +3790,7 @@ async function fulfillFootballVipWebhook(payment, transactionId, txRef) {
       currency: "NGN",
       transactionId,
       txRef,
+      fanPointsGranted: 50,
       verifiedAt: FieldValue.serverTimestamp()
     });
     transaction.set(userRef, {
@@ -3745,7 +3798,20 @@ async function fulfillFootballVipWebhook(payment, transactionId, txRef) {
       vipTier: parsed.planId,
       vipExpiresAt: Timestamp.fromMillis(expiresAtMs),
       vipTxRef: txRef,
-      vipActivatedAt: FieldValue.serverTimestamp()
+      vipActivatedAt: FieldValue.serverTimestamp(),
+      lastVipFanPointsGrantTxRef: txRef,
+      lastVipFanPointsGrantAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+    transaction.set(statsRef, {
+      points: currentPoints + 50,
+      starterGrantClaimed: true,
+      starterPointsGranted: true,
+      correct: Number.isSafeInteger(stats.correct) ? stats.correct : 0,
+      streak: Number.isSafeInteger(stats.streak) ? stats.streak : 0,
+      lastVipFanPointsGrantTxRef: txRef,
+      lastVipFanPointsGrantAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+      ...(!statsSnapshot.exists ? { createdAt: FieldValue.serverTimestamp() } : {})
     }, { merge: true });
   });
   return { kind: "vip", duplicate };

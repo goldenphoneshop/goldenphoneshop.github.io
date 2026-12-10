@@ -241,6 +241,11 @@ test("football client contains no provider key and uses privacy-enhanced embeds"
   assert.match(source, /footballVipTransactions/);
   assert.match(source, /payment\?\.status !== "successful"/);
   assert.match(source, /payment\.tx_ref !== txRef/);
+  assert.match(source, /fanPointsGranted: 50/);
+  assert.match(source, /lastVipFanPointsGrantTxRef: txRef/);
+  assert.match(source, /points: currentPoints \+ 50/);
+  assert.match(html, /fanPointsGranted === 50/);
+  assert.match(html, /await loadPredictionPoints\(\)/);
   assert.match(rules, /'vipActive',\s*\n\s*'vipTier',\s*\n\s*'vipExpiresAt'/);
   assert.match(rules, /affectedKeys\(\)\.hasAny\(\[/);
   assert.match(rules, /match \/footballVipTransactions\/\{txRef\}/);
