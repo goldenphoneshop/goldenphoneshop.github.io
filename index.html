@@ -6492,7 +6492,21 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     remove.className = 'absolute right-0 top-0 grid h-5 w-5 place-items-center rounded-full bg-red-600 text-[10px] text-white';
                     remove.textContent = '×';
                     remove.onclick = () => {
-                        openDirectDeviceMediaPicker();
+                        if (postEditorFiles.length <= 1) {
+                            openDirectDeviceMediaPicker();
+                            return;
+                        }
+                        postEditorFiles.splice(index, 1);
+                        selectedProductMediaFiles = postEditorFiles.slice();
+                        if (postEditorKind === 'community') {
+                            selectedCommunityMediaFiles = postEditorFiles.slice();
+                        }
+                        postEditorIndex = Math.max(
+                            0,
+                            Math.min(postEditorIndex, postEditorFiles.length - 1)
+                        );
+                        editorVideoTrimState = { videoStartSec: 0, videoEndSec: 0 };
+                        renderPostEditorMedia();
                     };
                     wrap.appendChild(remove);
                 }
@@ -6531,6 +6545,45 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             input.removeAttribute('capture');
             input.value = '';
             input.click();
+        }
+
+        function removeActiveEditorMediaAt(index) {
+            const files = selectedProductMediaFiles;
+            if (!Number.isInteger(index) || index < 0 || index >= files.length) return;
+            if (files.length <= 1) {
+                openDirectDeviceMediaPicker();
+                return;
+            }
+            if (files[index]?.type?.startsWith('video/')) {
+                musicVideoSync.get(getActiveEditorVideo())?.destroy?.();
+            }
+            if (productMediaPreviewUrl) {
+                URL.revokeObjectURL(productMediaPreviewUrl);
+                productMediaPreviewUrl = '';
+            }
+            productPreviewThumbnailUrls.forEach(url => URL.revokeObjectURL(url));
+            productPreviewThumbnailUrls.clear();
+            files.splice(index, 1);
+            postEditorFiles = files.slice();
+            if (postEditorKind === 'community') {
+                selectedCommunityMediaFiles = files.slice();
+            }
+            productMediaOverlays.delete(index);
+            const shiftedOverlays = new Map();
+            [...productMediaOverlays.entries()].forEach(([oldIndex, overlays]) => {
+                shiftedOverlays.set(oldIndex > index ? oldIndex - 1 : oldIndex,
+                    overlays);
+            });
+            productMediaOverlays.clear();
+            shiftedOverlays.forEach((overlays, mediaIndex) =>
+                productMediaOverlays.set(mediaIndex, overlays));
+            editorVideoTrimState = { videoStartSec: 0, videoEndSec: 0 };
+            const nextIndex = index < productMediaPreviewIndex
+                ? productMediaPreviewIndex - 1
+                : Math.min(index, files.length - 1);
+            productMediaPreviewIndex = Math.max(0, nextIndex);
+            postEditorIndex = productMediaPreviewIndex;
+            openProductMediaPreview(productMediaPreviewIndex);
         }
 
         function togglePostEditorCrop() {
@@ -15872,7 +15925,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function deleteProductPreviewMedia(index) {
-            openDirectDeviceMediaPicker();
+            removeActiveEditorMediaAt(index);
         }
 
         async function bakeProductPreviewImage(file) {
