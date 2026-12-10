@@ -55,7 +55,51 @@ service cloud.firestore {
 
     match /footballOfficialVideos/{videoId} {
       allow read: if true;
-      allow create, update, delete: if request.auth != null;
+      allow create: if verifiedAccount()
+        && request.resource.data.rightsConfirmed == true
+        && request.resource.data.rightsConfirmedAt == request.time;
+      allow update, delete: if request.auth != null;
+    }
+
+    match /footballReports/{reportId} {
+      allow read, update, delete: if ownerAdmin();
+      allow create: if verifiedAccount()
+        && reportId.matches('^[A-Za-z0-9_-]{10,128}$')
+        && request.resource.data.keys().hasOnly([
+          'contentType',
+          'targetId',
+          'targetAuthorUid',
+          'channelId',
+          'source',
+          'context',
+          'reporterUid',
+          'reporterName',
+          'reason',
+          'status',
+          'createdAt'
+        ])
+        && request.resource.data.contentType in ['channel_message', 'official_video']
+        && request.resource.data.targetId is string
+        && request.resource.data.targetId.size() > 0
+        && request.resource.data.targetId.size() <= 200
+        && request.resource.data.targetAuthorUid is string
+        && request.resource.data.targetAuthorUid.size() <= 128
+        && request.resource.data.channelId is string
+        && request.resource.data.channelId.size() <= 128
+        && (!request.resource.data.keys().hasAny(['source'])
+          || (request.resource.data.source is string
+            && request.resource.data.source.size() <= 40))
+        && request.resource.data.context is string
+        && request.resource.data.context.size() <= 500
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.reporterName is string
+        && request.resource.data.reporterName.size() > 0
+        && request.resource.data.reporterName.size() <= 120
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() > 0
+        && request.resource.data.reason.size() <= 1000
+        && request.resource.data.status == 'open'
+        && request.resource.data.createdAt == request.time;
     }
 
     function joinedFootballChannel(channelId) {
