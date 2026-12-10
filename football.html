@@ -162,6 +162,7 @@
           <input id="officialVideoTitle" maxlength="120" placeholder="Match title" required>
           <input id="officialVideoTeams" maxlength="160" placeholder="Teams, e.g. Arsenal vs Chelsea" required>
           <input id="officialVideoLeague" maxlength="100" placeholder="League / competition" required>
+          <input id="officialVideoSeason" maxlength="30" placeholder="Season, e.g. 2025/26 (optional)">
           <input id="officialVideoDate" type="date" required>
         </div>
         <input id="officialVideoUrl" type="url" placeholder="YouTube highlight URL (optional if uploading)">
@@ -169,7 +170,7 @@
         <div class="official-video-composer-actions"><button id="cancelOfficialVideoComposer" class="secondary" type="button">Cancel</button><button class="primary" type="submit">Publish Highlight</button></div>
         <p id="officialVideoStatus" class="muted small" role="status"></p>
       </form>
-      <input id="officialVideoSearch" class="field official-video-search" type="search" placeholder="Search past match highlights, team, or league...">
+      <input id="officialVideoSearch" class="field official-video-search" type="search" placeholder="Search highlights by title, team, league, season, or match date...">
       <div id="officialVideoGrid" class="official-video-grid"><p class="muted">Loading official highlights…</p></div>
     </section>
 
@@ -406,6 +407,7 @@
     let activeOfficialVideo = null;
     let officialVideoUnsubscribe = null;
     let officialVideoEmbedCheck = 0;
+    let officialVideoPlaybackCheck = 0;
     let footballChannelPostDocs = [];
     let footballChannelChatDocs = [];
     let pendingFootballChannelFiles = [];
@@ -2903,7 +2905,12 @@
       snapshotIds.forEach(id => pendingOfficialVideos.delete(id));
       const merged = new Map();
       [...pendingOfficialVideos.values(), ...snapshotDocs].forEach(video =>
-        merged.set(video.id, video));
+        merged.set(video.id, {
+          ...video,
+          sport: typeof video.sport === "string" && video.sport.trim()
+            ? video.sport.trim().toLowerCase()
+            : "football"
+        }));
       return [...merged.values()].sort((a, b) => {
         const aTime = a.createdAt?.toMillis?.() ?? (new Date(a.createdAt).getTime() || 0);
         const bTime = b.createdAt?.toMillis?.() ?? (new Date(b.createdAt).getTime() || 0);
@@ -2936,11 +2943,39 @@
         : "./Image/app-logo.jpg";
     }
 
+    function officialVideoYoutubeEmbeddable(video) {
+      return video.embeddable !== false &&
+        video.embedAllowed !== false &&
+        video.youtubeEmbeddable !== false &&
+        video.isEmbeddable !== false &&
+        video.embeddingAllowed !== false &&
+        video.nonEmbeddable !== true;
+    }
+
+    function officialVideoDirectUrl(video) {
+      const url = String(video.videoUrl || "").trim();
+      return /^https:\/\//i.test(url) &&
+        !youtubeOfficialVideoId(url) ? url : "";
+    }
+
+    function officialVideoCanPlay(video) {
+      return Boolean(officialVideoDirectUrl(video)) ||
+        (Boolean(youtubeOfficialVideoId(video.youtubeUrl || video.videoUrl || "")) &&
+          officialVideoYoutubeEmbeddable(video));
+    }
+
     function renderOfficialVideos() {
       const query = officialVideoSearch.value.trim().toLowerCase();
       const videos = officialVideoDocs.filter(video =>
-        !query || [video.title, video.teams, video.league]
-          .join(" ").toLowerCase().includes(query));
+        video.sport === "football" &&
+        officialVideoCanPlay(video) &&
+        (!query || [
+          video.title,
+          video.teams,
+          video.league,
+          video.season,
+          video.matchDate
+        ].join(" ").toLowerCase().includes(query)));
       officialVideoGrid.innerHTML = videos.map(video => {
         const date = video.matchDate
           ? new Date(`${video.matchDate}T12:00:00`).toLocaleDateString()
@@ -2952,12 +2987,44 @@
       }).join("") || '<p class="muted">No matching highlights.</p>';
       officialVideoGrid.querySelectorAll("[data-official-video]").forEach(button =>
         button.onclick = () => playOfficialVideo(
-          officialVideoDocs.find(video => video.id === button.dataset.officialVideo)
+          videos.find(video => video.id === button.dataset.officialVideo)
         ));
     }
 
-    function playOfficialVideo(video, scroll = true) {
-      if (!video) return;
+    async function playOfficialVideo(video, scroll = true) {
+      if (!video || video.sport !== "football") return;
+      const directVideoUrl = officialVideoDirectUrl(video);
+      const youtubeId = youtubeOfficialVideoId(video.youtubeUrl || video.videoUrl || "");
+      let playbackMarkup = "";
+      if (directVideoUrl) {
+        playbackMarkup =
+          `<video src="${escapeHtml(directVideoUrl)}" controls autoplay playsinline></video>`;
+      } else {
+        if (!youtubeId || !officialVideoYoutubeEmbeddable(video)) return;
+        const playbackCheck = ++officialVideoPlaybackCheck;
+        const canEmbed = await checkOfficialYouTubeEmbed(youtubeId);
+        if (playbackCheck !== officialVideoPlaybackCheck) return;
+        if (!canEmbed.ok) {
+          officialVideoDocs = officialVideoDocs.map(item => item.id === video.id
+            ? {
+                ...item,
+                embeddable: false,
+                embedAllowed: false,
+                nonEmbeddable: true
+              }
+            : item);
+          if (activeOfficialVideo?.id === video.id) {
+            activeOfficialVideo = null;
+            officialVideoAvailable = false;
+            officialStageVideo.innerHTML = "";
+            renderStageMode();
+          }
+          renderOfficialVideos();
+          return;
+        }
+        playbackMarkup =
+          `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(youtubeId)}?autoplay=1&rel=0" title="${escapeHtml(video.title || "Official football highlight")}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+      }
       activeOfficialVideo = { ...video };
       activeStageTab = "video";
       closeFootballChannels();
@@ -2965,15 +3032,25 @@
         button.classList.toggle("active", button.dataset.stageTab === "video"));
       officialVideosPanel.classList.remove("hidden");
       stagePanels.hidden = true;
-      const youtubeId = youtubeOfficialVideoId(video.youtubeUrl || video.videoUrl || "");
-      officialStageVideo.innerHTML = youtubeId
-        ? `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(youtubeId)}?autoplay=1&rel=0" title="${escapeHtml(video.title || "Official football highlight")}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`
-        : /^https:\/\//i.test(video.videoUrl || "")
-          ? `<video src="${escapeHtml(video.videoUrl)}" controls autoplay playsinline></video>`
-          : '<div class="video-empty">This highlight is unavailable.</div>';
+      officialStageVideo.innerHTML = playbackMarkup;
       officialVideoAvailable = true;
       renderStageMode();
       if (scroll) stageShell.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    async function checkOfficialYouTubeEmbed(youtubeId) {
+      const canonicalUrl = `https://www.youtube.com/watch?v=${youtubeId}`;
+      const oembedUrl =
+        `https://www.youtube.com/oembed?url=${encodeURIComponent(canonicalUrl)}&format=json`;
+      try {
+        const response = await fetch(oembedUrl, {
+          headers: { Accept: "application/json" }
+        });
+        return { ok: response.ok, status: response.status };
+      } catch (error) {
+        console.error("Unable to verify YouTube embedding.", error);
+        return { ok: false, status: 0 };
+      }
     }
 
     async function validateOfficialVideoUrl() {
@@ -2986,36 +3063,23 @@
         return !rawUrl;
       }
       const checkId = ++officialVideoEmbedCheck;
-      const canonicalUrl = `https://www.youtube.com/watch?v=${youtubeId}`;
-      const oembedUrl =
-        `https://www.youtube.com/oembed?url=${encodeURIComponent(canonicalUrl)}&format=json`;
       officialVideoStatus.textContent = "Checking YouTube embedding availability…";
-      try {
-        const response = await fetch(oembedUrl, {
-          headers: { Accept: "application/json" }
-        });
-        if (checkId !== officialVideoEmbedCheck ||
-            officialVideoUrl.value.trim() !== rawUrl) return false;
-        if (response.status === 401 || response.status === 403) {
-          officialVideoStatus.textContent =
-            "This YouTube channel blocks in-app embedding. Paste an embed-allowed highlight link or upload the MP4 file using Choose File so it plays directly on the Live TV stage.";
-          return false;
-        }
-        if (!response.ok) {
-          officialVideoStatus.textContent =
-            "This YouTube highlight cannot be embedded. Paste an available embed-allowed link or choose an MP4 file.";
-          return false;
-        }
-        officialVideoStatus.textContent = "";
-        return true;
-      } catch (error) {
-        if (checkId !== officialVideoEmbedCheck ||
-            officialVideoUrl.value.trim() !== rawUrl) return false;
-        console.error("Unable to verify YouTube embedding.", error);
+      const response = await checkOfficialYouTubeEmbed(youtubeId);
+      if (checkId !== officialVideoEmbedCheck ||
+          officialVideoUrl.value.trim() !== rawUrl) return false;
+      if (response.status === 401 || response.status === 403) {
         officialVideoStatus.textContent =
-          "YouTube embedding could not be verified. Check your connection and try again, or choose an MP4 file.";
+          "This YouTube channel blocks in-app embedding. Paste an embed-allowed highlight link or upload the MP4 file using Choose File so it plays directly on the Live TV stage.";
         return false;
       }
+      if (!response.ok) {
+        officialVideoStatus.textContent = response.status
+          ? "This YouTube highlight cannot be embedded. Paste an available embed-allowed link or choose an MP4 file."
+          : "YouTube embedding could not be verified. Check your connection and try again, or choose an MP4 file.";
+        return false;
+      }
+      officialVideoStatus.textContent = "";
+      return true;
     }
 
     async function publishOfficialVideo(event) {
@@ -3059,12 +3123,15 @@
           videoUrl = await uploadedRef.getDownloadURL();
         }
         const videoData = {
+          sport: "football",
           title: officialVideoTitle.value.trim().slice(0, 120),
           teams: officialVideoTeams.value.trim().slice(0, 160),
           league: officialVideoLeague.value.trim().slice(0, 100),
+          season: officialVideoSeason.value.trim().slice(0, 30),
           matchDate: officialVideoDate.value,
           youtubeUrl: youtubeId ? `https://www.youtube.com/watch?v=${youtubeId}` : "",
           videoUrl,
+          embeddable: true,
           thumbnailUrl: "",
           authorUid: currentAuthUser.uid,
           authorName: currentProfileName || currentAuthUser.displayName ||
