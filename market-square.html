@@ -131,6 +131,16 @@
       <div id="marketDetailContent" class="market-detail-content"></div>
     </section>
   </div>
+  <div id="marketAuthModal" class="cart-modal" hidden role="dialog" aria-modal="true" aria-labelledby="marketAuthHeading">
+    <form id="marketAuthForm" class="cart-drawer">
+      <button class="cart-close" id="closeMarketAuth" type="button" aria-label="Close sign in">×</button>
+      <h2 id="marketAuthHeading" style="margin:0 0 .35rem">Sign In / Register</h2>
+      <p class="muted small">Sign in to access Community Posts and Community Groups.</p>
+      <div class="checkout-fields" style="margin-top:.75rem"><label>Email<input id="marketAuthEmail" type="email" autocomplete="email" required></label><label>Password<input id="marketAuthPassword" type="password" autocomplete="current-password" minlength="6" required></label></div>
+      <p id="marketAuthStatus" class="status" role="status"></p>
+      <div class="checkout-actions"><button class="button" id="marketRegisterButton" type="button">Create account</button><button class="button primary" type="submit">Sign in</button></div>
+    </form>
+  </div>
 
   <div class="modal" id="sellerModal" hidden>
     <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="sellerTitle">
@@ -200,6 +210,7 @@
     let currentUser=null,currentProfile=null,products=[],activeCategory="All",selectedFiles=[],communityGroupSnapshot=null;
     let followedVendorIds=new Set(),followingUnsubscribe=null;
     const marketProductLikeSubscriptions=new Map();
+    let communityGroupsUnsubscribe=null;
     let activeMarketProductId=null,marketDiscussionUnsubscribe=null,
       marketDiscussionStatsUnsubscribe=null,marketReactionUnsubscribe=null,
       marketProductVoiceRecorder=null,marketProductVoiceStream=null,
@@ -1066,6 +1077,17 @@
       const image=accountButton.querySelector("img");
       if(image)image.onerror=()=>image.replaceWith(document.createTextNode(initial));
     }
+    function openMarketAuthModal(){
+      $("marketAuthStatus").textContent="";
+      $("marketAuthModal").hidden=false;
+      $("marketAuthEmail").focus();
+    }
+    function requireMarketCommunityAuth(event){
+      if(currentUser)return true;
+      event?.preventDefault();
+      openMarketAuthModal();
+      return false;
+    }
     async function marketProfilePhotoUrl(user,profile){
       let url=String(profile?.photoURL||user?.photoURL||"").trim();
       const path=String(profile?.profilePhotoPath||"");
@@ -1078,7 +1100,13 @@
     auth.onAuthStateChanged(async user=>{
       followingUnsubscribe?.();
       followingUnsubscribe=null;
+      communityGroupsUnsubscribe?.();
+      communityGroupsUnsubscribe=null;
       currentUser=user;
+      if(!user){
+        communityGroupMessageUnsubscribers.forEach(unsubscribe=>unsubscribe());
+        communityGroupMessageUnsubscribers.clear();
+      }
       renderMarketAccountChip(user,null,user?.photoURL||"");
       if(user){
         const profile=await db.collection("users").doc(user.uid).get();
@@ -1096,13 +1124,44 @@
               .map(doc=>doc.id));
             renderProducts();
           },error=>console.warn("Following vendors could not load.",error));
+        subscribeMarketCommunityGroups();
       }else followedVendorIds=new Set();
       renderRoleControls();renderProducts();
-      if(communityGroupSnapshot)loadCommunityGroupMessageCounts(communityGroupSnapshot);
+      if(!currentUser){
+        communityGroupSnapshot=null;
+        communityGroupMessageCounts.clear();
+        renderCommunityGroupMessageTotal();
+      }
     });
     accountButton.onclick=()=>currentUser?location.assign("./index.html"):location.assign("./index.html");
     walletButton.onclick=()=>currentUser?GoldenWallet.open():location.assign("./index.html");
     $("marketCartButton").onclick=openMarketCart;
+    $("groupsButton").onclick=requireMarketCommunityAuth;
+    $("closeMarketAuth").onclick=()=>{$("marketAuthModal").hidden=true};
+    $("marketAuthModal").onclick=event=>{if(event.target===$("marketAuthModal"))$("marketAuthModal").hidden=true};
+    $("marketAuthForm").onsubmit=async event=>{
+      event.preventDefault();
+      $("marketAuthStatus").textContent="Signing in…";
+      try{
+        await auth.signInWithEmailAndPassword(
+          $("marketAuthEmail").value.trim(),
+          $("marketAuthPassword").value
+        );
+        $("marketAuthModal").hidden=true;
+        $("marketAuthForm").reset();
+      }catch(error){$("marketAuthStatus").textContent=error.message||"Sign in failed."}
+    };
+    $("marketRegisterButton").onclick=async()=>{
+      $("marketAuthStatus").textContent="Creating account…";
+      try{
+        const credential=await auth.createUserWithEmailAndPassword(
+          $("marketAuthEmail").value.trim(),
+          $("marketAuthPassword").value
+        );
+        await credential.user.sendEmailVerification();
+        $("marketAuthStatus").textContent="Account created. Verify your email, then sign in.";
+      }catch(error){$("marketAuthStatus").textContent=error.message||"Registration failed."}
+    };
     $("closeMarketCart").onclick=()=>{$("marketCartModal").hidden=true};
     $("marketCartModal").onclick=event=>{if(event.target===$("marketCartModal"))$("marketCartModal").hidden=true};
     $("closeMarketEscrow").onclick=()=>{$("marketEscrowModal").hidden=true;openMarketCart()};
@@ -1132,13 +1191,18 @@
       snapshot.forEach(doc=>{const data=doc.data();if(data.kycVerified===true||data.isVerified===true||data.kycStatus==="approved")kycVerifiedVendors.add(doc.id)});
       renderProducts();
     },error=>console.error("Unable to load verified vendors.",error));
-    db.collection("communityGroups").orderBy("createdAt","desc").onSnapshot(snapshot=>{
-      communityGroupSnapshot=snapshot;
-      loadCommunityGroupMessageCounts(snapshot);
-    },error=>{
-      console.error("Unable to load community groups.",error);
-      renderCommunityGroupMessageTotal();
-    });
+    function subscribeMarketCommunityGroups(){
+      if(!currentUser||communityGroupsUnsubscribe)return;
+      communityGroupsUnsubscribe=db.collection("communityGroups")
+        .orderBy("createdAt","desc").onSnapshot(snapshot=>{
+          if(!currentUser){communityGroupSnapshot=null;return}
+          communityGroupSnapshot=snapshot;
+          loadCommunityGroupMessageCounts(snapshot);
+        },error=>{
+          console.error("Unable to load community groups.",error);
+          renderCommunityGroupMessageTotal();
+        });
+    }
     activeStories.clear();
     renderRoleControls();
     productSearch.oninput=renderProducts;clearSearch.onclick=clearMarketFilters;

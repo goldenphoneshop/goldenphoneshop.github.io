@@ -54,7 +54,7 @@ service cloud.firestore {
     }
 
     match /footballOfficialVideos/{videoId} {
-      allow read: if true;
+      allow read: if signedIn();
       allow create: if verifiedAccount()
         && request.resource.data.rightsConfirmed == true
         && request.resource.data.rightsConfirmedAt == request.time;
@@ -291,7 +291,7 @@ service cloud.firestore {
       }
 
       match /posts/{postId} {
-        allow read: if true;
+        allow read: if verifiedAccount();
         allow create: if footballChannelAdmin(channelId)
           && request.resource.data.keys().hasOnly([
             'authorUid', 'authorName', 'text', 'youtubeVideoId',
@@ -336,7 +336,7 @@ service cloud.firestore {
             || footballChannelAdmin(channelId));
 
         match /reactions/{uid} {
-          allow read: if true;
+          allow read: if verifiedAccount();
           allow create, update: if joinedFootballChannel(channelId)
             && uid == request.auth.uid
             && request.resource.data.keys().hasOnly(['uid', 'emoji', 'createdAt'])
@@ -349,7 +349,7 @@ service cloud.firestore {
         }
 
         match /comments/{commentId} {
-          allow read: if true;
+          allow read: if verifiedAccount();
           allow create: if joinedFootballChannel(channelId)
             && request.resource.data.keys().hasOnly([
               'authorUid', 'authorName', 'text', 'voicePath',
@@ -394,7 +394,7 @@ service cloud.firestore {
       }
 
       match /messages/{messageId} {
-        allow read: if joinedFootballChannel(channelId);
+        allow read: if verifiedAccount() && joinedFootballChannel(channelId);
         allow create: if joinedFootballChannel(channelId)
           && request.resource.data.keys().hasOnly([
             'authorUid', 'authorName', 'text', 'createdAt'

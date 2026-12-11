@@ -3467,20 +3467,33 @@
             renderProducts();
             renderCart();
             const groupPageMode = new URLSearchParams(location.search).get('groups');
-            if (groupPageMode === '1' || groupPageMode === 'blocked') {
+            if ((groupPageMode === '1' || groupPageMode === 'blocked') && !currentUser) {
+                showMarketplacePage();
+                openAuthModal('signin');
+            } else if (groupPageMode === '1' || groupPageMode === 'blocked') {
                 showBlockedCommunityGroups = groupPageMode === 'blocked';
                 window.setTimeout(openCommunityGroupsPage, 0);
             } else if (new URLSearchParams(location.search).get('communityPost') === 'create') {
-                window.setTimeout(openCommunityPostTrigger, 0);
+                if (!currentUser) {
+                    showMarketplacePage();
+                    openAuthModal('signin');
+                } else {
+                    window.setTimeout(openCommunityPostTrigger, 0);
+                }
             } else if (new URLSearchParams(location.search).get('story') === 'create') {
                 window.setTimeout(openStoryComposer, 0);
             } else if (new URLSearchParams(location.search).get('group')) {
                 const groupId = new URLSearchParams(location.search).get('group');
-                window.setTimeout(async () => {
-                    openCommunityGroupsPage();
-                    try { await openCommunityGroup(groupId); }
-                    catch (error) { console.error('Unable to open shared group.', error); }
-                }, 0);
+                if (!currentUser) {
+                    showMarketplacePage();
+                    openAuthModal('signin');
+                } else {
+                    window.setTimeout(async () => {
+                        openCommunityGroupsPage();
+                        try { await openCommunityGroup(groupId); }
+                        catch (error) { console.error('Unable to open shared group.', error); }
+                    }, 0);
+                }
             } else if (new URLSearchParams(location.search).get('chat')) {
                 const chatId = new URLSearchParams(location.search).get('chat');
                 window.setTimeout(() => openChatPage(chatId), 0);
@@ -3631,17 +3644,37 @@ function initializeFirebaseAuth() {
             followedMemberIds = new Set();
             followedVendorIds = new Set();
             currentUser = null;
+            if (communityPostsUnsubscribe) {
+                communityPostsUnsubscribe();
+                communityPostsUnsubscribe = null;
+            }
+            if (communityGroupsUnsubscribe) {
+                communityGroupsUnsubscribe();
+                communityGroupsUnsubscribe = null;
+            }
+            unsubscribeCommunityGroupDetail();
+            communityPosts = [];
+            const restrictedCommunityView =
+                !document.getElementById('communityPostsPage').classList.contains('hidden') ||
+                !document.getElementById('communityGroupsPage').classList.contains('hidden');
             renderCommunityPosts();
-            if (communityGroupDocs.length) renderCommunityGroups(communityGroupDocs);
+            document.getElementById('communityGroupDirectory')?.replaceChildren();
+            if (communityGroupsUnsubscribe) {
+                communityGroupsUnsubscribe();
+                communityGroupsUnsubscribe = null;
+            }
+            unsubscribeCommunityGroupDetail();
             refreshCommunityPostLikeSubscriptions();
             renderAuthNav();
             updateHeaderVerifiedBadge();
             subscribeToQuizAccount();
             chatSendRetry = null;
             clearUnsentGoldenChatDraft();
-            if (!document.getElementById('accountPage').classList.contains('hidden')) {
+            if (restrictedCommunityView ||
+                !document.getElementById('accountPage').classList.contains('hidden')) {
                 showMarketplacePage();
             }
+            if (restrictedCommunityView) openAuthModal('signin');
             stopPresenceHeartbeat();
             memberDirectoryInitializationUid = null;
             return;
@@ -3655,12 +3688,29 @@ function initializeFirebaseAuth() {
             cancelProductCommentReply();
             stopGoldenChatUnreadSubscription();
             currentUser = null;
+            if (communityPostsUnsubscribe) {
+                communityPostsUnsubscribe();
+                communityPostsUnsubscribe = null;
+            }
+            if (communityGroupsUnsubscribe) {
+                communityGroupsUnsubscribe();
+                communityGroupsUnsubscribe = null;
+            }
+            communityPosts = [];
+            const restrictedCommunityView =
+                !document.getElementById('communityPostsPage').classList.contains('hidden') ||
+                !document.getElementById('communityGroupsPage').classList.contains('hidden');
             renderCommunityPosts();
+            document.getElementById('communityGroupDirectory')?.replaceChildren();
             refreshCommunityPostLikeSubscriptions();
             renderAuthNav();
             updateHeaderVerifiedBadge();
             subscribeToQuizAccount();
             stopPresenceHeartbeat();
+            if (restrictedCommunityView) {
+                showMarketplacePage();
+                openAuthModal('signin');
+            }
             if (!allowUnverifiedEmailSession) {
                 showToast('Verify your email before using your marketplace account. A verification link can be sent when you sign in.', 'info');
                 try {
@@ -3693,6 +3743,7 @@ function initializeFirebaseAuth() {
             ...getAccountProfileFields(localProfile),
             isAdmin: false
         };
+        subscribeCommunityPosts();
         subscribeToGoldenChatUnread();
         void subscribeCommunityGroups();
         goldenCalls.subscribe(user.uid);
@@ -4540,6 +4591,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function openCommunityPostsPage() {
+            if (!currentUser) {
+                toggleSideMenu(false);
+                showMarketplacePage();
+                openAuthModal('signin');
+                return;
+            }
             toggleSideMenu(false);
             setGoldenChatFullscreen(false);
             closeChatContactsModal();
@@ -4570,6 +4627,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function openCommunityGroupsPage() {
+            if (!currentUser) {
+                toggleSideMenu(false);
+                showMarketplacePage();
+                openAuthModal('signin');
+                return;
+            }
             toggleSideMenu(false);
             setGoldenChatFullscreen(false);
             closeChatContactsModal();
@@ -4583,6 +4646,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function subscribeCommunityGroups() {
+            if (!currentUser) return;
             if (communityGroupsUnsubscribe) return;
             const directory = document.getElementById('communityGroupDirectory');
             directory.textContent = 'Loading community groups…';
@@ -4675,6 +4739,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function renderCommunityGroups(docs) {
+            if (!currentUser) {
+                document.getElementById('communityGroupDirectory')?.replaceChildren();
+                return;
+            }
             const directory = document.getElementById('communityGroupDirectory');
             const blockedIds = communityGroupPreferenceIds('blocked');
             const visibleDocs = docs.filter(doc => blockedIds.has(doc.id) === showBlockedCommunityGroups);
@@ -7614,10 +7682,21 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         function subscribeCommunityPosts() {
             if (communityPostsUnsubscribe) communityPostsUnsubscribe();
+            communityPostsUnsubscribe = null;
+            if (!currentUser) {
+                communityPosts = [];
+                document.getElementById('communityPostGrid')?.replaceChildren();
+                return;
+            }
             communityPostsUnsubscribe = firebaseFirestore.collection('communityPosts')
                 .orderBy('createdAt', 'desc')
                 .limit(50)
                 .onSnapshot(snapshot => {
+                    if (!currentUser) {
+                        communityPosts = [];
+                        document.getElementById('communityPostGrid')?.replaceChildren();
+                        return;
+                    }
                     communityPosts = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
                     renderCommunityPosts();
                     loadCommunityDownloadPermissions();
@@ -7632,6 +7711,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function renderCommunityPosts() {
+            if (!currentUser) {
+                document.getElementById('communityPostGrid').replaceChildren();
+                document.getElementById('communityFeedSection')?.classList.add('hidden');
+                return;
+            }
+            document.getElementById('communityFeedSection')?.classList.remove('hidden');
             const blockedGroups = communityGroupPreferenceIds('blocked');
             loadVendorVerificationProfiles(communityPosts.map(post => post.ownerUid));
             renderCommunityPostCards(communityPosts.filter(post =>

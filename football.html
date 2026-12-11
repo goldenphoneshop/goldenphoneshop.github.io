@@ -47,6 +47,7 @@
     .modal{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:1rem;background:rgba(0,0,0,.8)}.modal-card{width:min(440px,100%);border:1px solid var(--line);border-radius:1rem;background:var(--card);padding:1rem}.modal-card.channel-modal-card{width:min(680px,100%)}.toggle{display:flex;justify-content:space-between;gap:1rem;align-items:center;border-bottom:1px solid var(--line);padding:.8rem 0}.vip-modal-card{border-color:rgba(245,200,76,.65);background:linear-gradient(145deg,#241b08,var(--card) 55%)}.vip-badge{display:inline-flex;align-items:center;border:1px solid var(--gold);border-radius:999px;background:rgba(245,200,76,.12);color:var(--gold);padding:.12rem .4rem;font-size:.68rem;font-weight:900}.vip-plans{display:grid;grid-template-columns:1fr 1fr;gap:.75rem;margin:1rem 0}.vip-plan{text-align:left;border:1px solid rgba(245,200,76,.5);border-radius:.9rem;background:#111a2a;color:#fff;padding:1rem}.vip-plan strong{display:block;color:var(--gold);font-size:1.35rem}.vip-upgrade{margin-top:.55rem}.upgrade-vip-button{border-color:rgba(245,200,76,.65);color:var(--gold)}
     #fanMessageMenu,#fanMessageMoreMenu{position:fixed;z-index:120}.fan-menu-open{overflow:hidden}
     .fan-message-popover{width:min(304px,calc(100vw - 24px));max-height:min(420px,calc(100vh - 24px));overflow:auto!important;border-radius:14px!important;padding:.55rem!important;background:#111a2a!important;box-shadow:0 18px 55px #000c}.fan-quick-reactions{display:flex;align-items:center;justify-content:space-between;gap:.2rem;padding-bottom:.45rem;border-bottom:1px solid var(--line)}.fan-quick-reactions button{display:grid;place-items:center;width:34px;height:34px;flex:0 0 auto;padding:0!important;border:0;border-radius:999px;background:transparent;font-size:1.12rem}.fan-quick-reactions button:hover{background:#ffffff12}.fan-full-reactions{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.18rem;padding:.5rem 0;border-bottom:1px solid var(--line)}.fan-full-reactions[hidden]{display:none}.fan-full-reactions button{display:grid;place-items:center;height:34px;padding:0;border:0;border-radius:.55rem;background:#ffffff08;font-size:1.05rem}.fan-message-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.32rem;margin-top:.45rem}.fan-message-actions button{min-width:0;padding:.42rem .5rem!important;border-radius:.55rem!important;font-size:.7rem!important;line-height:1.1}.fan-message-actions .fan-action-danger{border-color:#7f2930;color:#ffb8bd}
+    .football-access-lock{grid-column:1/-1;width:100%;padding:clamp(1rem,4vw,2rem);border:1px solid rgba(245,200,76,.4);border-radius:1rem;background:linear-gradient(145deg,rgba(8,13,22,.96),rgba(45,31,6,.9));text-align:center}.football-access-lock h3{margin:.35rem 0;color:var(--gold)}.football-access-lock p{max-width:430px;margin:.35rem auto .8rem;color:var(--muted);font-size:.8rem}
     .tracker-ball.away-attack .attack-wave{transform:none;animation-name:attackWaveAway}.attack-wave[hidden]{display:none!important}@keyframes attackWaveAway{0%,100%{transform:translateX(0)}50%{transform:translateX(-6px);opacity:.5}}
     .fan-reaction-counts{display:flex;gap:.25rem;flex-wrap:wrap;margin-top:.35rem}.fan-reaction-count{display:inline-flex;border:1px solid var(--line);border-radius:999px;background:#111a2a;padding:.08rem .35rem;font-size:.7rem}.fan-inline-editor textarea{resize:vertical}
     @media(max-width:760px){.stage-shell{top:64px}.content-grid,.challenge-layout{grid-template-columns:1fr}.challenge-form{grid-template-columns:1fr}.tv-stage{min-height:320px}.stage-number{font-size:1.45rem}.top{padding:.65rem .7rem;gap:.35rem;flex-wrap:nowrap}.top nav{min-width:0;gap:.3rem;overflow:hidden;flex-wrap:nowrap}.top nav .pill{padding:.42rem .5rem;font-size:.74rem;white-space:nowrap}.top nav .active{display:none}.top #accountButton{max-width:130px;overflow:hidden}.top #accountButton:not(.account-user-chip){text-overflow:ellipsis}.account-user-name{max-width:70px}.brand{min-width:0;gap:.4rem}.brand img{width:32px;height:32px;flex:0 0 auto}.brand>span{display:block;min-width:0;max-width:156px;font-size:.72rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.promo{flex-direction:column;align-items:flex-start}main{padding:.75rem}.stage-shell{margin-top:.3rem}.filters{padding-bottom:.2rem}.stage-team{gap:.2rem}.stage-team img{width:28px;height:28px;margin:0}.stage-team strong{max-width:92px;font-size:.66rem}.stage-body{padding:.2rem;gap:.25rem}.stage-head{padding:.4rem;gap:.3rem}.stage-head button{padding:.38rem .45rem;font-size:.66rem}.stage-live{padding:.28rem .45rem;font-size:.62rem}.stage-score p{font-size:.62rem}.ball-orb{width:1.9rem;height:1.9rem;font-size:.95rem}.ball-meta{max-width:140px;font-size:.56rem}.discipline-strip{min-height:1.55rem;padding:.2rem .3rem}.discipline-item{font-size:.6rem}.prematch-card{padding:.6rem}.prematch-actions .pill{font-size:.72rem}.matches{grid-template-columns:minmax(0,1fr)}.teams{gap:.4rem}.team img{width:36px;height:36px}.team strong{font-size:.85rem}.score{font-size:1.25rem}.match{padding:.8rem}}@media(max-width:419px){.brand .gold{display:none}.brand>span{max-width:100px}.stage-head button{padding:.32rem .38rem}.stage-head #alertsButton .alert-label{display:none}.stage-head #alertsButton{font-size:.9rem}.vip-plans{grid-template-columns:1fr}.challenge-side-row{grid-template-columns:1fr}}
@@ -422,6 +423,7 @@
     let officialVideoMuted = false;
     let pendingVipPlayback = null;
     let footballProfileUnsubscribe = null;
+    let isFootballUserVerified = false;
     let challengeCreateSubmitting = false;
     let challengeCreateRequestId = null;
     const challengeJoinSubmitting = new Set();
@@ -568,6 +570,9 @@
     auth.onAuthStateChanged(async user => {
       currentAuthUser = user || null;
       currentUser = user && (!user.email || user.emailVerified) ? user : null;
+      isFootballUserVerified = Boolean(currentUser && (
+        !currentUser.email || currentUser.emailVerified
+      ));
       footballProfileUnsubscribe?.();
       footballProfileUnsubscribe = null;
       renderFootballAccountChip(
@@ -585,6 +590,12 @@
           .onSnapshot(async snapshot => {
             if (currentUser?.uid !== uid) return;
             const data = snapshot.data() || {};
+            isFootballUserVerified = Boolean(currentUser && (
+              (!currentUser.email || currentUser.emailVerified) &&
+              (data.verified === true || data.isVerified === true ||
+                data.kycStatus === "approved" ||
+                currentUser.phoneNumber || currentUser.emailVerified)
+            ));
             currentProfileName = data.name || currentUser.displayName ||
               currentUser.email || "Member";
             const profilePhotoUrl = await resolveFootballProfilePhoto(
@@ -593,6 +604,11 @@
             );
             if (currentUser?.uid !== uid) return;
             renderFootballAccountChip(currentProfileName, profilePhotoUrl);
+            if (activeStageTab === "channels") {
+              subscribeFootballChannels();
+              if (selectedFootballChannel) renderFootballChannelDetail();
+            }
+            if (activeStageTab === "video") subscribeOfficialVideos();
             const expiresAt = data.vipExpiresAt?.toMillis?.() ||
               Date.parse(data.vipExpiresAt);
             isFootballVip = data.vipActive === true &&
@@ -713,6 +729,13 @@
         (membership.role === "admin" || channel?.creatorUid === currentUser?.uid);
     }
     function subscribeFootballChannels() {
+      if (!isFootballUserVerified) {
+        footballChannelsUnsubscribe?.();
+        footballChannelsUnsubscribe = null;
+        footballChannels = [];
+        renderFootballChannelDirectory();
+        return;
+      }
       if (footballChannelsUnsubscribe) return;
       channelDirectory.textContent = "Loading channels…";
       footballChannelsUnsubscribe = db.collection("footballChannels")
@@ -751,6 +774,13 @@
     }
     function renderFootballChannelDirectory() {
       if (!channelDirectory) return;
+      if (!isFootballUserVerified) {
+        channelDirectory.innerHTML = footballAccessLockHtml("channels");
+        channelDirectory.querySelector("[data-access-action]")?.addEventListener(
+          "click", handleFootballAccessAction
+        );
+        return;
+      }
       const channels = filteredFootballChannels();
       channelDirectory.innerHTML = channels.map(channel => {
         const membership = channelMembershipState(channel.id);
@@ -987,6 +1017,10 @@
       footballChannelReactionUnsubscribers.clear();
     }
     async function openFootballChannel(channelId) {
+      if (!isFootballUserVerified) {
+        renderFootballChannelDirectory();
+        return;
+      }
       const snapshot = await db.collection("footballChannels").doc(channelId).get();
       if (!snapshot.exists) return;
       unsubscribeFootballChannelContent();
@@ -1013,6 +1047,14 @@
     function renderFootballChannelDetail() {
       if (!selectedFootballChannel) {
         channelDetail.classList.add("hidden");
+        return;
+      }
+      if (!isFootballUserVerified) {
+        channelDetail.innerHTML = footballAccessLockHtml("channels");
+        channelDetail.classList.remove("hidden");
+        channelDetail.querySelector("[data-access-action]")?.addEventListener(
+          "click", handleFootballAccessAction
+        );
         return;
       }
       const channel = selectedFootballChannel;
@@ -1065,7 +1107,13 @@
       renderFootballChannelMediaPreview();
     }
     function subscribeFootballChannelContent() {
-      if (!selectedFootballChannel) return;
+      if (!selectedFootballChannel || !isFootballUserVerified) {
+        unsubscribeFootballChannelContent();
+        footballChannelPostDocs = [];
+        footballChannelChatDocs = [];
+        if (selectedFootballChannel) renderFootballChannelDetail();
+        return;
+      }
       const channelRef = db.collection("footballChannels").doc(selectedFootballChannel.id);
       footballChannelMembershipUnsubscribe?.();
       footballChannelMembershipUnsubscribe = channelRef.onSnapshot(snapshot => {
@@ -2283,6 +2331,47 @@
       officialVideoSoundControls.classList.toggle("hidden",
         !videoTabActive || !officialVideoAvailable ||
           !officialStageVideo.firstElementChild);
+      if (videoTabActive) renderOfficialVideoAccess();
+    }
+    function footballAccessLockHtml(type) {
+      const signedIn = Boolean(currentAuthUser);
+      const title = type === "channels"
+        ? "Verified member access required"
+        : "Sign in to watch Official Videos";
+      const copy = type === "channels"
+        ? (signedIn
+          ? "Live channel chat is available only to signed-in verified members. Verify your account before viewing channel updates and messages."
+          : "Live channel chat is available only to signed-in verified members. Sign in and verify your account to continue.")
+        : "Sign in to access highlights and Official Videos. Signed-in non-VIP members will still need Matchday VIP to play a video.";
+      return `<section class="football-access-lock"><h3>${title}</h3><p>${copy}</p><button class="primary" type="button" data-access-action>${signedIn ? "Verify Account" : "Sign In / Register"}</button></section>`;
+    }
+    async function handleFootballAccessAction() {
+      if (!currentAuthUser) {
+        openAuth();
+        return;
+      }
+      if (currentAuthUser.email && !currentAuthUser.emailVerified) {
+        try {
+          await currentAuthUser.sendEmailVerification();
+          alert("Verification email sent. Check your inbox, verify your email, then sign in again.");
+        } catch (error) {
+          alert(error.message || "Verification email could not be sent.");
+        }
+        return;
+      }
+      alert("Complete your account verification in My Profile on the main marketplace.");
+    }
+    function renderOfficialVideoAccess() {
+      if (currentAuthUser) return false;
+      officialVideoUnsubscribe?.();
+      officialVideoUnsubscribe = null;
+      officialVideoDocs = [];
+      scorebatOfficialVideos = [];
+      officialVideoGrid.innerHTML = footballAccessLockHtml("videos");
+      officialVideoGrid.querySelector("[data-access-action]")?.addEventListener(
+        "click", handleFootballAccessAction
+      );
+      return true;
     }
     function updateOfficialVideoSoundButton() {
       officialVideoSoundButton.innerHTML =
@@ -3373,7 +3462,7 @@
     async function renderOfficialVideo() {
       if (activeStageTab !== "video") return;
       subscribeOfficialVideos();
-      officialVideosPanel.classList.remove("hidden");
+      if (currentAuthUser) officialVideosPanel.classList.remove("hidden");
       stagePanels.hidden = true;
     }
 
@@ -3417,6 +3506,10 @@
     }
 
     function subscribeOfficialVideos() {
+      if (!currentAuthUser) {
+        renderOfficialVideoAccess();
+        return;
+      }
       if (officialVideoUnsubscribe) return;
       officialVideoUnsubscribe = db.collection("footballOfficialVideos")
         .orderBy("createdAt", "desc").limit(200).onSnapshot(snapshot => {
@@ -3563,6 +3656,7 @@
     }
 
     function renderOfficialVideos() {
+      if (renderOfficialVideoAccess()) return;
       const query = officialVideoSearch.value.trim().toLowerCase();
       const videos = mergedOfficialVideos().filter(video =>
         (!query || [
