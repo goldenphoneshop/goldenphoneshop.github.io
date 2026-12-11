@@ -925,7 +925,7 @@ service cloud.firestore {
     }
 
     match /products/{productId} {
-      allow read: if true;
+      allow read: if signedIn();
       allow create, delete: if false;
       allow update: if verifiedAccount()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['musicTrack'])

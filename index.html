@@ -2898,9 +2898,69 @@
                 createdAt: new Date().toISOString()
             }
         ];
+        const showcaseProducts = [
+            {
+                id:"showcase-bag-01",title:"Luxe Quilted Shoulder Bag",category:"Fashion",price:48500,stock:7,
+                imageUrl:"https://images.unsplash.com/photo-1584917865442-de89df76afd3?w=700&q=80",
+                shortDesc:"Structured quilted bag with gold-tone hardware and an adjustable chain strap.",
+                fullDesc:"Premium evening and everyday shoulder bag with a lined interior and secure clasp.",
+                vendorName:"Golden Eagle Showcase",rating:4.9,createdAt:"2026-01-08T09:00:00.000Z",showcase:true
+            },
+            {
+                id:"showcase-shoes-01",title:"AirFlex Street Sneakers",category:"Fashion",price:62000,stock:12,
+                imageUrl:"https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=700&q=80",
+                shortDesc:"Lightweight everyday sneakers with cushioned soles and breathable uppers.",
+                fullDesc:"Comfort-first lifestyle sneakers designed for daily movement and streetwear styling.",
+                vendorName:"Golden Eagle Showcase",rating:4.8,createdAt:"2026-01-07T09:00:00.000Z",showcase:true
+            },
+            {
+                id:"showcase-wear-01",title:"Signature Two-Piece Weekend Set",category:"Fashion",price:39000,stock:15,
+                imageUrl:"https://images.unsplash.com/photo-1483985988355-763728e1935b?w=700&q=80",
+                shortDesc:"Relaxed premium fashion set for polished casual wear.",
+                fullDesc:"A soft coordinated fashion set with a modern relaxed fit and clean finishing.",
+                vendorName:"Golden Eagle Showcase",rating:4.7,createdAt:"2026-01-06T09:00:00.000Z",showcase:true
+            },
+            {
+                id:"showcase-phone-01",title:"Nova X Pro 5G Smartphone — 256GB",category:"Smartphones & Feature Phones",price:685000,stock:9,
+                imageUrl:"https://images.unsplash.com/photo-1592750475338-74b7b21085ab?w=700&q=80",
+                shortDesc:"Premium 5G smartphone with high-refresh display and all-day battery.",
+                fullDesc:"Showcase smartphone with 256GB storage, dual SIM support, fast charging, and advanced cameras.",
+                vendorName:"Golden Eagle Showcase",rating:4.9,createdAt:"2026-01-05T09:00:00.000Z",showcase:true
+            },
+            {
+                id:"showcase-power-01",title:"Velocity 20,000mAh Fast-Charge Power Bank",category:"Mobile Accessories",price:38000,stock:24,
+                imageUrl:"https://images.unsplash.com/photo-1609592424828-cb7e6e6b7fb4?w=700&q=80",
+                shortDesc:"USB-C PD portable power with enough capacity for multiple device charges.",
+                fullDesc:"Compact high-capacity power bank with dual output, LED battery indicator, and multi-protect safety.",
+                vendorName:"Golden Eagle Showcase",rating:4.8,createdAt:"2026-01-04T09:00:00.000Z",showcase:true
+            },
+            {
+                id:"showcase-watch-01",title:"Pulse Pro Smartwatch",category:"Tablets & Wearables",price:78000,stock:18,
+                imageUrl:"https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=700&q=80",
+                shortDesc:"Fitness tracking, calls, notifications, and sleep insights in a slim smartwatch.",
+                fullDesc:"Daily-use smartwatch with multi-sport modes, heart-rate tracking, and a vivid display.",
+                vendorName:"Golden Eagle Showcase",rating:4.7,createdAt:"2026-01-03T09:00:00.000Z",showcase:true
+            },
+            {
+                id:"showcase-buds-01",title:"EchoPods ANC Wireless Earbuds",category:"Mobile Accessories",price:44500,stock:30,
+                imageUrl:"https://images.unsplash.com/photo-1606220945770-b5b6c2c55bf1?w=700&q=80",
+                shortDesc:"Active noise cancellation with low-latency wireless audio and fast pairing.",
+                fullDesc:"Pocket-size earbuds with touch controls, clear calls, and a portable charging case.",
+                vendorName:"Golden Eagle Showcase",rating:4.8,createdAt:"2026-01-02T09:00:00.000Z",showcase:true
+            },
+            {
+                id:"showcase-home-01",title:"Minimal Glass Electric Kettle",category:"Home & Appliances",price:28500,stock:20,
+                imageUrl:"https://images.unsplash.com/photo-1594213114663-d94db9b17125?w=700&q=80",
+                shortDesc:"Fast-boil glass kettle with auto shut-off and a clean modern finish.",
+                fullDesc:"1.7-litre countertop kettle for tea, coffee, and everyday home convenience.",
+                vendorName:"Golden Eagle Showcase",rating:4.6,createdAt:"2026-01-01T09:00:00.000Z",showcase:true
+            }
+        ];
 
         // Global State variables
         let products = [];
+        let sharedProductsUnsubscribe = null;
+        let liveVendorProducts = [];
         const boostingProductIds = new Set();
         let productBoostExpiryTimer = null;
         let currentUser = null;
@@ -3679,6 +3739,11 @@ function initializeFirebaseAuth() {
             followedMemberIds = new Set();
             followedVendorIds = new Set();
             currentUser = null;
+            sharedProductsUnsubscribe?.();
+            sharedProductsUnsubscribe = null;
+            liveVendorProducts = [];
+            products = showcaseProducts.slice();
+            renderProducts();
             if (communityPostsUnsubscribe) {
                 communityPostsUnsubscribe();
                 communityPostsUnsubscribe = null;
@@ -3778,6 +3843,7 @@ function initializeFirebaseAuth() {
             ...getAccountProfileFields(localProfile),
             isAdmin: false
         };
+        subscribeSharedProducts();
         subscribeCommunityPosts();
         subscribeToGoldenChatUnread();
         void subscribeCommunityGroups();
@@ -3868,17 +3934,24 @@ function refreshCommunityPostLikeSubscriptions() {
 window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         function subscribeSharedProducts() {
-            firebaseFirestore.collection('products')
+            sharedProductsUnsubscribe?.();
+            sharedProductsUnsubscribe = null;
+            if (!currentUser) {
+                liveVendorProducts = [];
+                products = showcaseProducts.slice();
+                renderProducts();
+                return;
+            }
+            sharedProductsUnsubscribe = firebaseFirestore.collection('products')
                 .orderBy('createdAt', 'desc')
                 .onSnapshot(snapshot => {
+                    if (!currentUser) return;
                     const sharedProducts = snapshot.docs.map(doc => ({
                         ...doc.data(),
                         id: doc.id
                     }));
-                    const sharedIds = new Set(sharedProducts.map(product => product.id));
-                    const localOnlyProducts = products.filter(product => !sharedIds.has(product.id));
-                    products = [...sharedProducts, ...localOnlyProducts];
-                    saveProductsData();
+                    liveVendorProducts = sharedProducts;
+                    products = liveVendorProducts.slice();
                     renderProducts();
                     const productId = new URLSearchParams(location.search).get('productId');
                     if (productId && products.some(product => product.id === productId) &&
@@ -3898,17 +3971,20 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function loadProductsData() {
+            if (!currentUser) {
+                products = showcaseProducts.slice();
+                renderProducts();
+                return;
+            }
             const storedProducts = localStorage.getItem('goldenEagle_products');
             if (storedProducts) {
                 try {
                     products = JSON.parse(storedProducts);
                 } catch (e) {
-                    products = initialProducts;
-                    saveProductsData();
+                    products = [];
                 }
             } else {
-                products = initialProducts;
-                saveProductsData();
+                products = [];
             }
         }
 
@@ -13829,6 +13905,13 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         async function signInWithSocialProvider(providerName) {
+            if (providerName === 'apple') {
+                document.getElementById('authErrorMessage').textContent =
+                    'Apple Sign-In is coming soon — please continue with Google, Email, or Phone.';
+                document.getElementById('authErrorMessage').classList.remove('hidden');
+                document.getElementById('authStatusMessage').classList.add('hidden');
+                return;
+            }
             const status = document.getElementById('authStatusMessage');
             const agreement = document.getElementById('authTermsAgreement');
             if (!agreement.checked) {
@@ -13840,14 +13923,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('authErrorMessage').classList.add('hidden');
             status.textContent = 'Opening secure sign-in…';
             status.classList.remove('hidden');
-            const provider = providerName === 'apple'
-                ? new firebase.auth.OAuthProvider('apple.com')
-                : new firebase.auth.GoogleAuthProvider();
-            if (providerName === 'google') provider.addScope('email');
-            if (providerName === 'apple') {
-                provider.addScope('email');
-                provider.addScope('name');
-            }
+            const provider = new firebase.auth.GoogleAuthProvider();
+            provider.addScope('email');
             try {
                 if (!await authPersistenceReady) {
                     throw new Error('Sign-in could not save your session. Enable browser storage and try again.');
@@ -17012,6 +17089,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                             </div>
                             ${renderMemberFollowButton({ ...prod, role: 'Vendor' })}
                             <p class="mb-3 text-xs text-gray-300"><i class="fa-solid fa-thumbs-up mr-1 text-gold" aria-hidden="true"></i><span data-feed-product-likes="${escapeHtml(prod.id)}">—</span> Likes</p>
+                            ${prod.showcase === true ? '<p class="mb-2 text-[10px] font-bold text-gold">Golden Eagle Showcase</p>' : ''}
                             ${renderEscrowFeePreview(prod.price)}
 
                             <div class="flex items-center justify-between gap-2">
@@ -17466,6 +17544,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function openDetailModal(id) {
+            const openingProduct = products.find(item => item.id === id);
+            if (!currentUser && openingProduct?.showcase) {
+                openAuthModal('signin');
+                return;
+            }
             const prod = products.find(p => p.id === id);
             if (!prod) return;
             recordRecentlyViewed({
@@ -19151,6 +19234,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function addToCart(productId) {
+            if (!currentUser) {
+                openAuthModal('signin');
+                return;
+            }
             if (String(currentUser?.role || '').toLowerCase() === 'vendor') {
                 showToast('Vendors do not use the buyer cart.', 'info');
                 return;

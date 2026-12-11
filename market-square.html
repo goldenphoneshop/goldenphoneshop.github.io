@@ -208,6 +208,17 @@
       buyerWarning=$("buyerWarning"),vendorWarning=$("vendorWarning");
     const escapeHtml=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[char]));
     let currentUser=null,currentProfile=null,products=[],activeCategory="All",selectedFiles=[],communityGroupSnapshot=null;
+    let liveMarketProducts=[],productUnsubscribe=null;
+    const showcaseProducts=[
+      {id:"market-showcase-bag",title:"Luxe Quilted Shoulder Bag",category:"Fashion",price:48500,stock:7,imageUrl:"https://images.unsplash.com/photo-1584917865442-de89df76afd3?w=700&q=80",shortDesc:"Structured quilted bag with gold-tone hardware.",vendorName:"Golden Eagle Showcase",rating:4.9,createdAt:"2026-01-08",showcase:true},
+      {id:"market-showcase-shoes",title:"AirFlex Street Sneakers",category:"Fashion",price:62000,stock:12,imageUrl:"https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=700&q=80",shortDesc:"Lightweight sneakers with cushioned everyday comfort.",vendorName:"Golden Eagle Showcase",rating:4.8,createdAt:"2026-01-07",showcase:true},
+      {id:"market-showcase-wear",title:"Signature Two-Piece Weekend Set",category:"Fashion",price:39000,stock:15,imageUrl:"https://images.unsplash.com/photo-1483985988355-763728e1935b?w=700&q=80",shortDesc:"Relaxed premium fashion set with modern finishing.",vendorName:"Golden Eagle Showcase",rating:4.7,createdAt:"2026-01-06",showcase:true},
+      {id:"market-showcase-phone",title:"Nova X Pro 5G Smartphone — 256GB",category:"Electronics",price:685000,stock:9,imageUrl:"https://images.unsplash.com/photo-1592750475338-74b7b21085ab?w=700&q=80",shortDesc:"Premium 5G smartphone with all-day battery and fast charging.",vendorName:"Golden Eagle Showcase",rating:4.9,createdAt:"2026-01-05",showcase:true},
+      {id:"market-showcase-power",title:"Velocity 20,000mAh Fast-Charge Power Bank",category:"Electronics",price:38000,stock:24,imageUrl:"https://images.unsplash.com/photo-1609592424828-cb7e6e6b7fb4?w=700&q=80",shortDesc:"USB-C PD portable power with multi-device output.",vendorName:"Golden Eagle Showcase",rating:4.8,createdAt:"2026-01-04",showcase:true},
+      {id:"market-showcase-watch",title:"Pulse Pro Smartwatch",category:"Electronics",price:78000,stock:18,imageUrl:"https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=700&q=80",shortDesc:"Fitness, calls, notifications, and sleep insights.",vendorName:"Golden Eagle Showcase",rating:4.7,createdAt:"2026-01-03",showcase:true},
+      {id:"market-showcase-earbuds",title:"EchoPods ANC Wireless Earbuds",category:"Electronics",price:44500,stock:30,imageUrl:"https://images.unsplash.com/photo-1606220945770-b5b6c2c55bf1?w=700&q=80",shortDesc:"Noise-cancelling earbuds with touch controls and clear calls.",vendorName:"Golden Eagle Showcase",rating:4.8,createdAt:"2026-01-02",showcase:true},
+      {id:"market-showcase-home",title:"Minimal Glass Electric Kettle",category:"Home & Appliances",price:28500,stock:20,imageUrl:"https://images.unsplash.com/photo-1594213114663-d94db9b17125?w=700&q=80",shortDesc:"Fast-boil glass kettle with auto shut-off.",vendorName:"Golden Eagle Showcase",rating:4.6,createdAt:"2026-01-01",showcase:true}
+    ];
     let followedVendorIds=new Set(),followingUnsubscribe=null;
     const marketProductLikeSubscriptions=new Map();
     let communityGroupsUnsubscribe=null;
@@ -309,6 +320,7 @@
       renderMarketCart();
     }
     function addMarketItemToCart(productId){
+      if(!currentUser){openMarketAuthModal();return}
       if(String(currentProfile?.role||"").toLowerCase()==="vendor"){
         alert("Vendors do not use the buyer cart.");return;
       }
@@ -368,6 +380,7 @@
       $("startMarketCartCheckout").onclick=startMarketCartCheckout;
     }
     function openMarketCart(){
+      if(!currentUser){openMarketAuthModal();return}
       if(String(currentProfile?.role||"").toLowerCase()==="vendor"){alert("Vendors do not use the buyer cart.");return}
       renderMarketCart();$("marketCartModal").hidden=false;
     }
@@ -398,7 +411,7 @@
             <span class="stock-badge">Stock: ${Number(product.stock)||0}</span>
           </div>
           <div class="market-product-body">
-            <span class="category">${escapeHtml(product.category)}</span>${boostedUntil(product)>Date.now()?'<span class="featured">Featured</span>':""}
+            <span class="category">${escapeHtml(product.category)}</span>${product.showcase===true?'<span class="featured">Golden Eagle Showcase</span>':boostedUntil(product)>Date.now()?'<span class="featured">Featured</span>':""}
             ${renderMusicControl(product.musicTrack)}
             <h3>${escapeHtml(product.title)}</h3>
             <p class="market-product-description">${escapeHtml(product.shortDesc||product.fullDesc||"")}</p>
@@ -428,6 +441,7 @@
       });
       productGrid.querySelectorAll("[data-add-cart]").forEach(button=>button.onclick=event=>{
         event.stopPropagation();
+        if(!currentUser){openMarketAuthModal();return}
         addMarketItemToCart(button.dataset.addCart);
       });
       productGrid.querySelectorAll("[data-ask-ai]").forEach(button=>button.onclick=event=>{
@@ -436,6 +450,7 @@
       });
       productGrid.querySelectorAll("[data-follow-vendor]").forEach(button=>button.onclick=event=>{
         event.stopPropagation();
+        if(!currentUser){openMarketAuthModal();return}
         toggleMarketVendorFollow(button);
       });
       syncMarketProductLikes(visible.map(product=>product.id));
@@ -465,6 +480,7 @@
     function openMarketProductModal(productId){
       const product=products.find(item=>item.id===productId);
       if(!product)return;
+      if(!currentUser&&product.showcase){openMarketAuthModal();return}
       activeMarketProductId=productId;
       const {price,fee,total}=marketEscrowSummary(product.price);
       const vendor=vendorProfiles.get(product.ownerUid)||{};
@@ -1116,6 +1132,21 @@
             await marketProfilePhotoUrl(user,currentProfile));
         }
       }else currentProfile=null;
+      productUnsubscribe?.();
+      productUnsubscribe=null;
+      if(currentUser){
+        productUnsubscribe=db.collection("products").orderBy("createdAt","desc")
+          .limit(500).onSnapshot(snapshot=>{
+            if(!currentUser)return;
+            liveMarketProducts=snapshot.docs.map(doc=>({id:doc.id,...doc.data()}))
+              .filter(product=>!PHONE_CATEGORIES.has(product.category));
+            products=liveMarketProducts;
+            renderFilters();renderProducts();
+          },error=>{console.error(error);status.textContent="Market Square products could not load."});
+      }else{
+        liveMarketProducts=[];
+        products=showcaseProducts.slice();
+      }
       if(currentUser){
         followingUnsubscribe=db.collection("users").doc(currentUser.uid)
           .collection("following").onSnapshot(snapshot=>{
@@ -1183,9 +1214,6 @@
       button.onclick=()=>sendQuickAiPrompt(button.dataset.aiPrompt));
     initializeMarketAiLauncherDrag();
     loadMarketCart();
-    db.collection("products").orderBy("createdAt","desc").limit(500).onSnapshot(snapshot=>{
-      products=snapshot.docs.map(doc=>({id:doc.id,...doc.data()})).filter(product=>!PHONE_CATEGORIES.has(product.category));renderFilters();renderProducts();
-    },error=>{console.error(error);status.textContent="Market Square products could not load."});
     db.collection("verifiedDealers").onSnapshot(snapshot=>{
       kycVerifiedVendors.clear();
       snapshot.forEach(doc=>{const data=doc.data();if(data.kycVerified===true||data.isVerified===true||data.kycStatus==="approved")kycVerifiedVendors.add(doc.id)});
