@@ -2954,6 +2954,20 @@
                 shortDesc:"Fast-boil glass kettle with auto shut-off and a clean modern finish.",
                 fullDesc:"1.7-litre countertop kettle for tea, coffee, and everyday home convenience.",
                 vendorName:"Golden Eagle Showcase",rating:4.6,createdAt:"2026-01-01T09:00:00.000Z",showcase:true
+            },
+            {
+                id:"showcase-perfume-01",title:"Maison Aura Eau de Parfum — 100ml",category:"Beauty & Personal Care",price:52000,stock:16,
+                imageUrl:"https://images.unsplash.com/photo-1541643600914-78b084683601?w=700&q=80",
+                shortDesc:"Warm amber and vanilla fragrance with a refined long-lasting finish.",
+                fullDesc:"Elegant unisex eau de parfum presented in a display-ready glass bottle.",
+                vendorName:"Golden Eagle Showcase",rating:4.8,createdAt:"2025-12-31T09:00:00.000Z",showcase:true
+            },
+            {
+                id:"showcase-charger-01",title:"3-in-1 Magnetic Charging Dock",category:"Mobile Accessories",price:24500,stock:35,
+                imageUrl:"https://images.unsplash.com/photo-1586953208448-b95a79798f07?w=700&q=80",
+                shortDesc:"Compact charging stand for phone, earbuds, and smartwatch.",
+                fullDesc:"A tidy bedside or desk charging dock with fast wireless power and a stable base.",
+                vendorName:"Golden Eagle Showcase",rating:4.7,createdAt:"2025-12-30T09:00:00.000Z",showcase:true
             }
         ];
 
@@ -17055,7 +17069,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     <div class="relative h-48 bg-darkBg overflow-hidden cursor-zoom-in" onclick="openDetailModal(this.dataset.productId)" data-product-id="${escapeHtml(prod.id)}">
                         ${getProductMedia(prod)[0]?.type === 'video'
                             ? `<video src="${escapeHtml(getProductMedia(prod)[0].url)}" muted playsinline preload="metadata" class="h-full w-full object-cover"></video>`
-                            : `<img src="${escapeHtml(getProductMedia(prod)[0]?.url || '')}" alt="${escapeHtml(prod.title)}" class="w-full h-full object-cover group-hover:scale-105 transition duration-500" onerror="this.onerror=null;this.src='https://placehold.co/500x350/131b2e/ffd700?text=GOLDEN+EAGLE+GSM'">`}
+                            : `<img src="${escapeHtml(getProductMedia(prod)[0]?.url || '')}" alt="${escapeHtml(prod.title)}" class="w-full h-full object-cover group-hover:scale-105 transition duration-500" onerror="this.onerror=null;this.src='./Image/app-logo.jpg'">`}
                         <div class="absolute bottom-3 left-3 bg-black/75 backdrop-blur-md px-2 py-1 rounded text-[10px] text-gray-200">
                             <i class="fa-solid fa-expand mr-1"></i>Tap to view photos/video (${getProductMedia(prod).length})
                         </div>

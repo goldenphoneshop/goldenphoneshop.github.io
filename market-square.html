@@ -217,7 +217,9 @@
       {id:"market-showcase-power",title:"Velocity 20,000mAh Fast-Charge Power Bank",category:"Electronics",price:38000,stock:24,imageUrl:"https://images.unsplash.com/photo-1609592424828-cb7e6e6b7fb4?w=700&q=80",shortDesc:"USB-C PD portable power with multi-device output.",vendorName:"Golden Eagle Showcase",rating:4.8,createdAt:"2026-01-04",showcase:true},
       {id:"market-showcase-watch",title:"Pulse Pro Smartwatch",category:"Electronics",price:78000,stock:18,imageUrl:"https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=700&q=80",shortDesc:"Fitness, calls, notifications, and sleep insights.",vendorName:"Golden Eagle Showcase",rating:4.7,createdAt:"2026-01-03",showcase:true},
       {id:"market-showcase-earbuds",title:"EchoPods ANC Wireless Earbuds",category:"Electronics",price:44500,stock:30,imageUrl:"https://images.unsplash.com/photo-1606220945770-b5b6c2c55bf1?w=700&q=80",shortDesc:"Noise-cancelling earbuds with touch controls and clear calls.",vendorName:"Golden Eagle Showcase",rating:4.8,createdAt:"2026-01-02",showcase:true},
-      {id:"market-showcase-home",title:"Minimal Glass Electric Kettle",category:"Home & Appliances",price:28500,stock:20,imageUrl:"https://images.unsplash.com/photo-1594213114663-d94db9b17125?w=700&q=80",shortDesc:"Fast-boil glass kettle with auto shut-off.",vendorName:"Golden Eagle Showcase",rating:4.6,createdAt:"2026-01-01",showcase:true}
+      {id:"market-showcase-home",title:"Minimal Glass Electric Kettle",category:"Home & Appliances",price:28500,stock:20,imageUrl:"https://images.unsplash.com/photo-1594213114663-d94db9b17125?w=700&q=80",shortDesc:"Fast-boil glass kettle with auto shut-off.",vendorName:"Golden Eagle Showcase",rating:4.6,createdAt:"2026-01-01",showcase:true},
+      {id:"market-showcase-perfume",title:"Maison Aura Eau de Parfum — 100ml",category:"Beauty & Personal Care",price:52000,stock:16,imageUrl:"https://images.unsplash.com/photo-1541643600914-78b084683601?w=700&q=80",shortDesc:"Warm amber and vanilla fragrance with long-lasting finish.",vendorName:"Golden Eagle Showcase",rating:4.8,createdAt:"2025-12-31",showcase:true},
+      {id:"market-showcase-charger",title:"3-in-1 Magnetic Charging Dock",category:"Electronics",price:24500,stock:35,imageUrl:"https://images.unsplash.com/photo-1586953208448-b95a79798f07?w=700&q=80",shortDesc:"Compact dock for phone, earbuds, and smartwatch charging.",vendorName:"Golden Eagle Showcase",rating:4.7,createdAt:"2025-12-30",showcase:true}
     ];
     let followedVendorIds=new Set(),followingUnsubscribe=null;
     const marketProductLikeSubscriptions=new Map();
@@ -470,7 +472,7 @@
         ?`<video src="${escapeHtml(selected.url)}" controls playsinline preload="metadata"></video>`
         :`<img src="${escapeHtml(selected.url)}" alt="${escapeHtml(product.title)}" onerror="this.onerror=null;this.src='./Image/app-logo.jpg'">`;
       $("marketDetailThumbnails").innerHTML=media.map((item,itemIndex)=>
-        `<button class="market-detail-thumb" type="button" data-market-media-index="${itemIndex}" aria-label="View media ${itemIndex+1}">${item.type==="video"?`<video src="${escapeHtml(item.url)}" muted preload="metadata"></video>`:`<img src="${escapeHtml(item.url)}" alt="">`}</button>`
+        `<button class="market-detail-thumb" type="button" data-market-media-index="${itemIndex}" aria-label="View media ${itemIndex+1}">${item.type==="video"?`<video src="${escapeHtml(item.url)}" muted preload="metadata"></video>`:`<img src="${escapeHtml(item.url)}" alt="" onerror="this.onerror=null;this.src='./Image/app-logo.jpg'">`}</button>`
       ).join("");
       $("marketDetailThumbnails").querySelectorAll("[data-market-media-index]")
         .forEach(button=>button.onclick=()=>renderMarketDetailMedia(
@@ -553,7 +555,7 @@
       button.textContent=followedVendorIds.has(product.ownerUid)?"Following":"Follow vendor";
     }
     async function askMarketVendor(product){
-      if(!currentUser){location.assign("./index.html");return}
+      if(!currentUser){openMarketAuthModal();return}
       const text=prompt(`Ask ${product.vendorName||"the vendor"} about ${product.title}:`);
       if(!text?.trim()||!product.ownerUid)return;
       try{
@@ -785,7 +787,7 @@
       $("marketEscrowTotal").textContent=`Items: ₦${marketMoney(subtotal)} · Protection: ₦${marketMoney(fee)} · Fulfillment: ₦${marketMoney(fulfillmentFee)} · Total: ₦${marketMoney(subtotal+fee+fulfillmentFee)}`;
     }
     function startMarketCartCheckout(){
-      if(!currentUser){location.assign("./index.html");return}
+      if(!currentUser){openMarketAuthModal();return}
       const selected=cartItems.filter(item=>item.selected!==false);
       const vendors=new Set(selected.map(item=>products.find(product=>product.id===item.productId)?.ownerUid).filter(Boolean));
       if(!selected.length){alert("Select at least one product.");return}
@@ -800,7 +802,7 @@
     }
     async function submitMarketEscrow(event){
       event.preventDefault();
-      if(!currentUser){location.assign("./index.html");return}
+      if(!currentUser){openMarketAuthModal();return}
       const method=$("marketFulfillmentMethod").value;
       if(!["pickup","delivery"].includes(method)){alert("Choose a fulfillment method.");return}
       const paymentMethod=$("marketPaymentMethod").value;
