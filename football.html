@@ -495,9 +495,14 @@
     const openAuth = () => { authModal.hidden = false; };
     const closeAuthModal = () => { authModal.hidden = true; };
     let footballProfilePhotoRevision = 0;
+    let footballProfilePhotoObjectUrl = "";
     function renderFootballAccountChip(name = "", photoUrls = []) {
       accountButton.classList.toggle("account-user-chip", Boolean(currentUser));
       if (!currentUser) {
+        if (footballProfilePhotoObjectUrl) {
+          URL.revokeObjectURL(footballProfilePhotoObjectUrl);
+          footballProfilePhotoObjectUrl = "";
+        }
         accountButton.textContent = "Sign in";
         return;
       }
@@ -506,7 +511,7 @@
       const candidates = (Array.isArray(photoUrls) ? photoUrls : [photoUrls])
         .map(value => String(value || "").trim())
         .filter((value, index, values) =>
-          /^https:\/\//i.test(value) && values.indexOf(value) === index
+          /^(https:|blob:)/i.test(value) && values.indexOf(value) === index
         );
       const safePhotoUrl = candidates[0] || "";
       accountButton.innerHTML =
@@ -560,13 +565,38 @@
       );
       if (directUrls.length && !storagePath) return [...new Set(directUrls)];
       if (storagePath && user?.uid) {
+        const cleanPath = storagePath.replace(/^gs:\/\/[^/]+\//, "");
+        const ref = storage.ref(cleanPath);
         try {
-          const cleanPath = storagePath.replace(/^gs:\/\/[^/]+\//, "");
-          const storageUrl = await storage.ref(cleanPath).getDownloadURL();
+          const storageUrl = await ref.getDownloadURL();
           return [...new Set([storageUrl, ...directUrls])];
-        } catch (error) {
-          console.warn("Football header profile photo could not load.", error);
-          return [...new Set(directUrls)];
+        } catch (downloadError) {
+          try {
+            const metadata = await ref.getMetadata();
+            if (!Number.isSafeInteger(metadata.size) || metadata.size <= 0 ||
+                metadata.size > 5 * 1024 * 1024) {
+              throw new Error("Stored profile photo has an invalid size.");
+            }
+            const response = await fetch(
+              `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(ref.bucket)}/o/${encodeURIComponent(cleanPath)}?alt=media`,
+              { cache: "force-cache" }
+            );
+            if (!response.ok) throw new Error(`Profile photo download failed (${response.status}).`);
+            const blob = await response.blob();
+            if (!blob.size || blob.size > 5 * 1024 * 1024 ||
+                !["image/jpeg", "image/png", "image/webp", "image/gif"].includes(blob.type)) {
+              throw new Error("Stored profile photo has an unsupported image type.");
+            }
+            const objectUrl = URL.createObjectURL(blob);
+            if (footballProfilePhotoObjectUrl) {
+              URL.revokeObjectURL(footballProfilePhotoObjectUrl);
+            }
+            footballProfilePhotoObjectUrl = objectUrl;
+            return [objectUrl, ...new Set(directUrls)];
+          } catch (fallbackError) {
+            console.warn("Football header profile photo could not load.", downloadError, fallbackError);
+            return [...new Set(directUrls)];
+          }
         }
       }
       return [...new Set(directUrls)];
@@ -617,13 +647,13 @@
             ));
             currentProfileName = data.name || currentUser.displayName ||
               currentUser.email || "Member";
-            const profilePhotoUrl = await resolveFootballProfilePhoto(
+            const profilePhotoUrls = await resolveFootballProfilePhoto(
               currentUser,
               data
             );
             if (currentUser?.uid !== uid ||
                 snapshotRevision !== footballProfilePhotoRevision) return;
-            renderFootballAccountChip(currentProfileName, profilePhotoUrl);
+            renderFootballAccountChip(currentProfileName, profilePhotoUrls);
             if (activeStageTab === "channels") {
               subscribeFootballChannels();
               if (selectedFootballChannel) renderFootballChannelDetail();
