@@ -405,6 +405,25 @@
             box-shadow: 0 0 0 3px rgba(255, 215, 0, .35),
                 0 12px 28px rgba(0, 0, 0, .45);
         }
+        .profile-hero [data-profile-cover-avatar] > img,
+        .profile-hero [data-profile-cover-avatar] {
+            width: 7rem;
+            height: 7rem;
+        }
+        #accountPageHeader.profile-cover-background {
+            position: relative;
+            isolation: isolate;
+            overflow: hidden;
+            background-position: center;
+            background-size: cover;
+        }
+        #accountPageHeader.profile-cover-background > * {
+            position: relative;
+            z-index: 1;
+        }
+        .profile-cover-clickable {
+            cursor: pointer;
+        }
         .profile-content-stack {
             padding: 0 1.5rem 1.5rem;
         }
@@ -488,6 +507,11 @@
                 padding: 1.5rem 1rem 2.25rem;
                 padding-top: 3.5rem;
                 border-radius: 0;
+            }
+            .profile-hero [data-profile-cover-avatar] > img,
+            .profile-hero [data-profile-cover-avatar] {
+                width: 6rem;
+                height: 6rem;
             }
             .profile-main-card .profile-content-stack {
                 padding: 0;
@@ -1689,7 +1713,7 @@
         <section class="overflow-hidden rounded-2xl border border-darkBorder bg-darkCard shadow-xl">
             <header id="accountPageHeader" class="flex items-center justify-between gap-3 border-b border-darkBorder p-4 sm:p-6">
                 <div class="flex min-w-0 items-center gap-3">
-                    <span class="relative flex h-12 w-12 flex-shrink-0 items-center justify-center overflow-hidden rounded-full gold-gradient-bg text-lg font-extrabold text-black">
+                    <span data-profile-cover-ignore class="relative flex h-12 w-12 flex-shrink-0 items-center justify-center overflow-hidden rounded-full gold-gradient-bg text-lg font-extrabold text-black">
                         <span id="accountAvatar">?</span>
                         <img id="accountAvatarImage" alt="" class="absolute inset-0 hidden h-full w-full object-cover">
                     </span>
@@ -2739,9 +2763,9 @@
         <p id="expandedImageCounter" class="absolute bottom-4 text-sm text-white"></p>
     </div>
 
-    <div id="profileImageViewer" class="fixed inset-0 z-[80] hidden items-center justify-center bg-black/95 p-4" role="dialog" aria-modal="true" aria-label="Profile photo" onclick="closeProfileImageViewer()">
-        <button type="button" onclick="event.stopPropagation(); closeProfileImageViewer()" class="absolute right-4 top-4 px-3 text-3xl text-white" aria-label="Close profile photo">&times;</button>
-        <img id="expandedProfileImage" src="" alt="" class="max-h-[90vh] max-w-[90vw] object-contain" onclick="event.stopPropagation()">
+    <div id="profileImageViewer" class="fixed inset-0 z-[80] hidden items-center justify-center bg-black" role="dialog" aria-modal="true" aria-label="Profile photo" onclick="closeProfileImageViewer()">
+        <button type="button" onclick="event.stopPropagation(); closeProfileImageViewer()" class="absolute right-3 top-3 z-10 grid h-11 w-11 place-items-center rounded-full bg-black/70 text-3xl text-white" aria-label="Close profile photo">&times;</button>
+        <img id="expandedProfileImage" src="" alt="" class="h-[100dvh] w-[100vw] object-contain" onclick="event.stopPropagation()">
     </div>
 
     <!-- MODAL 4: ANTI-SPAM GUIDANCE & COMMUNITY STANDARDS -->
@@ -3129,6 +3153,7 @@
         const boostingProductIds = new Set();
         let productBoostExpiryTimer = null;
         let currentUser = null;
+        let currentUserProfileUnsubscribe = null;
         let globalSearchTimer = null;
         const pendingSignupReferralCode = (new URLSearchParams(window.location.search).get('ref') || '').trim().slice(0, 32);
         let referralInfoRequestRevision = 0;
@@ -3911,6 +3936,8 @@ function initializeFirebaseAuth() {
     firebaseAuth.onAuthStateChanged(async (user) => {
         const revision = ++authStateRevision;
         if (!user) {
+            currentUserProfileUnsubscribe?.();
+            currentUserProfileUnsubscribe = null;
             goldenCalls.stop();
             communityGroupNotificationUnsubscribes.forEach(unsubscribe => unsubscribe());
             communityGroupNotificationUnsubscribes.clear();
@@ -3977,6 +4004,8 @@ function initializeFirebaseAuth() {
             return;
         }
         if (user.email && !user.emailVerified) {
+            currentUserProfileUnsubscribe?.();
+            currentUserProfileUnsubscribe = null;
             goldenCalls.stop();
             stopVerifiedDealerSettingsSubscription();
             clearAllCommunityCommentVoices();
@@ -4087,6 +4116,7 @@ function initializeFirebaseAuth() {
                 });
             subscribeToVerifiedDealerSettings(user.uid);
             saveAccountProfile(user.uid, remoteProfile);
+            subscribeCurrentUserProfile(user.uid);
             renderAuthNav();
             updateAccountPageHeader();
             updateHeaderVerifiedBadge();
@@ -4503,6 +4533,36 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             return safeProfileCoverUrl(profile.coverPhotoURL || profile.coverUrl);
         }
 
+        function applyProfileCoverBackground(target, url, name = 'Profile cover', profileUid = '') {
+            if (!target || !url) return;
+            const accountHeader = document.getElementById('accountPageHeader');
+            const normalizedUrl = String(url);
+            target.classList.add('profile-cover-clickable');
+            target.dataset.profileCoverUrl = normalizedUrl;
+            target.dataset.profileCoverAlt = `${name} profile cover`;
+            target.style.backgroundImage =
+                `linear-gradient(180deg,rgba(0,0,0,.22),rgba(3,7,18,.68) 72%,#0b0f19),url(${JSON.stringify(normalizedUrl)})`;
+            if (target.dataset.profileCoverClickBound !== 'true') {
+                target.addEventListener('click', event => {
+                    if (event.target.closest('button,input,a,[data-profile-cover-ignore]')) return;
+                    openProfileImageViewer(
+                        target.dataset.profileCoverUrl,
+                        target.dataset.profileCoverAlt
+                    );
+                });
+                target.dataset.profileCoverClickBound = 'true';
+            }
+            if (profileUid && profileUid === currentUser?.uid && accountHeader !== target) {
+                accountHeader.classList.add('profile-cover-background');
+                applyProfileCoverBackground(
+                    accountHeader,
+                    normalizedUrl,
+                    name,
+                    profileUid
+                );
+            }
+        }
+
         async function loadProfilePhotoInto(image, photoPath, uid, notifyOnError = false) {
             const requestId = String(Number(image.dataset.photoRequest || 0) + 1);
             const viewerUidAtStart = currentUser?.uid || null;
@@ -4668,6 +4728,36 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 console.error('Unable to read the local account profile.', error);
                 return null;
             }
+        }
+
+        function subscribeCurrentUserProfile(uid) {
+            currentUserProfileUnsubscribe?.();
+            currentUserProfileUnsubscribe = firebaseFirestore.collection('users').doc(uid)
+                .onSnapshot(snapshot => {
+                    if (currentUser?.uid !== uid || firebaseAuth.currentUser?.uid !== uid) return;
+                    const profile = snapshot.exists ? snapshot.data() || {} : {};
+                    currentUser = {
+                        ...currentUser,
+                        name: typeof profile.name === 'string' && profile.name.trim()
+                            ? profile.name.trim()
+                            : currentUser.name,
+                        role: profile.role === 'Vendor' ? 'Vendor' : currentUser.role,
+                        ...getAccountProfileFields(profile)
+                    };
+                    saveAccountProfile(uid, currentUser);
+                    renderAuthNav();
+                    updateAccountPageHeader();
+                    if (activeAccountSection === 'profile' &&
+                        !document.getElementById('accountPage').classList.contains('hidden') &&
+                        (!viewedProfileUid || viewedProfileUid === uid)) {
+                        viewedProfileUid = uid;
+                        renderMemberProfile(currentUser, uid);
+                    }
+                    loadCommunityAuthorPhotos();
+                    renderProducts();
+                }, error => {
+                    console.warn('Live user profile updates could not load.', error);
+                });
         }
 
         /* ==========================================================================
@@ -7907,7 +7997,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     image.className = 'hidden h-full w-full object-cover';
                     avatar.replaceChildren(image);
                     const path = safeProfilePhotoPath(member.profilePhotoPath, member.uid);
-                    if (path) loadProfilePhotoInto(image, path, member.uid);
+                    if (path) loadProfilePhotoInto(image, path, member.uid).then(() => {
+                        if (!image.classList.contains('hidden') || !directPhotoUrl) return;
+                        image.src = directPhotoUrl;
+                        image.classList.remove('hidden');
+                    });
                     else {
                         image.src = directPhotoUrl;
                         image.classList.remove('hidden');
@@ -7985,6 +8079,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 image.classList.add('hidden');
                 image.removeAttribute('src');
             };
+            resolveProfileCoverUrl(currentUser, currentUser.uid).then(url => {
+                if (url) applyProfileCoverBackground(
+                    document.getElementById('accountPageHeader'),
+                    url,
+                    name,
+                    currentUser.uid
+                );
+            });
         }
 
         function verifiedDealerUntilMs(value) {
@@ -8288,10 +8390,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     ].map(value => String(value || '').trim())
                         .find(value => /^https:\/\//i.test(value));
                     if (!path && !directPhotoUrl) return;
-                    document.querySelectorAll(`[data-community-author-photo="${CSS.escape(uid)}"], [data-product-author-photo="${CSS.escape(uid)}"]`)
-                        .forEach(element => {
+                    await Promise.all([...document.querySelectorAll(
+                        `[data-community-author-photo="${CSS.escape(uid)}"], [data-product-author-photo="${CSS.escape(uid)}"]`
+                    )].map(async element => {
                             const initials = element.parentElement?.querySelector('span');
-                            if (path) loadProfilePhotoInto(element, path, uid, true);
+                            if (path) await loadProfilePhotoInto(element, path, uid, true);
                             else {
                                 element.src = directPhotoUrl;
                                 element.classList.remove('hidden');
@@ -8301,8 +8404,15 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                                     initials?.classList.remove('hidden');
                                 };
                             }
-                            if (initials) initials.classList.add('hidden');
-                        });
+                            if (element.classList.contains('hidden') && directPhotoUrl) {
+                                element.src = directPhotoUrl;
+                                element.classList.remove('hidden');
+                            }
+                            if (initials) initials.classList.toggle(
+                                'hidden',
+                                !element.classList.contains('hidden')
+                            );
+                        }));
                 } catch (error) {
                     console.error('Unable to load post author profile photo.', error);
                 }
@@ -11264,9 +11374,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 goldenChatContacts.followers.some(contact => contact.uid === uid)
             );
             target.innerHTML = entries.map(([uid, story]) =>
-                `<button type="button" data-story-profile-uid="${escapeHtml(uid)}" class="story-tray-avatar flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full gold-gradient-bg text-xs font-extrabold text-black" aria-label="View ${escapeHtml(story.ownerName || 'member')} story">${escapeHtml(String(story.ownerName || 'S').charAt(0).toUpperCase())}</button>`
+                `<button type="button" data-story-profile-uid="${escapeHtml(uid)}" class="story-tray-avatar relative flex h-12 w-12 flex-shrink-0 items-center justify-center overflow-hidden rounded-full gold-gradient-bg text-xs font-extrabold text-black" aria-label="View ${escapeHtml(story.ownerName || 'member')} story"><img data-community-author-photo="${escapeHtml(uid)}" alt="${escapeHtml(story.ownerName || 'Member')} profile photo" class="hidden h-full w-full object-cover"><span class="flex h-full w-full items-center justify-center">${escapeHtml(String(story.ownerName || 'S').charAt(0).toUpperCase())}</span></button>`
             ).join('') || '<p class="text-xs text-gray-500">No active stories right now.</p>';
             applyActiveStoryRings(target);
+            loadCommunityAuthorPhotos();
         }
 
         async function openMemberProfile(profileUid) {
@@ -11427,8 +11538,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 const cover = new Image();
                 cover.onload = () => {
                     if (header.dataset.profileUid === profileUid && header.isConnected) {
-                        header.style.backgroundImage =
-                            `linear-gradient(180deg,rgba(0,0,0,.18),rgba(0,0,0,.55) 68%,#0b0f19),url("${url.replace(/"/g, '%22')}")`;
+                        applyProfileCoverBackground(header, url, name, profileUid);
                     }
                 };
                 cover.src = url;
@@ -11455,7 +11565,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 photoButton.setAttribute('aria-label', `View ${name}'s full profile photo`);
                 const photo = document.createElement('img');
                 photo.alt = `${name} profile photo`;
-                photo.className = 'hidden h-20 w-20 rounded-full border border-gold/50 object-cover cursor-zoom-in';
+                photo.className = 'hidden h-24 w-24 rounded-full border-2 border-gold/70 object-cover cursor-zoom-in sm:h-28 sm:w-28';
                 photoButton.appendChild(photo);
                 photoButton.addEventListener('click', () => {
                     if (!photo.classList.contains('hidden')) openProfileImageViewer(photo.src, photo.alt);
@@ -11478,7 +11588,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 }
             } else {
                 const initial = document.createElement('span');
-                initial.className = 'flex h-20 w-20 items-center justify-center rounded-full gold-gradient-bg text-2xl font-extrabold text-black';
+                initial.className = 'flex h-24 w-24 items-center justify-center rounded-full gold-gradient-bg text-3xl font-extrabold text-black sm:h-28 sm:w-28';
                 initial.dataset.profileCoverAvatar = 'true';
                 initial.textContent = name.charAt(0).toUpperCase();
                 markStoryAvatar(initial, profileUid);
