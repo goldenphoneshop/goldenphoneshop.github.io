@@ -398,6 +398,13 @@
             position: relative;
             z-index: 1;
         }
+        .profile-hero [data-profile-cover-avatar] {
+            position: relative;
+            z-index: 3;
+            flex: 0 0 auto;
+            box-shadow: 0 0 0 3px rgba(255, 215, 0, .35),
+                0 12px 28px rgba(0, 0, 0, .45);
+        }
         .profile-content-stack {
             padding: 0 1.5rem 1.5rem;
         }
@@ -479,6 +486,7 @@
             .profile-main-card .profile-hero {
                 min-height: 176px;
                 padding: 1.5rem 1rem 2.25rem;
+                padding-top: 3.5rem;
                 border-radius: 0;
             }
             .profile-main-card .profile-content-stack {
@@ -4503,7 +4511,16 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             image.classList.add('hidden');
             const safePath = safeProfilePhotoPath(photoPath, uid);
             if (!safePath) {
-                image.removeAttribute('src');
+                const profileUrl = uid === currentUser?.uid
+                    ? [currentUser.photoURL, firebaseAuth.currentUser?.photoURL,
+                        currentUser.avatarUrl, currentUser.profilePicture]
+                    : [];
+                const directUrl = profileUrl.map(value => String(value || '').trim())
+                    .find(value => /^https:\/\//i.test(value));
+                if (directUrl) {
+                    image.src = directUrl;
+                    image.classList.remove('hidden');
+                } else image.removeAttribute('src');
                 return;
             }
 
@@ -4544,6 +4561,17 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             } catch (error) {
                 if (image.dataset.photoRequest !== requestId) return;
                 console.error('Unable to load marketplace profile photo.', error);
+                const fallback = uid === currentUser?.uid
+                    ? [currentUser.photoURL, currentUser.avatarUrl, currentUser.profilePicture,
+                        firebaseAuth.currentUser?.photoURL]
+                    : [];
+                const fallbackUrl = fallback.map(value => String(value || '').trim())
+                    .find(value => /^https:\/\//i.test(value));
+                if (fallbackUrl) {
+                    image.src = fallbackUrl;
+                    image.classList.remove('hidden');
+                    return;
+                }
                 image.removeAttribute('src');
                 if (image.id === 'profilePhotoPreview') {
                     image.src = 'Image/app-logo.jpg';
@@ -4561,6 +4589,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (!profile || typeof profile !== 'object') profile = {};
             return {
                 profilePhotoPath: typeof profile.profilePhotoPath === 'string' ? profile.profilePhotoPath : '',
+                avatarUrl: typeof profile.avatarUrl === 'string' ? profile.avatarUrl : '',
+                profilePicture: typeof profile.profilePicture === 'string' ? profile.profilePicture : '',
                 coverPhotoPath: typeof profile.coverPhotoPath === 'string' ? profile.coverPhotoPath : '',
                 coverPhotoURL: typeof profile.coverPhotoURL === 'string' ? profile.coverPhotoURL : '',
                 coverUrl: typeof profile.coverUrl === 'string' ? profile.coverUrl : '',
@@ -4673,10 +4703,25 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 const photoPath = safeProfilePhotoPath(currentUser.profilePhotoPath, currentUser.uid);
                 if (photoPath) {
                     loadProfilePhotoInto(avatar, photoPath, currentUser.uid).then(() => {
+                        if (avatar.classList.contains('hidden')) {
+                            const fallback = [currentUser.photoURL, currentUser.avatarUrl,
+                                currentUser.profilePicture, firebaseAuth.currentUser?.photoURL]
+                                .map(value => String(value || '').trim())
+                                .find(value => /^https:\/\//i.test(value));
+                            if (fallback) {
+                                avatar.src = fallback;
+                                avatar.classList.remove('hidden');
+                            }
+                        }
                         if (!avatar.classList.contains('hidden') && initial) initial.classList.add('hidden');
                     });
-                } else if (typeof currentUser.photoURL === 'string' && /^https:\/\//i.test(currentUser.photoURL)) {
-                    avatar.src = currentUser.photoURL;
+                } else {
+                    const directUrl = [currentUser.photoURL, currentUser.avatarUrl,
+                        currentUser.profilePicture, firebaseAuth.currentUser?.photoURL]
+                        .map(value => String(value || '').trim())
+                        .find(value => /^https:\/\//i.test(value));
+                    if (!directUrl) return;
+                    avatar.src = directUrl;
                     avatar.classList.remove('hidden');
                     if (initial) initial.classList.add('hidden');
                 }
@@ -7851,12 +7896,24 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     ? member.name.trim()
                     : 'Marketplace member';
                 avatar.textContent = name.charAt(0).toUpperCase();
-                if (safeProfilePhotoPath(member.profilePhotoPath, member.uid)) {
+                const directPhotoUrl = [
+                    member.photoURL, member.avatarUrl, member.profilePicture
+                ].map(value => String(value || '').trim())
+                    .find(value => /^https:\/\//i.test(value));
+                if (safeProfilePhotoPath(member.profilePhotoPath, member.uid) ||
+                    directPhotoUrl) {
                     const image = document.createElement('img');
                     image.alt = '';
                     image.className = 'hidden h-full w-full object-cover';
                     avatar.replaceChildren(image);
-                    loadProfilePhotoInto(image, member.profilePhotoPath, member.uid);
+                    const path = safeProfilePhotoPath(member.profilePhotoPath, member.uid);
+                    if (path) loadProfilePhotoInto(image, path, member.uid);
+                    else {
+                        image.src = directPhotoUrl;
+                        image.classList.remove('hidden');
+                        image.onerror = () => avatar.textContent =
+                            name.charAt(0).toUpperCase();
+                    }
                 }
                 const identity = document.createElement('div');
                 identity.className = 'min-w-0 flex-1';
@@ -7917,6 +7974,17 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             markStoryAvatar(image.parentElement, currentUser.uid);
             image.dataset.localPreview = 'false';
             loadProfilePhotoInto(image, currentUser.profilePhotoPath, currentUser.uid);
+            image.onerror = () => {
+                const fallback = [currentUser.photoURL, firebaseAuth.currentUser?.photoURL]
+                    .map(value => String(value || '').trim())
+                    .find(value => /^https:\/\//i.test(value));
+                if (fallback && image.src !== fallback) {
+                    image.src = fallback;
+                    return;
+                }
+                image.classList.add('hidden');
+                image.removeAttribute('src');
+            };
         }
 
         function verifiedDealerUntilMs(value) {
@@ -8212,12 +8280,27 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             await Promise.all(pending.map(async uid => {
                 try {
                     const snapshot = await firebaseFirestore.collection('users').doc(uid).get();
-                    const path = safeProfilePhotoPath(snapshot.data()?.profilePhotoPath, uid);
-                    if (!path) return;
+                    const profile = snapshot.data() || {};
+                    const path = safeProfilePhotoPath(profile.profilePhotoPath, uid);
+                    const directPhotoUrl = [
+                        profile.photoURL, profile.avatarUrl, profile.profilePicture,
+                        uid === currentUser?.uid ? firebaseAuth.currentUser?.photoURL : ''
+                    ].map(value => String(value || '').trim())
+                        .find(value => /^https:\/\//i.test(value));
+                    if (!path && !directPhotoUrl) return;
                     document.querySelectorAll(`[data-community-author-photo="${CSS.escape(uid)}"], [data-product-author-photo="${CSS.escape(uid)}"]`)
                         .forEach(element => {
                             const initials = element.parentElement?.querySelector('span');
-                            loadProfilePhotoInto(element, path, uid, true);
+                            if (path) loadProfilePhotoInto(element, path, uid, true);
+                            else {
+                                element.src = directPhotoUrl;
+                                element.classList.remove('hidden');
+                                element.onerror = () => {
+                                    element.classList.add('hidden');
+                                    element.removeAttribute('src');
+                                    initials?.classList.remove('hidden');
+                                };
+                            }
                             if (initials) initials.classList.add('hidden');
                         });
                 } catch (error) {
@@ -11353,10 +11436,21 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const profileContentStack = document.createElement('div');
             profileContentStack.className = 'profile-content-stack';
             const photoPath = safeProfilePhotoPath(profile.profilePhotoPath, profileUid);
-            if (photoPath) {
+            const directProfilePhoto = [
+                profile.photoURL,
+                profile.avatarUrl,
+                profile.avatarURL,
+                profile.profilePicture,
+                profile.profilePhotoUrl,
+                profile.profilePhotoURL,
+                profileUid === currentUser?.uid ? firebaseAuth.currentUser?.photoURL : ''
+            ].map(value => String(value || '').trim())
+                .find(value => /^https:\/\//i.test(value));
+            if (photoPath || directProfilePhoto) {
                 const photoButton = document.createElement('button');
                 photoButton.type = 'button';
                 photoButton.className = 'rounded-full focus:outline-none focus:ring-2 focus:ring-gold';
+                photoButton.dataset.profileCoverAvatar = 'true';
                 markStoryAvatar(photoButton, profileUid);
                 photoButton.setAttribute('aria-label', `View ${name}'s full profile photo`);
                 const photo = document.createElement('img');
@@ -11367,10 +11461,25 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     if (!photo.classList.contains('hidden')) openProfileImageViewer(photo.src, photo.alt);
                 });
                 header.appendChild(photoButton);
-                loadProfilePhotoInto(photo, photoPath, profileUid, true);
+                if (photoPath) {
+                    loadProfilePhotoInto(photo, photoPath, profileUid, true).then(() => {
+                        if (!photo.classList.contains('hidden') || !directProfilePhoto) return;
+                        photo.src = directProfilePhoto;
+                        photo.classList.remove('hidden');
+                    });
+                }
+                else {
+                    photo.src = directProfilePhoto;
+                    photo.classList.remove('hidden');
+                    photo.onerror = () => {
+                        photo.classList.add('hidden');
+                        photo.removeAttribute('src');
+                    };
+                }
             } else {
                 const initial = document.createElement('span');
                 initial.className = 'flex h-20 w-20 items-center justify-center rounded-full gold-gradient-bg text-2xl font-extrabold text-black';
+                initial.dataset.profileCoverAvatar = 'true';
                 initial.textContent = name.charAt(0).toUpperCase();
                 markStoryAvatar(initial, profileUid);
                 header.appendChild(initial);
@@ -12015,6 +12124,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     coverPreview.src = coverPhotoURL;
                 }
                 updateAccountPageHeader();
+                renderAuthNav();
+                if (activeAccountSection === 'profile' &&
+                    (!viewedProfileUid || viewedProfileUid === currentUser.uid)) {
+                    viewedProfileUid = currentUser.uid;
+                    renderMemberProfile(currentUser, currentUser.uid);
+                }
+                renderCommunityPosts();
+                renderProducts();
                 updateProfileCompletionStatus();
                 status.textContent = 'Your profile has been saved.';
                 status.className = 'text-xs text-green-400';

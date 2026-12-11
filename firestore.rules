@@ -548,6 +548,8 @@ service cloud.firestore {
           'createdAt',
           'profilePhotoPath',
           'photoURL',
+          'avatarUrl',
+          'profilePicture',
           'coverPhotoPath',
           'coverPhotoURL',
           'coverUrl',
@@ -601,6 +603,10 @@ service cloud.firestore {
               ))))
         && (!data.keys().hasAny(['photoURL'])
           || (data.photoURL is string && data.photoURL.size() <= 2048))
+        && (!data.keys().hasAny(['avatarUrl'])
+          || (data.avatarUrl is string && data.avatarUrl.size() <= 2048))
+        && (!data.keys().hasAny(['profilePicture'])
+          || (data.profilePicture is string && data.profilePicture.size() <= 2048))
         && (!data.keys().hasAny(['coverPhotoPath'])
           || (data.coverPhotoPath is string
             && data.coverPhotoPath.size() <= 180
@@ -746,6 +752,8 @@ service cloud.firestore {
           'name',
           'profilePhotoPath',
           'photoURL',
+          'avatarUrl',
+          'profilePicture',
           'coverPhotoPath',
           'coverPhotoURL',
           'coverUrl',

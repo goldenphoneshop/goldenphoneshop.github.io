@@ -208,7 +208,7 @@
       buyerWarning=$("buyerWarning"),vendorWarning=$("vendorWarning");
     const escapeHtml=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[char]));
     let currentUser=null,currentProfile=null,products=[],activeCategory="All",selectedFiles=[],communityGroupSnapshot=null;
-    let liveMarketProducts=[],productUnsubscribe=null;
+    let liveMarketProducts=[],productUnsubscribe=null,profileUnsubscribe=null;
     const showcaseProducts=[
       {id:"market-showcase-bag",title:"Luxe Quilted Shoulder Bag",category:"Fashion",price:48500,stock:7,imageUrl:"https://images.unsplash.com/photo-1584917865442-de89df76afd3?w=700&q=80",shortDesc:"Structured quilted bag with gold-tone hardware.",vendorName:"Golden Eagle Showcase",rating:4.9,createdAt:"2026-01-08",showcase:true},
       {id:"market-showcase-shoes",title:"AirFlex Street Sneakers",category:"Fashion",price:62000,stock:12,imageUrl:"https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=700&q=80",shortDesc:"Lightweight sneakers with cushioned everyday comfort.",vendorName:"Golden Eagle Showcase",rating:4.8,createdAt:"2026-01-07",showcase:true},
@@ -403,7 +403,7 @@
         const {price,fee,total}=marketEscrowSummary(product.price);
         const media=[...(Array.isArray(product.imageUrls)?product.imageUrls:[]),...(product.imageUrl?[product.imageUrl]:[]),...(product.videoUrl?[product.videoUrl]:[])].filter((url,index,all)=>url&&all.indexOf(url)===index);
         const vendor=vendorProfiles.get(product.ownerUid)||{};
-        const vendorPhoto=String(vendor.photoURL||vendor.avatarUrl||"").trim();
+        const vendorPhoto=String(vendor.photoURL||vendor.avatarUrl||vendor.profilePicture||"").trim();
         const vendorName=product.vendorName||vendor.name||"Golden Eagle Vendor";
         const following=followedVendorIds.has(product.ownerUid);
         return `<article class="card market-product-card" data-product-card="${escapeHtml(product.id)}">
@@ -487,7 +487,7 @@
       const {price,fee,total}=marketEscrowSummary(product.price);
       const vendor=vendorProfiles.get(product.ownerUid)||{};
       const vendorName=product.vendorName||vendor.name||"Golden Eagle Vendor";
-      const vendorPhoto=String(vendor.photoURL||vendor.avatarUrl||"").trim();
+      const vendorPhoto=String(vendor.photoURL||vendor.avatarUrl||vendor.profilePicture||"").trim();
       renderMarketDetailMedia(product);
       $("marketDetailContent").innerHTML=`
         <span class="category">${escapeHtml(product.category)}</span>
@@ -684,9 +684,11 @@
         const uid=target.dataset.marketVendorAvatar;
         const profile=vendorProfiles.get(uid)||{};
         const path=String(profile.profilePhotoPath||"").trim();
-        if(!path||!uid)return;
+        if(!uid)return;
         try{
-          const url=await storage.ref(path).getDownloadURL();
+          const directUrl=String(profile.photoURL||profile.avatarUrl||profile.profilePicture||"").trim();
+          const url=path?await storage.ref(path).getDownloadURL():directUrl;
+          if(!/^https:\/\//i.test(url))return;
           if(!target.isConnected)return;
           const image=new Image();
           image.alt="";
@@ -1107,7 +1109,7 @@
       return false;
     }
     async function marketProfilePhotoUrl(user,profile){
-      let url=String(profile?.photoURL||user?.photoURL||"").trim();
+      let url=String(profile?.photoURL||profile?.avatarUrl||profile?.profilePicture||user?.photoURL||"").trim();
       const path=String(profile?.profilePhotoPath||"");
       if(user?.uid&&path.startsWith(`profile-photos/${user.uid}/`)){
         try{url=await storage.ref(path).getDownloadURL()}
@@ -1116,6 +1118,8 @@
       return /^https:\/\//i.test(url)?url:"";
     }
     auth.onAuthStateChanged(async user=>{
+      profileUnsubscribe?.();
+      profileUnsubscribe=null;
       followingUnsubscribe?.();
       followingUnsubscribe=null;
       communityGroupsUnsubscribe?.();
@@ -1127,12 +1131,12 @@
       }
       renderMarketAccountChip(user,null,user?.photoURL||"");
       if(user){
-        const profile=await db.collection("users").doc(user.uid).get();
-        currentProfile=profile.exists?profile.data()||{}:{};
-        if(currentUser?.uid===user.uid){
+        profileUnsubscribe=db.collection("users").doc(user.uid).onSnapshot(async profile=>{
+          if(currentUser?.uid!==user.uid)return;
+          currentProfile=profile.exists?profile.data()||{}:{};
           renderMarketAccountChip(user,currentProfile,
             await marketProfilePhotoUrl(user,currentProfile));
-        }
+        },error=>console.warn("Market Square profile could not load.",error));
       }else currentProfile=null;
       productUnsubscribe?.();
       productUnsubscribe=null;
