@@ -46,6 +46,7 @@
     body.channels-open #channelsView{display:grid!important}
     .modal{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:1rem;background:rgba(0,0,0,.8)}.modal-card{width:min(440px,100%);border:1px solid var(--line);border-radius:1rem;background:var(--card);padding:1rem}.modal-card.channel-modal-card{width:min(680px,100%)}.toggle{display:flex;justify-content:space-between;gap:1rem;align-items:center;border-bottom:1px solid var(--line);padding:.8rem 0}.vip-modal-card{border-color:rgba(245,200,76,.65);background:linear-gradient(145deg,#241b08,var(--card) 55%)}.vip-badge{display:inline-flex;align-items:center;border:1px solid var(--gold);border-radius:999px;background:rgba(245,200,76,.12);color:var(--gold);padding:.12rem .4rem;font-size:.68rem;font-weight:900}.vip-plans{display:grid;grid-template-columns:1fr 1fr;gap:.75rem;margin:1rem 0}.vip-plan{text-align:left;border:1px solid rgba(245,200,76,.5);border-radius:.9rem;background:#111a2a;color:#fff;padding:1rem}.vip-plan strong{display:block;color:var(--gold);font-size:1.35rem}.vip-upgrade{margin-top:.55rem}.upgrade-vip-button{border-color:rgba(245,200,76,.65);color:var(--gold)}
     #fanMessageMenu,#fanMessageMoreMenu{position:fixed;z-index:120}.fan-menu-open{overflow:hidden}
+    .fan-message-popover{width:min(304px,calc(100vw - 24px));max-height:min(420px,calc(100vh - 24px));overflow:auto!important;border-radius:14px!important;padding:.55rem!important;background:#111a2a!important;box-shadow:0 18px 55px #000c}.fan-quick-reactions{display:flex;align-items:center;justify-content:space-between;gap:.2rem;padding-bottom:.45rem;border-bottom:1px solid var(--line)}.fan-quick-reactions button{display:grid;place-items:center;width:34px;height:34px;flex:0 0 auto;padding:0!important;border:0;border-radius:999px;background:transparent;font-size:1.12rem}.fan-quick-reactions button:hover{background:#ffffff12}.fan-full-reactions{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.18rem;padding:.5rem 0;border-bottom:1px solid var(--line)}.fan-full-reactions[hidden]{display:none}.fan-full-reactions button{display:grid;place-items:center;height:34px;padding:0;border:0;border-radius:.55rem;background:#ffffff08;font-size:1.05rem}.fan-message-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.32rem;margin-top:.45rem}.fan-message-actions button{min-width:0;padding:.42rem .5rem!important;border-radius:.55rem!important;font-size:.7rem!important;line-height:1.1}.fan-message-actions .fan-action-danger{border-color:#7f2930;color:#ffb8bd}
     .tracker-ball.away-attack .attack-wave{transform:none;animation-name:attackWaveAway}.attack-wave[hidden]{display:none!important}@keyframes attackWaveAway{0%,100%{transform:translateX(0)}50%{transform:translateX(-6px);opacity:.5}}
     .fan-reaction-counts{display:flex;gap:.25rem;flex-wrap:wrap;margin-top:.35rem}.fan-reaction-count{display:inline-flex;border:1px solid var(--line);border-radius:999px;background:#111a2a;padding:.08rem .35rem;font-size:.7rem}.fan-inline-editor textarea{resize:vertical}
     @media(max-width:760px){.stage-shell{top:64px}.content-grid,.challenge-layout{grid-template-columns:1fr}.challenge-form{grid-template-columns:1fr}.tv-stage{min-height:320px}.stage-number{font-size:1.45rem}.top{padding:.65rem .7rem;gap:.35rem;flex-wrap:nowrap}.top nav{min-width:0;gap:.3rem;overflow:hidden;flex-wrap:nowrap}.top nav .pill{padding:.42rem .5rem;font-size:.74rem;white-space:nowrap}.top nav .active{display:none}.top #accountButton{max-width:130px;overflow:hidden}.top #accountButton:not(.account-user-chip){text-overflow:ellipsis}.account-user-name{max-width:70px}.brand{min-width:0;gap:.4rem}.brand img{width:32px;height:32px;flex:0 0 auto}.brand>span{display:block;min-width:0;max-width:156px;font-size:.72rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.promo{flex-direction:column;align-items:flex-start}main{padding:.75rem}.stage-shell{margin-top:.3rem}.filters{padding-bottom:.2rem}.stage-team{gap:.2rem}.stage-team img{width:28px;height:28px;margin:0}.stage-team strong{max-width:92px;font-size:.66rem}.stage-body{padding:.2rem;gap:.25rem}.stage-head{padding:.4rem;gap:.3rem}.stage-head button{padding:.38rem .45rem;font-size:.66rem}.stage-live{padding:.28rem .45rem;font-size:.62rem}.stage-score p{font-size:.62rem}.ball-orb{width:1.9rem;height:1.9rem;font-size:.95rem}.ball-meta{max-width:140px;font-size:.56rem}.discipline-strip{min-height:1.55rem;padding:.2rem .3rem}.discipline-item{font-size:.6rem}.prematch-card{padding:.6rem}.prematch-actions .pill{font-size:.72rem}.matches{grid-template-columns:minmax(0,1fr)}.teams{gap:.4rem}.team img{width:36px;height:36px}.team strong{font-size:.85rem}.score{font-size:1.25rem}.match{padding:.8rem}}@media(max-width:419px){.brand .gold{display:none}.brand>span{max-width:100px}.stage-head button{padding:.32rem .38rem}.stage-head #alertsButton .alert-label{display:none}.stage-head #alertsButton{font-size:.9rem}.vip-plans{grid-template-columns:1fr}.challenge-side-row{grid-template-columns:1fr}}
@@ -420,6 +421,7 @@
     let officialStageYouTubePlayer = null;
     let officialVideoMuted = false;
     let pendingVipPlayback = null;
+    let footballProfileUnsubscribe = null;
     let challengeCreateSubmitting = false;
     let challengeCreateRequestId = null;
     const challengeJoinSubmitting = new Set();
@@ -513,31 +515,42 @@
       };
     }
     async function resolveFootballProfilePhoto(user, data = {}) {
-      const directUrl = [
-        data.photoURL,
-        data.photoUrl,
-        data.profilePhotoUrl,
-        data.profilePhotoURL,
-        user?.photoURL
-      ].find(value => /^https:\/\//i.test(String(value || "").trim()));
-      if (directUrl) return String(directUrl).trim();
       const storagePath = [
         data.profilePhotoPath,
         data.photoURL,
         data.photoUrl,
+        data.avatarUrl,
+        data.avatarURL,
+        data.avatar,
         data.profilePhotoUrl,
-        data.profilePhotoURL
+        data.profilePhotoURL,
+        data.profilePicture,
+        data.profileImage
       ].map(value => String(value || "").trim()).find(value =>
         value && !/^https?:\/\//i.test(value)
       );
-      if (!storagePath || !user?.uid) return "";
-      try {
-        const cleanPath = storagePath.replace(/^gs:\/\/[^/]+\//, "");
-        return await storage.ref(cleanPath).getDownloadURL();
-      } catch (error) {
-        console.warn("Football header profile photo could not load.", error);
-        return "";
+      if (storagePath && user?.uid) {
+        try {
+          const cleanPath = storagePath.replace(/^gs:\/\/[^/]+\//, "");
+          return await storage.ref(cleanPath).getDownloadURL();
+        } catch (error) {
+          console.warn("Football header profile photo could not load.", error);
+        }
       }
+      const directUrl = [
+        data.photoURL,
+        data.photoUrl,
+        data.avatarUrl,
+        data.avatarURL,
+        data.avatar,
+        data.profilePhotoUrl,
+        data.profilePhotoURL,
+        data.profilePicture,
+        data.profileImage,
+        user?.photoURL
+      ].find(value => /^https:\/\//i.test(String(value || "").trim()));
+      if (directUrl) return String(directUrl).trim();
+      return "";
     }
     closeAuth.onclick = closeAuthModal;
     authForm.addEventListener("submit", async event => {
@@ -555,6 +568,8 @@
     auth.onAuthStateChanged(async user => {
       currentAuthUser = user || null;
       currentUser = user && (!user.email || user.emailVerified) ? user : null;
+      footballProfileUnsubscribe?.();
+      footballProfileUnsubscribe = null;
       renderFootballAccountChip(
         currentUser?.displayName || currentUser?.email?.split("@")[0] || "",
         currentUser?.photoURL || ""
@@ -565,16 +580,31 @@
       isFootballVip = false;
       loadBlockedFootballUsers();
       if (currentUser) {
-        const profile = await db.collection("users").doc(currentUser.uid).get();
-        const data = profile.data() || {};
-        currentProfileName = data.name || currentUser.displayName || currentUser.email || "Member";
-        const profilePhotoUrl = await resolveFootballProfilePhoto(currentUser, data);
-        if (currentUser?.uid === user?.uid) {
-          renderFootballAccountChip(currentProfileName, profilePhotoUrl);
-        }
-        const expiresAt = data.vipExpiresAt?.toMillis?.() || Date.parse(data.vipExpiresAt);
-        isFootballVip = data.vipActive === true && Number.isFinite(expiresAt) && expiresAt > Date.now();
-        vipProfileCache.set(currentUser.uid, isFootballVip);
+        const uid = currentUser.uid;
+        footballProfileUnsubscribe = db.collection("users").doc(uid)
+          .onSnapshot(async snapshot => {
+            if (currentUser?.uid !== uid) return;
+            const data = snapshot.data() || {};
+            currentProfileName = data.name || currentUser.displayName ||
+              currentUser.email || "Member";
+            const profilePhotoUrl = await resolveFootballProfilePhoto(
+              currentUser,
+              data
+            );
+            if (currentUser?.uid !== uid) return;
+            renderFootballAccountChip(currentProfileName, profilePhotoUrl);
+            const expiresAt = data.vipExpiresAt?.toMillis?.() ||
+              Date.parse(data.vipExpiresAt);
+            isFootballVip = data.vipActive === true &&
+              Number.isFinite(expiresAt) && expiresAt > Date.now();
+            vipProfileCache.set(uid, isFootballVip);
+            upgradeVipButton.hidden = isFootballVip;
+            if (isFootballVip && pendingVipPlayback) {
+              resumePendingVipPlayback();
+            }
+          }, error => {
+            console.error("Football profile could not load.", error);
+          });
       }
       upgradeVipButton.hidden = isFootballVip;
       if (isFootballVip && pendingVipPlayback) resumePendingVipPlayback();
@@ -3970,10 +4000,12 @@
     }
     function showFanMessageMenu(node,message){
       const own=message.authorId===currentUser?.uid,label=fanMessageDisplayText(message.id,message.text)|| (message.voicePath?"Voice note":"Message");
-      const createdMs=message.createdAtMs||0;
       const canEdit=(own||currentUser?.uid===OWNER_UID)&&message.text;
       const canDelete=own||currentUser?.uid===OWNER_UID;
-      fanMessageMenu.innerHTML=`<div class="row" style="justify-content:center;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:.4rem;margin-bottom:.4rem">${["👍","👎","❤️","😂","🤣","😊","😮","😢","😡","🔥","👏","🙏","🎉","⚽","🏆","💯","😍","🤝"].map(emoji=>`<button class="secondary small" type="button" data-emoji="${emoji}">${emoji}</button>`).join("")}</div><div class="row" style="justify-content:center;flex-wrap:wrap"><button class="secondary small" data-action="reply" type="button">Reply</button><button class="secondary small" data-action="forward" type="button">Forward</button><button class="secondary small" data-action="copy" type="button">Copy</button><button class="secondary small" data-action="more" type="button">••• More</button>${canEdit?'<button class="secondary small" data-action="edit" type="button">Edit</button>':""}${canDelete?'<button class="secondary small" data-action="delete" type="button">Delete</button>':""}</div>`;
+      const quickEmojis=["👍","❤️","😂","🔥","⚽"];
+      const allEmojis=["👍","👎","❤️","😂","🤣","😊","😮","😢","😡","🔥","👏","🙏","🎉","⚽","🏆","💯","😍","🤝","🥳","😎","🤯","💪","🌟","👌"];
+      fanMessageMenu.className="fan-message-popover";
+      fanMessageMenu.innerHTML=`<div class="fan-quick-reactions">${quickEmojis.map(emoji=>`<button type="button" data-emoji="${emoji}" aria-label="React ${emoji}">${emoji}</button>`).join("")}<button type="button" data-action="expand-emojis" aria-label="More reactions" aria-expanded="false">•••</button></div><div class="fan-full-reactions" data-full-emojis hidden>${allEmojis.map(emoji=>`<button type="button" data-emoji="${emoji}" aria-label="React ${emoji}">${emoji}</button>`).join("")}</div><div class="fan-message-actions"><button class="secondary small" data-action="reply" type="button">Reply</button><button class="secondary small" data-action="forward" type="button">Forward</button><button class="secondary small" data-action="copy" type="button">Copy</button><button class="secondary small" data-action="report" type="button">Report</button>${canEdit?'<button class="secondary small" data-action="edit" type="button">Edit</button>':""}${canDelete?'<button class="secondary small fan-action-danger" data-action="delete" type="button">Delete</button>':""}${message.authorId&&message.authorId!==currentUser?.uid?'<button class="secondary small fan-action-danger" data-action="block" type="button">Block User</button>':""}<button class="secondary small" data-action="translate" type="button">Translate</button></div>`;
       fanMessageMenu.classList.remove("hidden");
       const rect=node.getBoundingClientRect(),width=fanMessageMenu.offsetWidth,height=fanMessageMenu.offsetHeight;
       fanMessageMenu.style.left=`${Math.min(innerWidth-width-12,Math.max(12,rect.left+rect.width/2-width/2))}px`;
@@ -3984,7 +4016,19 @@
       fanMessageMenu.querySelector('[data-action="copy"]').onclick=async()=>{try{await navigator.clipboard.writeText(label);closeFanMessageMenus()}catch{alert("Copy is unavailable in this browser.")}};
       fanMessageMenu.querySelector('[data-action="forward"]').onclick=async()=>{try{if(navigator.share)await navigator.share({title:"Golden Eagle Fan Chat",text:label});else{await navigator.clipboard.writeText(label);alert("Forward text copied. Paste it into another chat.")}}catch(error){if(error.name!=="AbortError")alert("Forwarding failed.")}closeFanMessageMenus()};
       fanMessageMenu.querySelector('[data-action="delete"]')?.addEventListener("click",()=>{closeFanMessageMenus();deleteMatchMessage(message.id)});
-      fanMessageMenu.querySelector('[data-action="more"]').onclick=event=>showFanMoreMenu(event.currentTarget,message,label);
+      fanMessageMenu.querySelector('[data-action="report"]').onclick=()=>{closeFanMessageMenus();reportFanMessage(message,label)};
+      fanMessageMenu.querySelector('[data-action="block"]')?.addEventListener("click",()=>{closeFanMessageMenus();blockFootballUser(message.authorId,message.authorName||"this user")});
+      fanMessageMenu.querySelector('[data-action="translate"]').onclick=()=>{closeFanMessageMenus();if(!label.trim())return alert("There is no text to translate.");window.open(`https://translate.google.com/?sl=auto&tl=en&text=${encodeURIComponent(label)}&op=translate`,"_blank","noopener,noreferrer")};
+      fanMessageMenu.querySelector('[data-action="expand-emojis"]').onclick=event=>{
+        const grid=fanMessageMenu.querySelector("[data-full-emojis]");
+        grid.hidden=!grid.hidden;
+        event.currentTarget.setAttribute("aria-expanded",String(!grid.hidden));
+        event.currentTarget.textContent=grid.hidden?"•••":"−";
+        const updatedHeight=fanMessageMenu.offsetHeight;
+        fanMessageMenu.style.top=`${Math.max(12,Math.min(
+          innerHeight-updatedHeight-12,rect.bottom+6
+        ))}px`;
+      };
     }
     function toggleFanMessageReaction(messageId,emoji){
       if(!currentUser)return openAuth();
@@ -4034,16 +4078,7 @@
       await db.collection("match_reports").add({matchId:String(selectedMatch.id),messageId:message.id,reportedAuthorId:message.authorId,reporterId:currentUser.uid,preview:label.slice(0,200),reason:reason.slice(0,500),createdAt:firebase.firestore.FieldValue.serverTimestamp()});
       alert("Report submitted for review.");
     }
-    function showFanMoreMenu(anchor,message,label){
-      fanMessageMoreMenu.innerHTML=`<button class="secondary small" data-more="report" style="display:block;width:100%" type="button">Report</button>${message.authorId&&message.authorId!==currentUser?.uid?'<button class="secondary small" data-more="block" style="display:block;width:100%;margin-top:.35rem" type="button">Block User</button>':""}<button class="secondary small" data-more="translate" style="display:block;width:100%;margin-top:.35rem" type="button">Translate</button>`;
-      fanMessageMoreMenu.classList.remove("hidden");
-      const rect=anchor.getBoundingClientRect();
-      fanMessageMoreMenu.style.left=`${Math.min(innerWidth-fanMessageMoreMenu.offsetWidth-12,Math.max(12,rect.left))}px`;
-      fanMessageMoreMenu.style.top=`${Math.min(innerHeight-fanMessageMoreMenu.offsetHeight-12,rect.bottom+6)}px`;
-      fanMessageMoreMenu.querySelector('[data-more="report"]').onclick=()=>{closeFanMessageMenus();reportFanMessage(message,label)};
-      fanMessageMoreMenu.querySelector('[data-more="block"]')?.addEventListener("click",()=>{closeFanMessageMenus();blockFootballUser(message.authorId,message.authorName||"this user")});
-      fanMessageMoreMenu.querySelector('[data-more="translate"]').onclick=()=>{closeFanMessageMenus();if(!label.trim())return alert("There is no text to translate.");window.open(`https://translate.google.com/?sl=auto&tl=en&text=${encodeURIComponent(label)}&op=translate`,"_blank","noopener,noreferrer")};
-    }
+    function showFanMoreMenu(){ fanMessageMoreMenu.classList.add("hidden"); }
     document.addEventListener("pointerdown",event=>{if(!event.target.closest("#fanMessageMenu,#fanMessageMoreMenu"))closeFanMessageMenus()});
     document.addEventListener("keydown",event=>{if(event.key==="Escape")closeFanMessageMenus()});
     function setReply(id,name,text){ replyTarget={id,senderName:name,textPreview:text}; replyContext.hidden=false; replyContext.innerHTML=`<div class="row" style="justify-content:space-between"><span>Replying to <strong>${escapeHtml(name)}</strong><br><span class="muted">${escapeHtml(text)}</span></span><button class="secondary" type="button" onclick="clearReply()">×</button></div>`; }
