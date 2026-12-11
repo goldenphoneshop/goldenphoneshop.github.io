@@ -3210,6 +3210,9 @@
         let productMusicSearchSequence = 0;
         let productMusicSearchResults = [];
         let productMusicSearchLoading = false;
+        let productMusicSearchPending = false;
+        let productMusicFilterPending = false;
+        let productMusicRenderSequence = 0;
         let productMusicDefaultLoaded = false;
         let editorMusicPreviewTrack = null;
         let musicAudioContext = null;
@@ -15848,13 +15851,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const mute = document.querySelector(`#${pickerId} [data-music-mute]`);
             document.getElementById('productPreviewMuteToggle').checked = mute?.checked === true;
             document.getElementById('productMusicSearch').value = '';
-            renderProductMusicSheet('');
             sheet.classList.remove('hidden');
             sheet.classList.add('flex');
+            document.getElementById('productPreviewMusicRows').innerHTML =
+                '<p class="py-6 text-center text-xs text-gray-500">loading……</p>';
             if (!productMusicDefaultLoaded && !productMusicSearchResults.length &&
                 !productMusicSearchLoading) {
                 loadProductMusicSearch('afrobeats', true);
-            }
+            } else renderProductMusicSheet('');
         }
 
         function formatMusicTime(value) {
@@ -16342,7 +16346,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 button.classList.toggle('bg-white/10', !active);
                 button.classList.toggle('text-gray-300', !active);
             });
+            const sequence = ++productMusicRenderSequence;
+            productMusicFilterPending = true;
             renderProductMusicSheet(document.getElementById('productMusicSearch').value);
+            requestAnimationFrame(() => {
+                if (sequence !== productMusicRenderSequence) return;
+                productMusicFilterPending = false;
+                renderProductMusicSheet(document.getElementById('productMusicSearch').value);
+            });
         }
 
         function previewProductTrack(index, button) {
@@ -16461,10 +16472,15 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         function queueProductMusicSearch(query) {
             window.clearTimeout(productMusicSearchTimer);
+            productMusicRenderSequence += 1;
+            productMusicFilterPending = false;
+            productMusicSearchPending = true;
+            productMusicSearchResults = [];
+            renderProductMusicSheet(query);
             productMusicSearchTimer = window.setTimeout(() => {
+                productMusicSearchPending = false;
                 loadProductMusicSearch(query);
             }, 350);
-            renderProductMusicSheet(query);
         }
 
         async function fetchMusicTracks(term) {
@@ -16544,6 +16560,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         function renderProductMusicSheet(query = '') {
             const target = document.getElementById('productPreviewMusicRows');
             if (!target) return;
+            if (productMusicSearchPending || productMusicFilterPending ||
+                productMusicSearchLoading) {
+                target.innerHTML =
+                    '<p class="py-6 text-center text-xs text-gray-500">loading……</p>';
+                return;
+            }
             const search = query.trim().toLowerCase();
             const tracks = CURATED_MUSIC_TRACKS.map((track, index) => ({ track, index }))
                 .filter(({ track, index }) =>
