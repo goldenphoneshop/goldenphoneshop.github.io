@@ -547,6 +547,9 @@ service cloud.firestore {
           'role',
           'createdAt',
           'profilePhotoPath',
+          'coverPhotoPath',
+          'coverPhotoURL',
+          'coverUrl',
           'allowMediaDownloads',
           'followersPrivate',
           'followingPrivate',
@@ -595,6 +598,17 @@ service cloud.firestore {
               || data.profilePhotoPath.matches(
                 '^profile-photos/' + request.auth.uid + '/[A-Za-z0-9_-]+$'
               ))))
+        && (!data.keys().hasAny(['coverPhotoPath'])
+          || (data.coverPhotoPath is string
+            && data.coverPhotoPath.size() <= 180
+            && (data.coverPhotoPath == ''
+              || data.coverPhotoPath.matches(
+               '^profile-covers/' + request.auth.uid + '/[A-Za-z0-9_-]+$'
+              ))))
+        && (!data.keys().hasAny(['coverPhotoURL'])
+          || (data.coverPhotoURL is string && data.coverPhotoURL.size() <= 2048))
+        && (!data.keys().hasAny(['coverUrl'])
+          || (data.coverUrl is string && data.coverUrl.size() <= 2048))
         && (!data.keys().hasAny(['location'])
           || (data.location is string && data.location.size() <= 160))
         && (!data.keys().hasAny(['gender'])
@@ -729,6 +743,9 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'name',
           'profilePhotoPath',
+          'coverPhotoPath',
+          'coverPhotoURL',
+          'coverUrl',
           'allowMediaDownloads',
           'followersPrivate',
           'followingPrivate',
