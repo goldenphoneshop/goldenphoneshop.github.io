@@ -1887,16 +1887,17 @@
     </footer>
 
     <!-- MODAL 1: AUTHENTICATION MODAL (LOGIN / REGISTER) -->
-    <div id="authModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
-        <div class="bg-darkCard border border-darkBorder w-full max-w-md rounded-2xl p-6 shadow-2xl relative">
-            <button onclick="closeAuthModal()" class="absolute top-4 right-4 text-gray-400 hover:text-white text-lg">
+    <div id="authModal" class="fixed inset-0 z-50 hidden h-[100dvh] w-screen overflow-y-auto bg-darkCard">
+        <div class="relative flex min-h-[100dvh] w-screen items-start justify-center px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(4.5rem,env(safe-area-inset-top))] sm:items-center sm:py-10">
+            <button onclick="closeAuthModal()" class="fixed right-4 top-[max(1rem,env(safe-area-inset-top))] z-10 grid h-10 w-10 place-items-center rounded-full bg-white/5 text-gray-400 hover:text-white sm:right-6 sm:top-6">
                 <i class="fa-solid fa-xmark"></i>
             </button>
 
+            <div class="w-full max-w-md px-1 sm:px-0">
             <div class="text-center mb-6">
                 <img src="Image/app-logo.jpg" alt="Golden Eagle Marketplace logo" class="w-16 h-16 rounded-full object-cover border border-gold/50 mx-auto mb-2">
-                <h3 id="authModalTitle" class="text-xl font-bold text-white">Sign In to Golden Eagle</h3>
-                <p id="authModalSubtitle" class="text-xs text-gray-400 mt-1">Access your marketplace account & orders</p>
+                <h3 id="authModalTitle" class="text-xl font-bold text-white">Welcome to Golden Eagle</h3>
+                <p id="authModalSubtitle" class="text-xs text-gray-400 mt-1">Use your email, phone, or social account to sign in or create an account.</p>
             </div>
 
             <!-- Tab Switcher -->
@@ -1968,8 +1969,34 @@
                 <button type="submit" id="authSubmitBtn" class="w-full py-2.5 gold-gradient-bg font-bold text-black rounded-xl text-sm gold-glow hover:opacity-95 transition mt-2">
                     Sign In
                 </button>
+                <div class="my-4 flex items-center gap-3 text-[10px] text-gray-500">
+                    <span class="h-px flex-1 bg-darkBorder"></span>
+                    <span>Or log in with</span>
+                    <span class="h-px flex-1 bg-darkBorder"></span>
+                </div>
+                <div class="flex justify-center gap-4">
+                    <button type="button" onclick="signInWithSocialProvider('google')" class="grid h-11 w-11 place-items-center rounded-full border border-darkBorder bg-darkBg text-lg font-black text-white hover:border-gold/60" aria-label="Continue with Google">
+                        <span class="text-base font-extrabold text-[#4285F4]">G</span>
+                    </button>
+                    <button type="button" onclick="signInWithSocialProvider('apple')" class="grid h-11 w-11 place-items-center rounded-full border border-darkBorder bg-darkBg text-xl text-white hover:border-gold/60" aria-label="Continue with Apple">
+                        <i class="fa-brands fa-apple"></i>
+                    </button>
+                </div>
+                <label class="mt-3 flex items-start gap-2 text-[11px] leading-relaxed text-gray-400">
+                    <input id="authTermsAgreement" type="checkbox" class="mt-0.5 h-4 w-4 flex-shrink-0 accent-yellow-500">
+                    <span>By continuing, you agree to Golden Eagle's<span class="block mt-1"><button type="button" onclick="openAuthLegalInfo('terms')" class="font-semibold text-gold underline">Terms and Conditions</button><span> and </span><button type="button" onclick="openAuthLegalInfo('privacy')" class="font-semibold text-gold underline">Privacy Policy</button></span></span>
+                </label>
+                <p id="authTermsError" class="hidden text-xs text-red-400" role="alert">Tick the agreement box before creating your account.</p>
             </form>
+            </div>
         </div>
+    </div>
+    <div id="authLegalModal" class="fixed inset-0 z-[90] hidden items-center justify-center bg-black/80 p-4" role="dialog" aria-modal="true" aria-labelledby="authLegalTitle" onclick="if (event.target === this) closeAuthLegalInfo()">
+        <section class="relative w-full max-w-lg rounded-2xl border border-darkBorder bg-darkCard p-5 shadow-2xl">
+            <button type="button" onclick="closeAuthLegalInfo()" class="absolute right-4 top-4 text-gray-400 hover:text-white" aria-label="Close legal information"><i class="fa-solid fa-xmark"></i></button>
+            <h3 id="authLegalTitle" class="pr-8 text-lg font-bold text-white"></h3>
+            <div id="authLegalBody" class="mt-3 space-y-3 text-xs leading-relaxed text-gray-300"></div>
+        </section>
     </div>
 
     <!-- MODAL 2: PRODUCT POSTING PORTAL (VENDOR ONLY) -->
@@ -3457,6 +3484,14 @@
 
         window.onload = function() {
             initializeAppSettings();
+            firebaseAuth.getRedirectResult().then(async result => {
+                if (!result?.user) return;
+                await syncSocialAuthProfile(result.user);
+                closeAuthModal();
+                showToast('You are signed in to Golden Eagle.', 'success');
+            }).catch(error => {
+                if (error?.code) showAuthError(socialAuthErrorMessage(error));
+            });
             loadProductsData();
             loadCartData();
             renderAuthNav();
@@ -13662,6 +13697,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function openAuthModal(tab = 'signin') {
+            document.getElementById('authTermsAgreement').checked = false;
+            document.getElementById('authTermsError').classList.add('hidden');
             const password = document.getElementById('authPassword');
             password.type = 'password';
             document.getElementById('toggleAuthPasswordButton').setAttribute('aria-label', 'Show password');
@@ -13686,6 +13723,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         function closeAuthModal() {
             document.getElementById('authModal').classList.add('hidden');
+            closeAuthLegalInfo();
             clearPhoneRecaptcha();
             phoneConfirmationResult = null;
         }
@@ -13709,12 +13747,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (tab === 'signin') {
                 signBtn.className = "flex-1 py-1.5 text-xs font-bold rounded-md bg-gold text-black transition";
                 regBtn.className = "flex-1 py-1.5 text-xs font-bold rounded-md text-gray-400 hover:text-white transition";
-                title.innerText = "Sign In to Golden Eagle";
+                title.innerText = "Welcome to Golden Eagle";
                 roleGroup.classList.add('hidden');
             } else {
                 regBtn.className = "flex-1 py-1.5 text-xs font-bold rounded-md bg-gold text-black transition";
                 signBtn.className = "flex-1 py-1.5 text-xs font-bold rounded-md text-gray-400 hover:text-white transition";
-                title.innerText = "Create Marketplace Account";
+                title.innerText = "Welcome to Golden Eagle";
                 roleGroup.classList.remove('hidden');
             }
 
@@ -13725,6 +13763,133 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('authErrorMessage').classList.add('hidden');
             document.getElementById('authStatusMessage').classList.add('hidden');
             updateAuthMethodFields();
+        }
+
+        function openAuthLegalInfo(type) {
+            const privacy = type === 'privacy';
+            document.getElementById('authLegalTitle').textContent =
+                privacy ? 'Privacy Policy' : 'Terms and Conditions';
+            document.getElementById('authLegalBody').innerHTML = privacy
+                ? '<p>Golden Eagle uses account, contact, and activity information to provide sign-in, marketplace, chat, order, and safety features. Do not share passwords, verification codes, payment credentials, or other sensitive information with other users.</p><p>Some features use Firebase and approved service providers to deliver authentication, storage, notifications, and checkout. You can request profile updates or account deletion through the support channel in the app.</p>'
+                : '<p>By creating or using a Golden Eagle account, you agree to provide accurate information and use the platform lawfully. Fraud, impersonation, duplicate spam, copyright infringement, harassment, and attempts to bypass protected transactions are prohibited.</p><p>Users are responsible for their listings and submitted content. Golden Eagle may restrict or remove content and accounts that violate platform rules or applicable law.</p>';
+            const modal = document.getElementById('authLegalModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeAuthLegalInfo() {
+            const modal = document.getElementById('authLegalModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function socialAuthErrorMessage(error) {
+            const messages = {
+                'auth/popup-blocked': 'Your browser blocked the sign-in window. Allow pop-ups and try again.',
+                'auth/popup-closed-by-user': 'Sign-in was cancelled.',
+                'auth/operation-not-allowed': 'This sign-in provider is not enabled in Firebase Console yet.',
+                'auth/unauthorized-domain': 'This domain is not authorized for this social sign-in provider.',
+                'auth/account-exists-with-different-credential':
+                    'An account already exists with this email using a different sign-in method.'
+            };
+            return messages[error?.code] || error?.message ||
+                'Social sign-in could not continue. Please try again.';
+        }
+
+        async function syncSocialAuthProfile(user) {
+            const ref = firebaseFirestore.collection('users').doc(user.uid);
+            const snapshot = await ref.get();
+            const name = String(user.displayName || user.email?.split('@')[0] ||
+                user.phoneNumber || 'Marketplace User').trim().slice(0, 120);
+            if (!snapshot.exists) {
+                await ref.set({
+                    uid: user.uid,
+                    name,
+                    role: 'Buyer',
+                    ...getAccountProfileFields(),
+                    createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                saveAccountProfile(user.uid, {
+                    uid: user.uid,
+                    name,
+                    role: 'Buyer',
+                    photoURL: String(user.photoURL || '')
+                });
+                return { created: true, name };
+            }
+            const profile = snapshot.data() || {};
+            const updates = {};
+            if (!profile.name && name) updates.name = name;
+            if (Object.keys(updates).length) {
+                updates.updatedAt = firebase.firestore.FieldValue.serverTimestamp();
+                await ref.set(updates, { merge: true });
+            }
+            return { created: false, name: profile.name || name };
+        }
+
+        async function signInWithSocialProvider(providerName) {
+            const status = document.getElementById('authStatusMessage');
+            const agreement = document.getElementById('authTermsAgreement');
+            if (!agreement.checked) {
+                document.getElementById('authTermsError').classList.remove('hidden');
+                agreement.focus();
+                return;
+            }
+            document.getElementById('authTermsError').classList.add('hidden');
+            document.getElementById('authErrorMessage').classList.add('hidden');
+            status.textContent = 'Opening secure sign-in…';
+            status.classList.remove('hidden');
+            const provider = providerName === 'apple'
+                ? new firebase.auth.OAuthProvider('apple.com')
+                : new firebase.auth.GoogleAuthProvider();
+            if (providerName === 'google') provider.addScope('email');
+            if (providerName === 'apple') {
+                provider.addScope('email');
+                provider.addScope('name');
+            }
+            try {
+                if (!await authPersistenceReady) {
+                    throw new Error('Sign-in could not save your session. Enable browser storage and try again.');
+                }
+                let result;
+                try {
+                    result = await firebaseAuth.signInWithPopup(provider);
+                } catch (popupError) {
+                    if (![
+                        'auth/popup-blocked',
+                        'auth/operation-not-supported-in-this-environment',
+                        'auth/web-storage-unsupported'
+                    ].includes(popupError?.code)) throw popupError;
+                    await firebaseAuth.signInWithRedirect(provider);
+                    return;
+                }
+                const isNewUser = result.additionalUserInfo?.isNewUser === true;
+                if (isNewUser && !agreement.checked) {
+                    await firebaseAuth.signOut();
+                    const termsError = document.getElementById('authTermsError');
+                    termsError.textContent =
+                        'This creates a new account. Tick the agreement box, then try again.';
+                    termsError.classList.remove('hidden');
+                    return;
+                }
+                const profile = await syncSocialAuthProfile(result.user);
+                saveAccountProfile(result.user.uid, {
+                    uid: result.user.uid,
+                    name: profile.name,
+                    role: 'Buyer',
+                    photoURL: String(result.user.photoURL || '')
+                });
+                closeAuthModal();
+                showToast(profile.created
+                    ? 'Account created and signed in securely.'
+                    : 'You are signed in to Golden Eagle.', 'success');
+            } catch (error) {
+                console.error(`${providerName} sign-in failed.`, error);
+                showAuthError(socialAuthErrorMessage(error));
+            } finally {
+                status.classList.add('hidden');
+            }
         }
 
         function setAuthMethod(method) {
@@ -13847,6 +14012,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             event.preventDefault();
             const submitButton = document.getElementById('authSubmitBtn');
             if (submitButton.disabled) return;
+            if (currentAuthTab === 'register' &&
+                !document.getElementById('authTermsAgreement').checked) {
+                const termsError = document.getElementById('authTermsError');
+                termsError.classList.remove('hidden');
+                document.getElementById('authTermsAgreement').focus();
+                return;
+            }
+            document.getElementById('authTermsError').classList.add('hidden');
             submitButton.disabled = true;
             const status = document.getElementById('authStatusMessage');
             status.textContent = currentAuthMethod === 'phone'
@@ -13946,6 +14119,13 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         async function sendPhoneCode(resend = false) {
             document.getElementById('authErrorMessage').classList.add('hidden');
+            if (currentAuthTab === 'register' &&
+                !document.getElementById('authTermsAgreement').checked) {
+                document.getElementById('authTermsError').classList.remove('hidden');
+                document.getElementById('authTermsAgreement').focus();
+                return;
+            }
+            document.getElementById('authTermsError').classList.add('hidden');
             if (window.location.protocol !== 'http:' && window.location.protocol !== 'https:') {
                 showAuthError('Phone verification requires the app to be served from localhost or HTTPS. Open it through a local web server or your deployed HTTPS website, then authorize that domain in Firebase Console.');
                 return;
