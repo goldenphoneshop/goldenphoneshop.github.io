@@ -494,6 +494,7 @@
 
     const openAuth = () => { authModal.hidden = false; };
     const closeAuthModal = () => { authModal.hidden = true; };
+    let footballProfilePhotoRevision = 0;
     function renderFootballAccountChip(name = "", photoUrl = "") {
       accountButton.classList.toggle("account-user-chip", Boolean(currentUser));
       if (!currentUser) {
@@ -507,7 +508,7 @@
         : "";
       accountButton.innerHTML =
         `<span class="account-user-avatar">${safePhotoUrl
-          ? `<img alt="" src="${escapeHtml(safePhotoUrl)}" referrerpolicy="no-referrer">`
+          ? `<img alt="Profile" src="${escapeHtml(safePhotoUrl)}" style="width:100%;height:100%;object-fit:cover">`
           : escapeHtml(initial)
         }</span><span class="account-user-name">${escapeHtml(displayName)}</span>`;
       accountButton.title = displayName;
@@ -517,6 +518,20 @@
       };
     }
     async function resolveFootballProfilePhoto(user, data = {}) {
+      const directUrl = [
+        data.photoURL,
+        data.photoUrl,
+        data.avatarUrl,
+        data.avatarURL,
+        data.profilePhotoUrl,
+        data.profilePhotoURL,
+        data.profilePicture,
+        data.profileImage,
+        data.avatar,
+        user?.photoURL
+      ].map(value => String(value || "").trim()).find(value =>
+        /^https:\/\//i.test(value)
+      );
       const storagePath = [
         data.profilePhotoPath,
         data.photoURL,
@@ -531,27 +546,16 @@
       ].map(value => String(value || "").trim()).find(value =>
         value && !/^https?:\/\//i.test(value)
       );
+      if (directUrl) return directUrl;
       if (storagePath && user?.uid) {
         try {
           const cleanPath = storagePath.replace(/^gs:\/\/[^/]+\//, "");
           return await storage.ref(cleanPath).getDownloadURL();
         } catch (error) {
           console.warn("Football header profile photo could not load.", error);
+          return "";
         }
       }
-      const directUrl = [
-        data.photoURL,
-        data.photoUrl,
-        data.avatarUrl,
-        data.avatarURL,
-        data.avatar,
-        data.profilePhotoUrl,
-        data.profilePhotoURL,
-        data.profilePicture,
-        data.profileImage,
-        user?.photoURL
-      ].find(value => /^https:\/\//i.test(String(value || "").trim()));
-      if (directUrl) return String(directUrl).trim();
       return "";
     }
     closeAuth.onclick = closeAuthModal;
@@ -568,6 +572,7 @@
       } catch (error) { authStatus.textContent = error.message; }
     };
     auth.onAuthStateChanged(async user => {
+      footballProfilePhotoRevision += 1;
       currentAuthUser = user || null;
       currentUser = user && (!user.email || user.emailVerified) ? user : null;
       isFootballUserVerified = Boolean(currentUser && (
@@ -588,6 +593,7 @@
         const uid = currentUser.uid;
         footballProfileUnsubscribe = db.collection("users").doc(uid)
           .onSnapshot(async snapshot => {
+            const snapshotRevision = ++footballProfilePhotoRevision;
             if (currentUser?.uid !== uid) return;
             const data = snapshot.data() || {};
             isFootballUserVerified = Boolean(currentUser && (
@@ -602,7 +608,8 @@
               currentUser,
               data
             );
-            if (currentUser?.uid !== uid) return;
+            if (currentUser?.uid !== uid ||
+                snapshotRevision !== footballProfilePhotoRevision) return;
             renderFootballAccountChip(currentProfileName, profilePhotoUrl);
             if (activeStageTab === "channels") {
               subscribeFootballChannels();

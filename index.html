@@ -223,6 +223,16 @@
         }
     </script>
     <style>
+        #productMediaPreview.hidden,
+        #productCropEditor.hidden,
+        #productEmojiSheet.hidden,
+        #productPreviewMusicSheet.hidden,
+        #musicCropper.hidden,
+        #postMediaEditor.hidden,
+        #publishProgressOverlay.hidden {
+            display: none !important;
+            pointer-events: none !important;
+        }
         #musicCropperStart, #musicCropperEnd { pointer-events: none; }
         #musicCropperStart::-webkit-slider-thumb, #musicCropperEnd::-webkit-slider-thumb { pointer-events: auto; }
         #musicCropperStart::-moz-range-thumb, #musicCropperEnd::-moz-range-thumb { pointer-events: auto; }
@@ -1520,7 +1530,7 @@
     </div>
 
     <div id="publishProgressOverlay" class="pointer-events-none fixed bottom-20 right-3 z-[180] hidden sm:bottom-5 sm:right-5" role="status" aria-live="polite" aria-atomic="true">
-        <div class="pointer-events-auto w-44 rounded-2xl border border-gold/45 bg-[#111318]/95 p-3 shadow-2xl backdrop-blur">
+        <div class="pointer-events-none w-44 rounded-2xl border border-gold/45 bg-[#111318]/95 p-3 shadow-2xl backdrop-blur">
             <div class="flex items-center justify-between gap-3">
                 <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-gray-300">Publishing</p>
                 <div id="publishProgressValue" class="text-lg font-black tabular-nums text-gold">1%</div>
@@ -3433,6 +3443,9 @@
         let postEditorProductSnapshot = null;
         let postEditorMediaOverlays = null;
         let postEditorReturnScroll = { x: 0, y: 0 };
+        const editorOwnedObjectUrls = new Set();
+        let editorPublishTimeoutId = 0;
+        let editorPublishing = false;
         let productVideoFilmstripGeneration = 0;
         let publishProgressNumber = 0;
         let publishProgressTimer = 0;
@@ -3478,6 +3491,7 @@
             publishProgressActive = true;
             publishProgressNumber = Math.max(0, Number(initialValue) - 1);
             const overlay = document.getElementById('publishProgressOverlay');
+            overlay.style.pointerEvents = 'none';
             overlay.classList.remove('hidden');
             overlay.classList.add('block');
             setPublishProgress(initialValue);
@@ -3503,6 +3517,7 @@
             const overlay = document.getElementById('publishProgressOverlay');
             overlay.classList.add('hidden');
             overlay.classList.remove('block');
+            overlay.style.pointerEvents = 'none';
             publishProgressActive = false;
         }
 
@@ -3513,6 +3528,27 @@
             const overlay = document.getElementById('publishProgressOverlay');
             overlay.classList.add('hidden');
             overlay.classList.remove('block');
+            overlay.style.pointerEvents = 'none';
+        }
+
+        function trackEditorObjectUrl(url) {
+            if (typeof url === 'string' && url.startsWith('blob:')) {
+                editorOwnedObjectUrls.add(url);
+            }
+            return url;
+        }
+
+        function revokeEditorObjectUrl(url) {
+            if (!url) return;
+            URL.revokeObjectURL(url);
+            editorOwnedObjectUrls.delete(url);
+        }
+
+        function revokeAllEditorObjectUrls() {
+            [...editorOwnedObjectUrls].forEach(revokeEditorObjectUrl);
+            postEditorUrls = [];
+            productPreviewThumbnailUrls.clear();
+            productMediaPreviewUrl = '';
         }
 
         function publishQueueDb() {
@@ -3728,7 +3764,26 @@
                     Math.max(0, Math.min(1, ratio)) * (uploadEnd - uploadStart));
                 void updateActivePublishJob(publishProgressNumber);
             });
-            await task;
+            await new Promise((resolve, reject) => {
+                let settled = false;
+                const timeout = window.setTimeout(() => {
+                    if (settled) return;
+                    settled = true;
+                    task.cancel();
+                    reject(new Error('Upload timed out. Check your connection and try publishing again.'));
+                }, 90000);
+                task.then(() => {
+                    if (settled) return;
+                    settled = true;
+                    window.clearTimeout(timeout);
+                    resolve();
+                }, error => {
+                    if (settled) return;
+                    settled = true;
+                    window.clearTimeout(timeout);
+                    reject(error);
+                });
+            });
             holdPublishProgress(uploadEnd);
             await updateActivePublishJob(publishProgressNumber);
         }
@@ -3886,6 +3941,11 @@
             });
             window.addEventListener('pagehide', () => {
                 stopAllEditorMusic();
+                cancelPublishProgress();
+                window.clearTimeout(editorPublishTimeoutId);
+                editorPublishTimeoutId = 0;
+                editorPublishing = false;
+                revokeAllEditorObjectUrls();
                 goldenCalls.stop();
                 markPresenceInactive();
                 clearAllCommunityCommentVoices();
@@ -6979,13 +7039,23 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             stopAllEditorMusic();
             document.getElementById('postMediaEditor').classList.add('hidden');
             document.getElementById('postMediaEditor').classList.remove('flex');
-            postEditorUrls.forEach(url => URL.revokeObjectURL(url));
+            postEditorUrls.forEach(revokeEditorObjectUrl);
             postEditorUrls = [];
+            if (productMediaPreviewUrl) {
+                revokeEditorObjectUrl(productMediaPreviewUrl);
+                productMediaPreviewUrl = '';
+            }
+            productPreviewThumbnailUrls.forEach(revokeEditorObjectUrl);
+            productPreviewThumbnailUrls.clear();
             postSourceKind = postEditorKind;
         }
 
         function exitMediaEditor() {
             stopAllEditorMusic();
+            cancelPublishProgress();
+            window.clearTimeout(editorPublishTimeoutId);
+            editorPublishTimeoutId = 0;
+            editorPublishing = false;
             if (!postEditorKind || postEditorKind === 'product') {
                 closeProductMediaPreview();
                 return;
@@ -7001,10 +7071,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             productMediaOverlays.clear();
             editorVideoTrimState = { videoStartSec: 0, videoEndSec: 0 };
             if (productMediaPreviewUrl) {
-                URL.revokeObjectURL(productMediaPreviewUrl);
+                revokeEditorObjectUrl(productMediaPreviewUrl);
                 productMediaPreviewUrl = '';
             }
-            productPreviewThumbnailUrls.forEach(url => URL.revokeObjectURL(url));
+            productPreviewThumbnailUrls.forEach(revokeEditorObjectUrl);
             productPreviewThumbnailUrls.clear();
             document.getElementById('postEditorStage').replaceChildren();
             document.getElementById('postEditorThumbnails').replaceChildren();
@@ -7029,6 +7099,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             preview.classList.remove('flex');
             closePostMediaEditor();
             restoreProductEditorDraft();
+            revokeAllEditorObjectUrls();
             postEditorKind = '';
             const { x, y } = postEditorReturnScroll;
             requestAnimationFrame(() => window.scrollTo(x, y));
@@ -7051,13 +7122,13 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         function renderPostEditorMedia() {
             const stage = document.getElementById('postEditorStage');
             const strip = document.getElementById('postEditorThumbnails');
-            postEditorUrls.forEach(url => URL.revokeObjectURL(url));
+            postEditorUrls.forEach(revokeEditorObjectUrl);
             postEditorUrls = [];
             stage.replaceChildren();
             strip.replaceChildren();
             const file = postEditorFiles[postEditorIndex];
             if (!file) return;
-            const activeUrl = URL.createObjectURL(file);
+            const activeUrl = trackEditorObjectUrl(URL.createObjectURL(file));
             postEditorUrls.push(activeUrl);
             const active = document.createElement(file.type.startsWith('video/') ? 'video' : 'img');
             active.src = activeUrl;
@@ -7071,7 +7142,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             postEditorFiles.forEach((item, index) => {
                 const wrap = document.createElement('div');
                 wrap.className = `relative h-16 w-14 flex-shrink-0 overflow-hidden rounded-lg border-2 ${index === postEditorIndex ? 'border-gold' : 'border-white/10'}`;
-                const url = URL.createObjectURL(item);
+                const url = trackEditorObjectUrl(URL.createObjectURL(item));
                 postEditorUrls.push(url);
                 const button = document.createElement('button');
                 button.type = 'button';
@@ -7106,7 +7177,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         editorVideoTrimState = { videoStartSec: 0, videoEndSec: 0 };
                         if (postEditorFiles.length) renderPostEditorMedia();
                         else {
-                            postEditorUrls.forEach(url => URL.revokeObjectURL(url));
+                            postEditorUrls.forEach(revokeEditorObjectUrl);
                             postEditorUrls = [];
                             stage.replaceChildren();
                             strip.replaceChildren();
@@ -7158,10 +7229,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 musicVideoSync.get(getActiveEditorVideo())?.destroy?.();
             }
             if (productMediaPreviewUrl) {
-                URL.revokeObjectURL(productMediaPreviewUrl);
+                revokeEditorObjectUrl(productMediaPreviewUrl);
                 productMediaPreviewUrl = '';
             }
-            productPreviewThumbnailUrls.forEach(url => URL.revokeObjectURL(url));
+            productPreviewThumbnailUrls.forEach(revokeEditorObjectUrl);
             productPreviewThumbnailUrls.clear();
             files.splice(index, 1);
             postEditorFiles = files.slice();
@@ -7200,11 +7271,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('productMusicStickerLayer').replaceChildren();
             document.getElementById('productVideoTrimmer').classList.add('hidden');
             document.getElementById('productVideoFrames').replaceChildren();
-            productPreviewThumbnailUrls.forEach(url => URL.revokeObjectURL(url));
+            productPreviewThumbnailUrls.forEach(revokeEditorObjectUrl);
             productPreviewThumbnailUrls.clear();
             document.getElementById('productPreviewThumbnailStrip').replaceChildren();
             if (productMediaPreviewUrl) {
-                URL.revokeObjectURL(productMediaPreviewUrl);
+                revokeEditorObjectUrl(productMediaPreviewUrl);
                 productMediaPreviewUrl = '';
             }
             productMediaPreviewIndex = -1;
@@ -7440,10 +7511,6 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     musicVideoSync.get(video)?.destroy?.();
                     video.pause();
                 });
-            if (deviceMusicPreviewUrl) {
-                URL.revokeObjectURL(deviceMusicPreviewUrl);
-                deviceMusicPreviewUrl = null;
-            }
             document.getElementById('productMusicUploadPreview')?.classList.add('hidden');
             const uploadInput = document.getElementById('productMusicUploadInput');
             if (uploadInput) uploadInput.value = '';
@@ -7492,42 +7559,66 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         async function publishPostMediaEditor() {
+            if (editorPublishing) return;
             stopAllEditorMusic();
-            const caption = document.getElementById('postEditorCaption').value.trim();
-            const files = postEditorFiles.slice();
-            if (!activePublishJob) {
-                await enqueuePublishJob(postEditorKind, files, caption, postEditorKind === 'group'
-                    ? {
-                        groupId: selectedCommunityGroup?.id,
-                        groupName: selectedCommunityGroup?.name,
-                        groupPhotoURL: selectedCommunityGroup?.groupPhotoURL || ''
-                    } : {});
+            editorPublishing = true;
+            window.clearTimeout(editorPublishTimeoutId);
+            editorPublishTimeoutId = window.setTimeout(() => {
+                cancelPublishProgress();
+                editorPublishing = false;
+                const status = document.getElementById('postEditorStatus');
+                if (status) status.textContent =
+                    'Publishing timed out. Your draft remains queued; reconnect and retry.';
+            }, 120000);
+            try {
+                const caption = document.getElementById('postEditorCaption').value.trim();
+                const files = postEditorFiles.slice();
+                if (!activePublishJob) {
+                    await enqueuePublishJob(postEditorKind, files, caption, postEditorKind === 'group'
+                        ? {
+                            groupId: selectedCommunityGroup?.id,
+                            groupName: selectedCommunityGroup?.name,
+                            groupPhotoURL: selectedCommunityGroup?.groupPhotoURL || ''
+                        } : {});
+                }
+                document.getElementById('postEditorStatus').textContent = '';
+                if (postEditorKind === 'community') {
+                    document.getElementById('communityPostCaption').value = caption;
+                    selectedCommunityMediaFiles = postEditorFiles.slice();
+                    closePostMediaEditor();
+                    await submitCommunityPost({ preventDefault() {} });
+                } else if (postEditorKind === 'group') {
+                    document.getElementById('communityGroupPostText').value = caption;
+                    const transfer = new DataTransfer();
+                    postEditorFiles.forEach(file => transfer.items.add(file));
+                    document.getElementById('communityGroupPostMedia').files = transfer.files;
+                    closePostMediaEditor();
+                    await publishCommunityGroupPost();
+                } else {
+                    document.getElementById('storyCaptionInput').value = caption;
+                    const transfer = new DataTransfer();
+                    postEditorFiles.forEach(file => transfer.items.add(file));
+                    document.getElementById('storyMediaInput').files = transfer.files;
+                    closePostMediaEditor();
+                    await publishUserStory({ preventDefault() {} });
+                }
+            } catch (error) {
+                cancelPublishProgress();
+                const message = error?.message || 'Publishing failed. Please retry.';
+                document.getElementById('postEditorStatus').textContent = message;
+                showToast(message, 'error');
+            } finally {
+                window.clearTimeout(editorPublishTimeoutId);
+                editorPublishTimeoutId = 0;
+                editorPublishing = false;
+                cancelPublishProgress();
+                stopAllEditorMusic();
+                revokeAllEditorObjectUrls();
             }
-            document.getElementById('postEditorStatus').textContent = '';
-            if (postEditorKind === 'community') {
-                document.getElementById('communityPostCaption').value = caption;
-                selectedCommunityMediaFiles = postEditorFiles.slice();
-                closePostMediaEditor();
-                await submitCommunityPost({ preventDefault() {} });
-            } else if (postEditorKind === 'group') {
-                document.getElementById('communityGroupPostText').value = caption;
-                const transfer = new DataTransfer();
-                postEditorFiles.forEach(file => transfer.items.add(file));
-                document.getElementById('communityGroupPostMedia').files = transfer.files;
-                closePostMediaEditor();
-                await publishCommunityGroupPost();
-            } else {
-                document.getElementById('storyCaptionInput').value = caption;
-                const transfer = new DataTransfer();
-                postEditorFiles.forEach(file => transfer.items.add(file));
-                document.getElementById('storyMediaInput').files = transfer.files;
-                closePostMediaEditor();
-                await publishUserStory({ preventDefault() {} });
-            }
-            stopPostEditorAttachedAudio();
         }
 
         async function publishCommunityGroupPost() {
+            stopAllEditorMusic();
             if (!activePublishJob &&
                 selectedCommunityGroupMembership?.status !== 'approved') {
                 return showToast('Only approved group members can publish posts.', 'error');
@@ -11077,6 +11168,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         async function publishUserStory(event) {
             event.preventDefault();
+            stopAllEditorMusic();
             if (!currentUser) return openAuthModal('signin');
             const file = document.getElementById('storyMediaInput').files[0];
             const status = document.getElementById('storyComposerStatus');
@@ -15196,6 +15288,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         async function submitCommunityPost(event) {
             event.preventDefault();
+            stopAllEditorMusic();
             if (!currentUser || !firebaseAuth.currentUser || communityPostSubmitting) {
                 showToast('Sign in again before publishing a post.', 'error');
                 return;
@@ -15537,11 +15630,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (postEditorKind && postEditorKind !== 'product') {
                 postEditorIndex = index;
             }
-            if (productMediaPreviewUrl) URL.revokeObjectURL(productMediaPreviewUrl);
+            if (productMediaPreviewUrl) revokeEditorObjectUrl(productMediaPreviewUrl);
             productMediaPreviewIndex = index;
             productMediaCropMode = 0;
             productMediaStickerMode = 0;
-            productMediaPreviewUrl = URL.createObjectURL(file);
+            productMediaPreviewUrl = trackEditorObjectUrl(URL.createObjectURL(file));
             const stage = document.getElementById('productMediaPreviewStage');
             stage.querySelectorAll('img, video').forEach(node => node.remove());
             const filmstripGeneration = ++productVideoFilmstripGeneration;
@@ -15804,8 +15897,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             preview.classList.remove('flex');
             const media = document.querySelector('#productMediaPreviewStage video');
             if (media) media.pause();
-            if (productMediaPreviewUrl) URL.revokeObjectURL(productMediaPreviewUrl);
+            if (productMediaPreviewUrl) revokeEditorObjectUrl(productMediaPreviewUrl);
             productMediaPreviewUrl = '';
+            productPreviewThumbnailUrls.forEach(revokeEditorObjectUrl);
+            productPreviewThumbnailUrls.clear();
             renderProductMediaSelection();
         }
 
@@ -16059,7 +16154,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 audio.load();
             }
             if (deviceMusicPreviewUrl) {
-                URL.revokeObjectURL(deviceMusicPreviewUrl);
+                revokeEditorObjectUrl(deviceMusicPreviewUrl);
                 deviceMusicPreviewUrl = null;
             }
             const preview = document.getElementById('productMusicUploadPreview');
@@ -16126,7 +16221,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             picker.dispatchEvent(new Event('change', { bubbles: true }));
 
             clearDeviceAudioPreview();
-            deviceMusicPreviewUrl = URL.createObjectURL(selectedFile);
+            deviceMusicPreviewUrl = trackEditorObjectUrl(URL.createObjectURL(selectedFile));
             const previewAudio = document.getElementById('productMusicDevicePreview');
             previewAudio.src = deviceMusicPreviewUrl;
             document.getElementById('productMusicUploadName').textContent = file.name;
@@ -16304,14 +16399,17 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         function closeMusicCropper() {
             stopAllEditorMusic();
+            musicCropperTrack = null;
             document.getElementById('musicCropper').classList.add('hidden');
             document.getElementById('musicCropper').classList.remove('flex');
+            document.getElementById('musicCropperMediaBackground').replaceChildren();
             document.querySelector('#musicCropperPlay i').className = 'fa-solid fa-play';
         }
 
         function removeMusicFromCropper() {
             stopAllEditorMusic();
             closeMusicCropper();
+            clearDeviceAudioPreview();
             postEditorMusicTrack = null;
             editorMusicPreviewTrack = null;
             const picker = document.getElementById(postEditorMusicPickerId());
@@ -16987,13 +17085,13 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         function renderProductPreviewThumbnails() {
             const strip = document.getElementById('productPreviewThumbnailStrip');
             if (!strip) return;
-            productPreviewThumbnailUrls.forEach(url => URL.revokeObjectURL(url));
+            productPreviewThumbnailUrls.forEach(revokeEditorObjectUrl);
             productPreviewThumbnailUrls.clear();
             strip.replaceChildren();
             selectedProductMediaFiles.forEach((file, index) => {
                 const item = document.createElement('div');
                 item.className = `relative h-16 w-14 flex-shrink-0 overflow-hidden rounded-lg border-2 ${index === productMediaPreviewIndex ? 'border-gold' : 'border-white/10'}`;
-                const url = URL.createObjectURL(file);
+                const url = trackEditorObjectUrl(URL.createObjectURL(file));
                 productPreviewThumbnailUrls.add(url);
                 const button = document.createElement('button');
                 button.type = 'button';
