@@ -498,9 +498,12 @@
       }
       const displayName = String(name || "Account").trim() || "Account";
       const initial = displayName.charAt(0).toUpperCase();
+      const safePhotoUrl = /^https:\/\//i.test(String(photoUrl || "").trim())
+        ? String(photoUrl).trim()
+        : "";
       accountButton.innerHTML =
-        `<span class="account-user-avatar">${photoUrl
-          ? `<img alt="" src="${escapeHtml(photoUrl)}" referrerpolicy="no-referrer">`
+        `<span class="account-user-avatar">${safePhotoUrl
+          ? `<img alt="" src="${escapeHtml(safePhotoUrl)}" referrerpolicy="no-referrer">`
           : escapeHtml(initial)
         }</span><span class="account-user-name">${escapeHtml(displayName)}</span>`;
       accountButton.title = displayName;
@@ -508,6 +511,33 @@
       if (image) image.onerror = () => {
         image.replaceWith(document.createTextNode(initial));
       };
+    }
+    async function resolveFootballProfilePhoto(user, data = {}) {
+      const directUrl = [
+        data.photoURL,
+        data.photoUrl,
+        data.profilePhotoUrl,
+        data.profilePhotoURL,
+        user?.photoURL
+      ].find(value => /^https:\/\//i.test(String(value || "").trim()));
+      if (directUrl) return String(directUrl).trim();
+      const storagePath = [
+        data.profilePhotoPath,
+        data.photoURL,
+        data.photoUrl,
+        data.profilePhotoUrl,
+        data.profilePhotoURL
+      ].map(value => String(value || "").trim()).find(value =>
+        value && !/^https?:\/\//i.test(value)
+      );
+      if (!storagePath || !user?.uid) return "";
+      try {
+        const cleanPath = storagePath.replace(/^gs:\/\/[^/]+\//, "");
+        return await storage.ref(cleanPath).getDownloadURL();
+      } catch (error) {
+        console.warn("Football header profile photo could not load.", error);
+        return "";
+      }
     }
     closeAuth.onclick = closeAuthModal;
     authForm.addEventListener("submit", async event => {
@@ -538,15 +568,7 @@
         const profile = await db.collection("users").doc(currentUser.uid).get();
         const data = profile.data() || {};
         currentProfileName = data.name || currentUser.displayName || currentUser.email || "Member";
-        let profilePhotoUrl = data.photoURL || currentUser.photoURL || "";
-        const profilePhotoPath = String(data.profilePhotoPath || "");
-        if (profilePhotoPath.startsWith(`profile-photos/${currentUser.uid}/`)) {
-          try {
-            profilePhotoUrl = await storage.ref(profilePhotoPath).getDownloadURL();
-          } catch (error) {
-            console.warn("Football header profile photo could not load.", error);
-          }
-        }
+        const profilePhotoUrl = await resolveFootballProfilePhoto(currentUser, data);
         if (currentUser?.uid === user?.uid) {
           renderFootballAccountChip(currentProfileName, profilePhotoUrl);
         }
@@ -4044,8 +4066,12 @@
       if (text.length >= 300) return;
       submit.disabled=true;
       try{
+        const authorName = currentProfileName ||
+          currentUser.displayName ||
+          currentUser.email?.split("@")[0] ||
+          "Football member";
         await db.collection("match_chats").doc(String(selectedMatch.id)).collection("messages").add({
-          authorId:currentUser.uid,authorName:currentProfileName,text,createdAt:firebase.firestore.FieldValue.serverTimestamp(),
+          authorId:currentUser.uid,authorName,text,createdAt:firebase.firestore.FieldValue.serverTimestamp(),
           ...(replyTarget ? {replyTo:replyTarget} : {})
         });
         chatMessage.value=""; clearReply();
@@ -4074,8 +4100,12 @@
           const path=`match_voice_notes/${selectedMatch.id}/${currentUser.uid}_${timestamp}.${ext}`;
           const ref=storage.ref(path);
           await ref.put(blob,{contentType:mime});
+          const authorName=currentProfileName||
+            currentUser.displayName||
+            currentUser.email?.split("@")[0]||
+            "Football member";
           await db.collection("match_chats").doc(String(selectedMatch.id)).collection("messages").add({
-            authorId:currentUser.uid,authorName:currentProfileName,text:"",voicePath:path,createdAt:firebase.firestore.FieldValue.serverTimestamp(),
+            authorId:currentUser.uid,authorName,text:"",voicePath:path,createdAt:firebase.firestore.FieldValue.serverTimestamp(),
             ...(replyTarget?{replyTo:replyTarget}:{})
           });
           clearReply();
@@ -4118,7 +4148,19 @@
         if(change.type!=="added")return;const emoji=change.doc.data().emoji,node=document.createElement("span");node.className="floating";node.textContent=emoji;node.style.left=`${10+Math.random()*75}%`;node.style.bottom="8%";tvStage.appendChild(node);setTimeout(()=>node.remove(),2500);
       }));
     }
-    async function react(emoji){if(!currentUser)return openAuth();await db.collection("match_reactions").doc(String(selectedMatch.id)).collection("reactions").add({uid:currentUser.uid,emoji,createdAt:firebase.firestore.FieldValue.serverTimestamp()})}
+    async function react(emoji){
+      if(!currentUser)return openAuth();
+      try{
+        await db.collection("match_reactions").doc(String(selectedMatch.id))
+          .collection("reactions").add({
+            uid:currentUser.uid,
+            emoji,
+            createdAt:firebase.firestore.FieldValue.serverTimestamp()
+          });
+      }catch(error){
+        alert(error.message||"The reaction could not be sent.");
+      }
+    }
     function challengeChoiceLabel(choice){return choice==="home"?"Home Win":choice==="away"?"Away Win":"Draw"}
     function challengeStatusLabel(status,settlement){
       status=String(status||"").toUpperCase();

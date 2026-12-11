@@ -427,7 +427,10 @@ service cloud.firestore {
 
     match /match_chats/{matchId}/messages/{messageId} {
       allow read: if true;
-      allow create: if verifiedAccount()
+      allow create: if signedIn()
+        && request.resource.data.keys().hasAll([
+          'authorId', 'authorName', 'text', 'createdAt'
+        ])
         && request.resource.data.keys().hasOnly([
           'authorId', 'authorName', 'text', 'voicePath', 'replyTo', 'createdAt'
         ])
@@ -453,7 +456,7 @@ service cloud.firestore {
             && request.resource.data.replyTo.textPreview is string
             && request.resource.data.replyTo.textPreview.size() <= 120))
         && request.resource.data.createdAt == request.time;
-      allow update: if verifiedAccount()
+      allow update: if signedIn()
         && (request.auth.uid == resource.data.authorId || ownerAdmin())
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'text', 'edited', 'editedAt', 'editedBy'
@@ -464,7 +467,7 @@ service cloud.firestore {
         && request.resource.data.edited == true
         && request.resource.data.editedAt == request.time
         && request.resource.data.editedBy == request.auth.uid;
-      allow delete: if verifiedAccount()
+      allow delete: if signedIn()
         && (request.auth.uid == resource.data.authorId || ownerAdmin());
     }
 
@@ -487,12 +490,18 @@ service cloud.firestore {
 
     match /match_reactions/{matchId}/reactions/{reactionId} {
       allow read: if true;
-      allow create: if verifiedAccount()
+      allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['uid', 'emoji', 'createdAt'])
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.emoji in ['⚽', '🔥', '😱', '👏']
+        && request.resource.data.emoji in ['👍', '❤️', '😂', '😮', '😢', '🔥', '👏', '⚽']
         && request.resource.data.createdAt == request.time;
-      allow update, delete: if false;
+      allow update: if signedIn()
+        && request.auth.uid == resource.data.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['emoji', 'createdAt'])
+        && request.resource.data.emoji in ['👍', '❤️', '😂', '😮', '😢', '🔥', '👏', '⚽']
+        && request.resource.data.createdAt == request.time;
+      allow delete: if signedIn()
+        && request.auth.uid == resource.data.uid;
     }
 
     match /match_reports/{reportId} {
