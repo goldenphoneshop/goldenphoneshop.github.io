@@ -516,7 +516,7 @@
       const safePhotoUrl = candidates[0] || "";
       accountButton.innerHTML =
         `<span class="account-user-avatar">${safePhotoUrl
-          ? `<img alt="Profile" src="${escapeHtml(safePhotoUrl)}" style="width:100%;height:100%;object-fit:cover">`
+          ? `<img alt="Profile" src="${escapeHtml(safePhotoUrl)}" referrerpolicy="no-referrer" decoding="async" style="display:block;width:100%;height:100%;object-fit:cover">`
           : escapeHtml(initial)
         }</span><span class="account-user-name">${escapeHtml(displayName)}</span>`;
       accountButton.title = displayName;
@@ -535,7 +535,23 @@
       }
     }
     async function resolveFootballProfilePhoto(user, data = {}) {
+      let cachedProfile = {};
+      try {
+        cachedProfile = JSON.parse(
+          localStorage.getItem(`goldenEagle_profile_${user?.uid || ""}`) || "{}"
+        ) || {};
+      } catch (error) {
+        cachedProfile = {};
+      }
       const directUrls = [
+        cachedProfile.photoURL,
+        cachedProfile.avatarUrl,
+        cachedProfile.avatarURL,
+        cachedProfile.profilePicture,
+        cachedProfile.profileImage,
+        cachedProfile.profilePhotoUrl,
+        cachedProfile.profilePhotoURL,
+        cachedProfile.avatar,
         data.photoURL,
         data.photoUrl,
         data.avatarUrl,
@@ -544,12 +560,33 @@
         data.profilePhotoURL,
         data.profilePicture,
         data.profileImage,
+        data.profileImageUrl,
+        data.profileImageURL,
+        data.profilePictureUrl,
+        data.profilePic,
+        data.imageURL,
         data.avatar,
-        user?.photoURL
+        user?.photoURL,
+        ...(user?.providerData || []).map(provider => provider?.photoURL)
       ].map(value => String(value || "").trim()).filter(value =>
         /^https:\/\//i.test(value)
       );
+      const firebaseUrlPath = directUrls.map(value => {
+        try {
+          const parsed = new URL(value);
+          const marker = parsed.pathname.indexOf("/o/");
+          return marker >= 0
+            ? decodeURIComponent(parsed.pathname.slice(marker + 3))
+            : "";
+        } catch (error) {
+          return "";
+        }
+      }).find(Boolean);
       const storagePath = [
+        cachedProfile.profilePhotoPath,
+        cachedProfile.avatar,
+        cachedProfile.profilePicture,
+        cachedProfile.profileImage,
         data.profilePhotoPath,
         data.photoURL,
         data.photoUrl,
@@ -559,7 +596,13 @@
         data.profilePhotoUrl,
         data.profilePhotoURL,
         data.profilePicture,
-        data.profileImage
+        data.profileImage,
+        data.profileImageUrl,
+        data.profileImageURL,
+        data.profilePictureUrl,
+        data.profilePic,
+        data.imageURL,
+        firebaseUrlPath
       ].map(value => String(value || "").trim()).find(value =>
         value && !/^https?:\/\//i.test(value)
       );
@@ -625,8 +668,21 @@
       footballProfileUnsubscribe = null;
       renderFootballAccountChip(
         currentUser?.displayName || currentUser?.email?.split("@")[0] || "",
-        [currentUser?.photoURL]
+        [
+          currentUser?.photoURL,
+          ...(currentUser?.providerData || []).map(provider => provider?.photoURL)
+        ]
       );
+      if (currentUser) {
+        const authUid = currentUser.uid;
+        resolveFootballProfilePhoto(currentUser, {}).then(urls => {
+          if (currentUser?.uid !== authUid || !urls.length) return;
+          renderFootballAccountChip(
+            currentUser.displayName || currentUser.email?.split("@")[0] || "Member",
+            urls
+          );
+        });
+      }
       adminHighlightForm.hidden = currentUser?.uid !== OWNER_UID;
       openOfficialVideoComposer.classList.toggle("hidden", !currentAuthUser);
       currentProfileName = "";
@@ -634,6 +690,34 @@
       loadBlockedFootballUsers();
       if (currentUser) {
         const uid = currentUser.uid;
+        try {
+          const cachedProfile = JSON.parse(
+            localStorage.getItem(`goldenEagle_profile_${uid}`) || "{}"
+          ) || {};
+          if (cachedProfile.photoURL || cachedProfile.avatarUrl ||
+              cachedProfile.profilePicture || cachedProfile.profilePhotoPath) {
+            resolveFootballProfilePhoto(currentUser, cachedProfile).then(urls => {
+              if (currentUser?.uid === uid && urls.length) {
+                renderFootballAccountChip(
+                  cachedProfile.name || currentUser.displayName || currentUser.email || "Member",
+                  urls
+                );
+              }
+            });
+          }
+        } catch (error) {}
+        db.collection("users").doc(uid).get().then(async snapshot => {
+          if (!snapshot.exists || currentUser?.uid !== uid) return;
+          const data = snapshot.data() || {};
+          const urls = await resolveFootballProfilePhoto(currentUser, data);
+          if (currentUser?.uid !== uid || !urls.length) return;
+          renderFootballAccountChip(
+            data.name || currentUser.displayName || currentUser.email || "Member",
+            urls
+          );
+        }).catch(error => {
+          console.warn("Football profile photo initial read failed.", error);
+        });
         footballProfileUnsubscribe = db.collection("users").doc(uid)
           .onSnapshot(async snapshot => {
             const snapshotRevision = ++footballProfilePhotoRevision;
