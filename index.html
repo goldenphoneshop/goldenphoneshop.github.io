@@ -3615,9 +3615,12 @@
             });
             subscribeActiveStories();
             document.getElementById('postMediaFiles').addEventListener('change', async event => {
+                const previousCount = selectedProductMediaFiles.length;
                 await handleProductMediaSelection(event);
                 if (selectedProductMediaFiles.length) {
-                    openProductMediaPreview(0);
+                    openProductMediaPreview(previousCount
+                        ? selectedProductMediaFiles.length - 1
+                        : 0);
                 }
             });
             document.getElementById('postMediaCamera').addEventListener('change', async event => {
@@ -3630,19 +3633,35 @@
             });
             document.getElementById('communityPostFiles').addEventListener('change', async event => {
                 await handleCommunityMediaSelection(event);
-                if (selectedCommunityMediaFiles.length) openPostMediaEditor('community');
+                if (!selectedCommunityMediaFiles.length) return;
+                if (postEditorKind === 'community' &&
+                    !document.getElementById('productMediaPreview').classList.contains('hidden')) {
+                    openProductMediaPreview(selectedCommunityMediaFiles.length - 1);
+                } else openPostMediaEditor('community');
             });
             document.getElementById('communityPostCamera').addEventListener('change', async event => {
                 await handleCommunityMediaSelection(event);
-                if (selectedCommunityMediaFiles.length) openPostMediaEditor('community');
+                if (!selectedCommunityMediaFiles.length) return;
+                if (postEditorKind === 'community' &&
+                    !document.getElementById('productMediaPreview').classList.contains('hidden')) {
+                    openProductMediaPreview(selectedCommunityMediaFiles.length - 1);
+                } else openPostMediaEditor('community');
             });
             document.getElementById('communityGroupPostMedia').addEventListener('change', event => {
                 const files = Array.from(event.target.files || []);
-                const count = files.length;
+                const editorOpen = postEditorKind === 'group' &&
+                    !document.getElementById('productMediaPreview').classList.contains('hidden');
+                const nextFiles = editorOpen ? [...postEditorFiles, ...files] : files;
+                const count = nextFiles.length;
                 document.getElementById('communityGroupPostStatus').textContent =
                     count ? `${count} media file${count === 1 ? '' : 's'} selected.` : '';
                 event.target.value = '';
-                if (count) {
+                if (!files.length) return;
+                if (editorOpen) {
+                    postEditorFiles = nextFiles;
+                    selectedProductMediaFiles = nextFiles.slice();
+                    openProductMediaPreview(nextFiles.length - 1);
+                } else {
                     resetMusicTimingForNewMedia(postEditorMusicTrack);
                     resetMusicTimingForNewMedia(editorMusicPreviewTrack);
                     openPostMediaEditor('group', files);
@@ -3650,9 +3669,16 @@
             });
             document.getElementById('communityGroupPostCamera').addEventListener('change', event => {
                 const files = Array.from(event.target.files || []);
-                const count = files.length;
+                const editorOpen = postEditorKind === 'group' &&
+                    !document.getElementById('productMediaPreview').classList.contains('hidden');
+                const nextFiles = editorOpen ? [...postEditorFiles, ...files] : files;
                 event.target.value = '';
-                if (count) openPostMediaEditor('group', files);
+                if (!files.length) return;
+                if (editorOpen) {
+                    postEditorFiles = nextFiles;
+                    selectedProductMediaFiles = nextFiles.slice();
+                    openProductMediaPreview(nextFiles.length - 1);
+                } else openPostMediaEditor('group', files);
             });
             [
                 'storyMusicPicker',
@@ -10526,6 +10552,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const file = event.target.files[0];
             const preview = document.getElementById('storyComposerPreview');
             const status = document.getElementById('storyComposerStatus');
+            const editorOpen = postEditorKind === 'story' &&
+                !document.getElementById('productMediaPreview').classList.contains('hidden');
             preview.replaceChildren();
             status.classList.add('hidden');
             if (storyPreviewUrl) URL.revokeObjectURL(storyPreviewUrl);
@@ -10558,7 +10586,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 thumbMedia.className = 'h-full w-full object-cover';
                 tile.appendChild(thumbMedia);
                 thumb.appendChild(tile);
-                openPostMediaEditor('story', [file]);
+                if (editorOpen) {
+                    postEditorFiles = [...postEditorFiles, file];
+                    selectedProductMediaFiles = postEditorFiles.slice();
+                    openProductMediaPreview(postEditorFiles.length - 1);
+                } else openPostMediaEditor('story', [file]);
                 status.classList.add('hidden');
             } catch (error) {
                 const modal = document.getElementById('storyComposerModal');
@@ -14501,13 +14533,18 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         async function handleCommunityMediaSelection(event) {
             const files = Array.from(event.target.files || []);
             event.target.removeAttribute('aria-invalid');
-            const nextFiles = files;
+            const editorOpen = postEditorKind === 'community' &&
+                !document.getElementById('productMediaPreview').classList.contains('hidden');
+            const nextFiles = editorOpen
+                ? [...selectedCommunityMediaFiles, ...files]
+                : files;
             communityMediaObjectUrls.forEach(url => URL.revokeObjectURL(url));
             communityMediaObjectUrls.clear();
-            selectedCommunityMediaFiles = [];
-            editorVideoTrimState = { videoStartSec: 0, videoEndSec: 0 };
-            resetMusicTimingForNewMedia(postEditorMusicTrack);
-            resetMusicTimingForNewMedia(editorMusicPreviewTrack);
+            if (!editorOpen) {
+                editorVideoTrimState = { videoStartSec: 0, videoEndSec: 0 };
+                resetMusicTimingForNewMedia(postEditorMusicTrack);
+                resetMusicTimingForNewMedia(editorMusicPreviewTrack);
+            }
             const images = nextFiles.filter(file => file.type.startsWith('image/'));
             const videos = nextFiles.filter(file => file.type.startsWith('video/'));
             const status = document.getElementById('communityPostStatus');
@@ -14535,6 +14572,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 }
             }
             selectedCommunityMediaFiles = nextFiles;
+            if (editorOpen) {
+                postEditorFiles = nextFiles.slice();
+                selectedProductMediaFiles = nextFiles.slice();
+            }
             event.target.value = '';
             renderCommunityMediaPreview();
             status.textContent = nextFiles.length
@@ -16528,13 +16569,18 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const status = document.getElementById('postMediaStatus');
             const preview = document.getElementById('postMediaPreview');
             if (files.length === 0) return;
-            const nextFiles = files;
+            const editorOpen = (!postEditorKind || postEditorKind === 'product') &&
+                !document.getElementById('productMediaPreview').classList.contains('hidden');
+            const nextFiles = editorOpen
+                ? [...selectedProductMediaFiles, ...files]
+                : files;
             productMediaObjectUrls.forEach(url => URL.revokeObjectURL(url));
             productMediaObjectUrls.clear();
-            selectedProductMediaFiles = [];
-            editorVideoTrimState = { videoStartSec: 0, videoEndSec: 0 };
-            resetMusicTimingForNewMedia(postEditorMusicTrack);
-            resetMusicTimingForNewMedia(editorMusicPreviewTrack);
+            if (!editorOpen) {
+                editorVideoTrimState = { videoStartSec: 0, videoEndSec: 0 };
+                resetMusicTimingForNewMedia(postEditorMusicTrack);
+                resetMusicTimingForNewMedia(editorMusicPreviewTrack);
+            }
 
             const images = nextFiles.filter(file => file.type.startsWith('image/'));
             const videos = nextFiles.filter(file => file.type.startsWith('video/'));
