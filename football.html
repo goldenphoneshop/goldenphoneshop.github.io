@@ -495,7 +495,7 @@
     const openAuth = () => { authModal.hidden = false; };
     const closeAuthModal = () => { authModal.hidden = true; };
     let footballProfilePhotoRevision = 0;
-    function renderFootballAccountChip(name = "", photoUrl = "") {
+    function renderFootballAccountChip(name = "", photoUrls = []) {
       accountButton.classList.toggle("account-user-chip", Boolean(currentUser));
       if (!currentUser) {
         accountButton.textContent = "Sign in";
@@ -503,9 +503,12 @@
       }
       const displayName = String(name || "Account").trim() || "Account";
       const initial = displayName.charAt(0).toUpperCase();
-      const safePhotoUrl = /^https:\/\//i.test(String(photoUrl || "").trim())
-        ? String(photoUrl).trim()
-        : "";
+      const candidates = (Array.isArray(photoUrls) ? photoUrls : [photoUrls])
+        .map(value => String(value || "").trim())
+        .filter((value, index, values) =>
+          /^https:\/\//i.test(value) && values.indexOf(value) === index
+        );
+      const safePhotoUrl = candidates[0] || "";
       accountButton.innerHTML =
         `<span class="account-user-avatar">${safePhotoUrl
           ? `<img alt="Profile" src="${escapeHtml(safePhotoUrl)}" style="width:100%;height:100%;object-fit:cover">`
@@ -513,12 +516,21 @@
         }</span><span class="account-user-name">${escapeHtml(displayName)}</span>`;
       accountButton.title = displayName;
       const image = accountButton.querySelector("img");
-      if (image) image.onerror = () => {
-        image.replaceWith(document.createTextNode(initial));
-      };
+      if (image) {
+        let candidateIndex = 0;
+        image.onerror = () => {
+          candidateIndex += 1;
+          const nextUrl = candidates[candidateIndex];
+          if (nextUrl) {
+            image.src = nextUrl;
+            return;
+          }
+          image.replaceWith(document.createTextNode(initial));
+        };
+      }
     }
     async function resolveFootballProfilePhoto(user, data = {}) {
-      const directUrl = [
+      const directUrls = [
         data.photoURL,
         data.photoUrl,
         data.avatarUrl,
@@ -529,7 +541,7 @@
         data.profileImage,
         data.avatar,
         user?.photoURL
-      ].map(value => String(value || "").trim()).find(value =>
+      ].map(value => String(value || "").trim()).filter(value =>
         /^https:\/\//i.test(value)
       );
       const storagePath = [
@@ -546,17 +558,18 @@
       ].map(value => String(value || "").trim()).find(value =>
         value && !/^https?:\/\//i.test(value)
       );
-      if (directUrl) return directUrl;
+      if (directUrls.length && !storagePath) return [...new Set(directUrls)];
       if (storagePath && user?.uid) {
         try {
           const cleanPath = storagePath.replace(/^gs:\/\/[^/]+\//, "");
-          return await storage.ref(cleanPath).getDownloadURL();
+          const storageUrl = await storage.ref(cleanPath).getDownloadURL();
+          return [...new Set([storageUrl, ...directUrls])];
         } catch (error) {
           console.warn("Football header profile photo could not load.", error);
-          return "";
+          return [...new Set(directUrls)];
         }
       }
-      return "";
+      return [...new Set(directUrls)];
     }
     closeAuth.onclick = closeAuthModal;
     authForm.addEventListener("submit", async event => {
@@ -582,7 +595,7 @@
       footballProfileUnsubscribe = null;
       renderFootballAccountChip(
         currentUser?.displayName || currentUser?.email?.split("@")[0] || "",
-        currentUser?.photoURL || ""
+        [currentUser?.photoURL]
       );
       adminHighlightForm.hidden = currentUser?.uid !== OWNER_UID;
       openOfficialVideoComposer.classList.toggle("hidden", !currentAuthUser);
