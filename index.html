@@ -2118,7 +2118,7 @@
     <div id="productMediaPreview" class="fixed inset-0 z-[115] hidden bg-black" role="dialog" aria-modal="true" aria-label="Product media preview">
         <div class="relative mx-auto flex h-full w-full max-w-3xl flex-col bg-black">
             <header class="absolute left-0 right-0 top-0 z-20 flex items-center justify-between bg-gradient-to-b from-black/90 via-black/45 to-transparent p-3 pb-8">
-                <button type="button" onclick="returnProductMediaToPicker()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-lg text-white" aria-label="Choose a different photo or video"><i class="fa-solid fa-arrow-left"></i></button>
+                <button type="button" onclick="exitMediaEditor()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-lg text-white" aria-label="Exit media editor"><i class="fa-solid fa-xmark"></i></button>
                 <div data-preview-actions class="flex items-center gap-2">
                     <button type="button" onclick="openProductPreviewMusic()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-gold" aria-label="Music and mute original sound"><i class="fa-solid fa-music"></i></button>
                     <button type="button" onclick="openProductCropEditor()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-white" aria-label="Crop and adjust image"><i class="fa-solid fa-crop-simple"></i></button>
@@ -2302,7 +2302,7 @@
     <div id="postMediaEditor" class="fixed inset-0 z-[114] hidden bg-black" role="dialog" aria-modal="true" aria-label="Post media editor">
         <div class="relative mx-auto flex h-full w-full max-w-3xl flex-col bg-black">
             <header class="absolute left-0 right-0 top-0 z-20 flex items-center justify-between bg-gradient-to-b from-black/90 via-black/45 to-transparent p-3 pb-8">
-                <button type="button" onclick="openDirectDeviceMediaPicker()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-white" aria-label="Choose a different photo or video"><i class="fa-solid fa-arrow-left"></i></button>
+                <button type="button" onclick="exitMediaEditor()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-white" aria-label="Exit media editor"><i class="fa-solid fa-xmark"></i></button>
                 <div class="flex items-center gap-2">
                     <button type="button" onclick="openPostEditorMusic()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-gold" aria-label="Music"><i class="fa-solid fa-music"></i></button>
                     <button type="button" onclick="togglePostEditorCrop()" class="grid h-10 w-10 place-items-center rounded-full bg-black/70 text-white" aria-label="Crop"><i class="fa-solid fa-crop-simple"></i></button>
@@ -3252,6 +3252,7 @@
         let postEditorAttachedAudio = null;
         let postEditorProductSnapshot = null;
         let postEditorMediaOverlays = null;
+        let postEditorReturnScroll = { x: 0, y: 0 };
         let productVideoFilmstripGeneration = 0;
         let publishProgressNumber = 0;
         let publishProgressTimer = 0;
@@ -6514,6 +6515,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function openPostMediaEditor(kind, files = null) {
+            postEditorReturnScroll = { x: window.scrollX, y: window.scrollY };
             stopProductMusicPreview();
             editorMusicPreviewTrack = null;
             updateEditorMusicChip();
@@ -6632,6 +6634,57 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             postSourceKind = postEditorKind;
         }
 
+        function exitMediaEditor() {
+            if (!postEditorKind || postEditorKind === 'product') {
+                closeProductMediaPreview();
+                return;
+            }
+            const exitingKind = postEditorKind;
+            stopPostEditorAttachedAudio();
+            stopProductMusicPreview();
+            editorMusicPreviewTrack = null;
+            postEditorMusicTrack = null;
+            postEditorFiles = [];
+            postEditorIndex = -1;
+            selectedProductMediaFiles = [];
+            if (exitingKind === 'community') selectedCommunityMediaFiles = [];
+            productMediaPreviewIndex = -1;
+            productMediaOverlays.clear();
+            editorVideoTrimState = { videoStartSec: 0, videoEndSec: 0 };
+            if (productMediaPreviewUrl) {
+                URL.revokeObjectURL(productMediaPreviewUrl);
+                productMediaPreviewUrl = '';
+            }
+            productPreviewThumbnailUrls.forEach(url => URL.revokeObjectURL(url));
+            productPreviewThumbnailUrls.clear();
+            document.getElementById('postEditorStage').replaceChildren();
+            document.getElementById('postEditorThumbnails').replaceChildren();
+            document.getElementById('productMediaPreviewStage')
+                .querySelectorAll('img,video').forEach(media => media.remove());
+            document.getElementById('productMediaOverlayLayer').replaceChildren();
+            document.getElementById('productMusicStickerLayer').replaceChildren();
+            document.getElementById('productVideoTrimmer').classList.add('hidden');
+            document.getElementById('productPreviewThumbnailStrip').replaceChildren();
+            document.getElementById('productPreviewTitle').value = '';
+            const fileInputs = exitingKind === 'community'
+                ? ['communityPostFiles', 'communityPostCamera']
+                : exitingKind === 'group'
+                    ? ['communityGroupPostMedia', 'communityGroupPostCamera']
+                    : ['storyMediaInput'];
+            fileInputs.forEach(id => {
+                const input = document.getElementById(id);
+                if (input) input.value = '';
+            });
+            const preview = document.getElementById('productMediaPreview');
+            preview.classList.add('hidden');
+            preview.classList.remove('flex');
+            closePostMediaEditor();
+            restoreProductEditorDraft();
+            postEditorKind = '';
+            const { x, y } = postEditorReturnScroll;
+            requestAnimationFrame(() => window.scrollTo(x, y));
+        }
+
         function restoreProductEditorDraft() {
             if (!postEditorProductSnapshot) return;
             selectedProductMediaFiles = postEditorProductSnapshot.files;
@@ -6693,21 +6746,22 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     remove.className = 'absolute right-0 top-0 grid h-5 w-5 place-items-center rounded-full bg-red-600 text-[10px] text-white';
                     remove.textContent = '×';
                     remove.onclick = () => {
-                        if (postEditorFiles.length <= 1) {
-                            openDirectDeviceMediaPicker();
-                            return;
-                        }
                         postEditorFiles.splice(index, 1);
                         selectedProductMediaFiles = postEditorFiles.slice();
                         if (postEditorKind === 'community') {
                             selectedCommunityMediaFiles = postEditorFiles.slice();
                         }
-                        postEditorIndex = Math.max(
-                            0,
-                            Math.min(postEditorIndex, postEditorFiles.length - 1)
-                        );
+                        postEditorIndex = postEditorFiles.length
+                            ? Math.max(0, Math.min(postEditorIndex, postEditorFiles.length - 1))
+                            : -1;
                         editorVideoTrimState = { videoStartSec: 0, videoEndSec: 0 };
-                        renderPostEditorMedia();
+                        if (postEditorFiles.length) renderPostEditorMedia();
+                        else {
+                            postEditorUrls.forEach(url => URL.revokeObjectURL(url));
+                            postEditorUrls = [];
+                            stage.replaceChildren();
+                            strip.replaceChildren();
+                        }
                     };
                     wrap.appendChild(remove);
                 }
@@ -6751,10 +6805,6 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         function removeActiveEditorMediaAt(index) {
             const files = selectedProductMediaFiles;
             if (!Number.isInteger(index) || index < 0 || index >= files.length) return;
-            if (files.length <= 1) {
-                openDirectDeviceMediaPicker();
-                return;
-            }
             if (files[index]?.type?.startsWith('video/')) {
                 musicVideoSync.get(getActiveEditorVideo())?.destroy?.();
             }
@@ -6782,9 +6832,36 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const nextIndex = index < productMediaPreviewIndex
                 ? productMediaPreviewIndex - 1
                 : Math.min(index, files.length - 1);
-            productMediaPreviewIndex = Math.max(0, nextIndex);
+            productMediaPreviewIndex = files.length ? Math.max(0, nextIndex) : -1;
             postEditorIndex = productMediaPreviewIndex;
-            openProductMediaPreview(productMediaPreviewIndex);
+            if (files.length) openProductMediaPreview(productMediaPreviewIndex);
+            else clearActiveEditorPreview();
+        }
+
+        function clearActiveEditorPreview() {
+            stopPostEditorAttachedAudio();
+            stopProductMusicPreview();
+            const stage = document.getElementById('productMediaPreviewStage');
+            stage.querySelectorAll('img,video').forEach(media => {
+                media.pause?.();
+                media.remove();
+            });
+            productMediaOverlays.clear();
+            document.getElementById('productMediaOverlayLayer').replaceChildren();
+            document.getElementById('productMusicStickerLayer').replaceChildren();
+            document.getElementById('productVideoTrimmer').classList.add('hidden');
+            document.getElementById('productVideoFrames').replaceChildren();
+            productPreviewThumbnailUrls.forEach(url => URL.revokeObjectURL(url));
+            productPreviewThumbnailUrls.clear();
+            document.getElementById('productPreviewThumbnailStrip').replaceChildren();
+            if (productMediaPreviewUrl) {
+                URL.revokeObjectURL(productMediaPreviewUrl);
+                productMediaPreviewUrl = '';
+            }
+            productMediaPreviewIndex = -1;
+            postEditorIndex = -1;
+            editorVideoTrimState = { videoStartSec: 0, videoEndSec: 0 };
+            productVideoFilmstripGeneration += 1;
         }
 
         function togglePostEditorCrop() {
