@@ -11826,28 +11826,24 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         function getProfileSaveErrorMessage(error, stage) {
             const code = typeof error?.code === 'string' ? error.code.toLowerCase() : '';
-            if (stage === 'photo upload') {
+            const message = typeof error?.message === 'string' ? error.message.trim() : '';
+            if (stage.includes('upload')) {
                 if (code === 'storage/unauthorized' || code === 'storage/unauthenticated') {
-                    return 'Photo upload was rejected. Sign in with a verified account, confirm your Buyer/Vendor profile exists in Firestore, and deploy the latest Storage rules.';
+                    return message ||
+                        'Firebase Storage denied this profile image upload for the current user.';
                 }
                 if (code === 'storage/canceled') {
-                    return 'Photo upload was canceled. Choose the photo again and retry.';
+                    return message || 'Photo upload was canceled. Choose the photo again and retry.';
                 }
                 if (code === 'storage/bucket-not-found') {
-                    return 'The configured Cloud Storage bucket was not found. Confirm the bucket name in Firebase Console and in the app Firebase configuration.';
+                    return message || 'The configured Cloud Storage bucket was not found.';
                 }
                 if (code.includes('network') || code === 'storage/retry-limit-exceeded' || code === 'storage/unknown') {
-                    return 'Photo upload could not reach Storage. Open the app on its HTTPS website or localhost (not as a file), check your connection, and apply Storage CORS settings for this exact origin.';
+                    return message || 'Photo upload could not reach Firebase Storage.';
                 }
-                return 'Photo upload failed. Check the image type and size, Storage bucket, deployed Storage rules, and CORS settings.';
+                return message || 'Firebase Storage could not save the selected profile image.';
             }
-            if (code === 'firestore/permission-denied') {
-                return 'Firestore rejected this profile update. Deploy the latest Firestore rules and confirm the account is verified.';
-            }
-            if (code === 'firestore/unavailable' || code === 'firestore/deadline-exceeded' || code.includes('network')) {
-                return 'Firestore could not be reached. Check your internet connection and try again.';
-            }
-            return 'Profile data could not be saved. Check Firebase Firestore setup and deployed rules, then retry.';
+            return message || 'Profile data could not be saved.';
         }
 
         async function saveProfileSettings(event) {
@@ -11877,8 +11873,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const gender = document.getElementById('profileGenderInput').value;
             const ageRange = document.getElementById('profileAgeRangeInput').value;
             const description = document.getElementById('profileDescriptionInput').value.trim();
-            const photoFile = document.getElementById('profilePhotoInput').files[0];
-            const coverFile = document.getElementById('profileCoverInput').files[0];
+            const selectedPhotoFile = document.getElementById('profilePhotoInput').files[0];
+            const selectedCoverFile = document.getElementById('profileCoverInput').files[0];
+            const photoFile = selectedPhotoFile instanceof File ? selectedPhotoFile : null;
+            const coverFile = selectedCoverFile instanceof File ? selectedCoverFile : null;
             if (location.length > 160 || description.length > 1000) {
                 status.textContent = 'Location must be 160 characters or fewer and profile information 1,000 characters or fewer.';
                 status.className = 'text-xs text-red-400';
@@ -11907,15 +11905,19 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             let uploadedPhotoRef = null;
             let uploadedCoverRef = null;
             let saveStage = 'profile data';
+            let profileSaved = false;
             try {
                 let profilePhotoPath = previousPhotoPath;
                 let coverPhotoPath = previousCoverPath;
+                let photoURL = currentUser.photoURL || firebaseAuth.currentUser.photoURL || '';
+                let coverPhotoURL = currentUser.coverPhotoURL || currentUser.coverUrl || '';
                 if (photoFile) {
                     saveStage = 'photo upload';
                     const fileName = firebaseFirestore.collection('users').doc().id;
                     uploadedPhotoRef = firebaseStorage.ref(`profile-photos/${currentUser.uid}/${fileName}`);
                     await uploadedPhotoRef.put(photoFile, { contentType: photoFile.type });
                     profilePhotoPath = uploadedPhotoRef.fullPath;
+                    photoURL = await uploadedPhotoRef.getDownloadURL();
                 }
                 if (coverFile) {
                     saveStage = 'cover photo upload';
@@ -11923,6 +11925,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     uploadedCoverRef = firebaseStorage.ref(`profile-covers/${currentUser.uid}/${fileName}`);
                     await uploadedCoverRef.put(coverFile, { contentType: coverFile.type });
                     coverPhotoPath = uploadedCoverRef.fullPath;
+                    coverPhotoURL = await uploadedCoverRef.getDownloadURL();
                 }
                 const profile = {
                     uid: currentUser.uid,
@@ -11930,6 +11933,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     role: currentUser.role,
                     profilePhotoPath,
                     coverPhotoPath,
+                    ...(photoURL ? { photoURL } : {}),
+                    ...(coverPhotoURL ? { coverPhotoURL } : {}),
                     allowMediaDownloads: currentUser.allowMediaDownloads === true,
                     followersPrivate: currentUser.followersPrivate === true,
                     followingPrivate: currentUser.followingPrivate === true,
@@ -11946,6 +11951,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         name,
                         profilePhotoPath,
                         coverPhotoPath,
+                        ...(photoURL ? { photoURL } : {}),
+                        ...(coverPhotoURL ? { coverPhotoURL } : {}),
                         location,
                         gender,
                         ageRange,
@@ -11959,6 +11966,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                             createdAt: firebase.firestore.FieldValue.serverTimestamp()
                         });
                     }
+                    profileSaved = true;
                 } catch (error) {
                     if (uploadedPhotoRef) {
                         try {
@@ -11978,6 +11986,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     }
                     throw error;
                 }
+                saveStage = 'Firebase Auth profile update';
+                const authUpdates = { displayName: name };
+                if (photoURL) authUpdates.photoURL = photoURL;
+                await firebaseAuth.currentUser.updateProfile(authUpdates);
                 currentUser = { ...currentUser, ...profile };
                 saveAccountProfile(currentUser.uid, currentUser);
                 void retryReferralStatus();
@@ -11993,9 +12005,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 }
                 const photoPreview = document.getElementById('profilePhotoPreview');
                 photoPreview.dataset.localPreview = 'false';
-                photoPreview.src = 'Image/app-logo.jpg';
-                if (safeProfilePhotoPath(profilePhotoPath, currentUser.uid)) {
-                    await loadProfilePhotoInto(photoPreview, profilePhotoPath, currentUser.uid, true);
+                if (photoFile && photoURL) {
+                    photoPreview.src = photoURL;
+                    photoPreview.classList.remove('hidden');
+                }
+                const coverPreview = document.getElementById('profileCoverPreview');
+                coverPreview.dataset.localPreview = 'false';
+                if (coverFile && coverPhotoURL) {
+                    coverPreview.src = coverPhotoURL;
                 }
                 updateAccountPageHeader();
                 updateProfileCompletionStatus();
@@ -12025,14 +12042,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     }
                 }
             } catch (error) {
-                if (uploadedPhotoRef) {
+                if (!profileSaved && uploadedPhotoRef) {
                     try {
                         await uploadedPhotoRef.delete();
                     } catch (cleanupError) {
                         console.error('Unable to remove an unlinked profile photo.', cleanupError);
                     }
                 }
-                if (uploadedCoverRef) {
+                if (!profileSaved && uploadedCoverRef) {
                     try {
                         await uploadedCoverRef.delete();
                     } catch (cleanupError) {

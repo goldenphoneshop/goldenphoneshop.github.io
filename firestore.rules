@@ -547,6 +547,7 @@ service cloud.firestore {
           'role',
           'createdAt',
           'profilePhotoPath',
+          'photoURL',
           'coverPhotoPath',
           'coverPhotoURL',
           'coverUrl',
@@ -598,6 +599,8 @@ service cloud.firestore {
               || data.profilePhotoPath.matches(
                 '^profile-photos/' + request.auth.uid + '/[A-Za-z0-9_-]+$'
               ))))
+        && (!data.keys().hasAny(['photoURL'])
+          || (data.photoURL is string && data.photoURL.size() <= 2048))
         && (!data.keys().hasAny(['coverPhotoPath'])
           || (data.coverPhotoPath is string
             && data.coverPhotoPath.size() <= 180
@@ -713,11 +716,10 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow get: if verifiedAccount();
+      allow get: if signedIn();
       allow list: if false;
       allow create: if signedIn()
         && request.auth.uid == userId
-        && request.resource.data.role == 'Buyer'
         && !request.resource.data.keys().hasAny([
           'verifiedDealerUntil',
           'verifiedDealerAutoRenew',
@@ -738,11 +740,12 @@ service cloud.firestore {
         ])
         && validUserProfile(request.resource.data)
         && request.resource.data.createdAt == request.time;
-      allow update: if verifiedAccount()
+      allow update: if signedIn()
         && request.auth.uid == userId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'name',
           'profilePhotoPath',
+          'photoURL',
           'coverPhotoPath',
           'coverPhotoURL',
           'coverUrl',
