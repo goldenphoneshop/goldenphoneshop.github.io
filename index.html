@@ -3446,6 +3446,8 @@
         const editorOwnedObjectUrls = new Set();
         let editorPublishTimeoutId = 0;
         let editorPublishing = false;
+        let lastPublishJobSaveAt = 0;
+        let publishJobSavePending = false;
         let productVideoFilmstripGeneration = 0;
         let publishProgressNumber = 0;
         let publishProgressTimer = 0;
@@ -3551,6 +3553,27 @@
             productMediaPreviewUrl = '';
         }
 
+        function promiseWithTimeout(promise, milliseconds, message) {
+            let timeoutId = 0;
+            return new Promise((resolve, reject) => {
+                timeoutId = window.setTimeout(() => {
+                    const error = new Error(message);
+                    error.code = 'editor/timeout';
+                    reject(error);
+                }, milliseconds);
+                Promise.resolve(promise).then(
+                    value => {
+                        window.clearTimeout(timeoutId);
+                        resolve(value);
+                    },
+                    error => {
+                        window.clearTimeout(timeoutId);
+                        reject(error);
+                    }
+                );
+            });
+        }
+
         function publishQueueDb() {
             if (!('indexedDB' in window)) return Promise.reject(
                 new Error('This browser does not support background publishing.')
@@ -3558,37 +3581,68 @@
             if (publishJobDbPromise) return publishJobDbPromise;
             publishJobDbPromise = new Promise((resolve, reject) => {
                 const request = indexedDB.open('golden-eagle-publish-queue', 1);
+                const timeoutId = window.setTimeout(() => {
+                    publishJobDbPromise = null;
+                    reject(new Error('Publish queue could not open. Publishing will continue without resume support.'));
+                }, 4000);
+                request.onblocked = () => {
+                    window.clearTimeout(timeoutId);
+                    publishJobDbPromise = null;
+                    reject(new Error('Publish queue is blocked by another tab. Close duplicate app tabs and retry.'));
+                };
                 request.onupgradeneeded = () => {
                     const db = request.result;
                     if (!db.objectStoreNames.contains('jobs')) {
                         db.createObjectStore('jobs', { keyPath: 'id' });
                     }
                 };
-                request.onsuccess = () => resolve(request.result);
-                request.onerror = () => reject(request.error);
+                request.onsuccess = () => {
+                    window.clearTimeout(timeoutId);
+                    resolve(request.result);
+                };
+                request.onerror = () => {
+                    window.clearTimeout(timeoutId);
+                    publishJobDbPromise = null;
+                    reject(request.error);
+                };
             });
             return publishJobDbPromise;
         }
 
         async function savePublishJob(job) {
-            const db = await publishQueueDb();
-            return new Promise((resolve, reject) => {
-                const tx = db.transaction('jobs', 'readwrite');
-                tx.objectStore('jobs').put(job);
-                tx.oncomplete = resolve;
-                tx.onerror = () => reject(tx.error);
-                tx.onabort = () => reject(tx.error);
-            });
+            const now = Date.now();
+            if (publishJobSavePending) return true;
+            if (activePublishJob?.id === job?.id && now - lastPublishJobSaveAt < 1500) {
+                return true;
+            }
+            publishJobSavePending = true;
+            try {
+                const db = await publishQueueDb();
+                await promiseWithTimeout(new Promise((resolve, reject) => {
+                    const tx = db.transaction('jobs', 'readwrite');
+                    tx.objectStore('jobs').put(job);
+                    tx.oncomplete = resolve;
+                    tx.onerror = () => reject(tx.error);
+                    tx.onabort = () => reject(tx.error);
+                }), 5000, 'Saving publish recovery data timed out.');
+                lastPublishJobSaveAt = now;
+                return true;
+            } catch (error) {
+                console.warn('Publish recovery data could not be saved; upload continues.', error);
+                return false;
+            } finally {
+                publishJobSavePending = false;
+            }
         }
 
         async function deletePublishJob(id) {
             const db = await publishQueueDb();
-            return new Promise((resolve, reject) => {
+            return promiseWithTimeout(new Promise((resolve, reject) => {
                 const tx = db.transaction('jobs', 'readwrite');
                 tx.objectStore('jobs').delete(id);
                 tx.oncomplete = resolve;
                 tx.onerror = () => reject(tx.error);
-            });
+            }), 5000, 'Clearing completed publish recovery data timed out.');
         }
 
         async function completeActivePublishJob() {
@@ -3596,7 +3650,7 @@
             holdPublishProgress(99);
             await finishPublishProgress();
             if (completedJobId) {
-                await deletePublishJob(completedJobId).catch(error =>
+                void deletePublishJob(completedJobId).catch(error =>
                     console.warn('Unable to remove completed publish job.', error));
             }
             activePublishJob = null;
@@ -3604,16 +3658,18 @@
 
         async function readPublishJobs() {
             const db = await publishQueueDb();
-            return new Promise((resolve, reject) => {
+            return promiseWithTimeout(new Promise((resolve, reject) => {
                 const tx = db.transaction('jobs', 'readonly');
                 const request = tx.objectStore('jobs').getAll();
                 request.onsuccess = () => resolve(request.result || []);
                 request.onerror = () => reject(request.error);
-            });
+            }), 5000, 'Reading publish recovery data timed out.');
         }
 
         async function updateActivePublishJob(progress) {
             if (!activePublishJob) return;
+            const now = Date.now();
+            if (now - lastPublishJobSaveAt < 2000) return;
             activePublishJob.progress = Math.max(
                 Number(activePublishJob.progress) || 1,
                 Math.min(99, Math.round(progress))
@@ -3669,7 +3725,7 @@
                 updatedAt: Date.now(),
                 ...extras
             };
-            await savePublishJob(job);
+            void savePublishJob(job);
             activePublishJob = job;
             startPublishProgress(job.progress);
             return job;
@@ -7662,7 +7718,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         const ref = firebaseStorage.ref(path);
                     uploaded.push(ref);
                         try {
-                            await ref.getDownloadURL();
+                            await promiseWithTimeout(
+                                ref.getDownloadURL(),
+                                15000,
+                                'Checking uploaded media timed out.'
+                            );
                             holdPublishProgress(8 + ((fileIndex + 1) / files.length) * 80);
                         } catch (uploadNeeded) {
                             await putPublishFile(
@@ -7677,11 +7737,15 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 }
                 let createdPostId = activePublishJob?.groupPostId || '';
                 if (!createdPostId) {
-                    const created = await firebaseFunctions.httpsCallable('createCommunityGroupPost')({
+                    const created = await promiseWithTimeout(
+                        firebaseFunctions.httpsCallable('createCommunityGroupPost')({
                         groupId: selectedCommunityGroup.id,
                         text: document.getElementById('communityGroupPostText').value.trim(),
                         media
-                    });
+                        }),
+                        45000,
+                        'Creating the group post timed out. Please retry.'
+                    );
                     createdPostId = created.data.postId;
                     if (activePublishJob) {
                         activePublishJob.groupPostId = createdPostId;
@@ -7692,14 +7756,23 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     }
                 }
                 if (music.musicTrack) {
-                    await firebaseFirestore.collection('communityGroups')
-                        .doc(selectedCommunityGroup.id).collection('posts')
-                        .doc(createdPostId).update({ musicTrack: music.musicTrack });
+                        await promiseWithTimeout(
+                            firebaseFirestore.collection('communityGroups')
+                                .doc(selectedCommunityGroup.id).collection('posts')
+                                .doc(createdPostId).update({ musicTrack: music.musicTrack }),
+                            30000,
+                            'Saving the group soundtrack timed out.'
+                        );
                 }
                 const urls = await Promise.all(media.map(item =>
-                    firebaseStorage.ref(item.path).getDownloadURL()));
+                    promiseWithTimeout(
+                        firebaseStorage.ref(item.path).getDownloadURL(),
+                        15000,
+                        'Loading the uploaded group media timed out.'
+                    )
+                ));
                 const mirrorId = `group_${selectedCommunityGroup.id.slice(6)}_${createdPostId}`;
-                await firebaseFirestore.collection('communityPosts').doc(mirrorId).set({
+                await promiseWithTimeout(firebaseFirestore.collection('communityPosts').doc(mirrorId).set({
                     id: mirrorId,
                     authorId: currentUser.uid,
                     ownerUid: currentUser.uid,
@@ -7716,7 +7789,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         ? { groupPhotoURL: selectedCommunityGroup.groupPhotoURL } : {}),
                     groupPostId: createdPostId,
                     createdAt: firebase.firestore.FieldValue.serverTimestamp()
-                });
+                }), 30000, 'Saving the group post timed out.');
                 holdPublishProgress(99);
                 document.getElementById('communityGroupPostText').value = '';
                 input.value = '';
@@ -10703,8 +10776,18 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     `post-music/${currentUser.uid}/${crypto.randomUUID().replace(/-/g, '')}.${extension}`
                 );
                 const storageContentType = extension === 'm4a' ? 'audio/mp4' : file.type;
-                await storageRef.put(file, { contentType: storageContentType || 'audio/mpeg' });
-                url = await storageRef.getDownloadURL();
+                await putPublishFile(
+                    storageRef,
+                    file,
+                    { contentType: storageContentType || 'audio/mpeg' },
+                    7,
+                    8
+                );
+                url = await promiseWithTimeout(
+                    storageRef.getDownloadURL(),
+                    15000,
+                    'Loading the selected soundtrack timed out.'
+                );
                 resolvedSource = 'upload';
             } else if (!url && muteOriginalAudio) {
                 resolvedSource = 'none';
@@ -11202,7 +11285,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     `stories/${currentUser.uid}/${storyId}.${extension}`
                 );
                 try {
-                    await uploadedRef.getDownloadURL();
+                    await promiseWithTimeout(
+                        uploadedRef.getDownloadURL(),
+                        15000,
+                        'Checking the story upload timed out.'
+                    );
                     holdPublishProgress(88);
                 } catch (uploadNeeded) {
                     await putPublishFile(uploadedRef, file, { contentType: file.type }, 8, 88);
@@ -11214,18 +11301,18 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     activePublishJob.musicFile = null;
                     await savePublishJob(activePublishJob);
                 }
-                await firebaseFunctions.httpsCallable('createUserStory')({
+                await promiseWithTimeout(firebaseFunctions.httpsCallable('createUserStory')({
                     storyId,
                     mediaPath: uploadedRef.fullPath,
                     type,
                     caption: document.getElementById('storyCaptionInput').value.trim(),
                     musicLabel: document.getElementById('storyMusicInput').value.trim()
-                });
+                }), 45000, 'Creating the story timed out. Please retry.');
                 if (music.musicTrack) {
-                    await firebaseFirestore.collection('users').doc(currentUser.uid)
+                    await promiseWithTimeout(firebaseFirestore.collection('users').doc(currentUser.uid)
                         .collection('stories').doc(storyId).update({
                             musicTrack: music.musicTrack
-                        });
+                        }), 30000, 'Saving the story soundtrack timed out.');
                 }
                 holdPublishProgress(99);
                 status.textContent = '';
@@ -15350,7 +15437,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     uploadedRefs.push(storageRef);
                     let url = '';
                     try {
-                        url = await storageRef.getDownloadURL();
+                        url = await promiseWithTimeout(
+                            storageRef.getDownloadURL(),
+                            15000,
+                            'Checking uploaded post media timed out.'
+                        );
                         holdPublishProgress(8 + ((index + 1) / files.length) * 80);
                     } catch (uploadNeeded) {
                         await putPublishFile(
@@ -15360,7 +15451,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                             8 + (index / files.length) * 80,
                             8 + ((index + 1) / files.length) * 80
                         );
-                        url = await storageRef.getDownloadURL();
+                        url = await promiseWithTimeout(
+                            storageRef.getDownloadURL(),
+                            15000,
+                            'Loading uploaded post media timed out.'
+                        );
                     }
                     media.push({
                         url,
@@ -15371,7 +15466,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 }
                 const imageUrls = media.filter(item => item.type === 'image').map(item => item.url);
                 const videoUrl = media.find(item => item.type === 'video')?.url || '';
-                await postRef.set({
+                await promiseWithTimeout(postRef.set({
                     id: postRef.id,
                     authorId: currentUser.uid,
                     ownerUid: currentUser.uid,
@@ -15383,7 +15478,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     mediaOwnerName: currentUser.name.slice(0, 120),
                     ...(music.musicTrack ? { musicTrack: music.musicTrack } : {}),
                     createdAt: firebase.firestore.FieldValue.serverTimestamp()
-                });
+                }), 30000, 'Saving the post timed out. Please retry.');
                 holdPublishProgress(99);
                 closeCommunityPostModal();
                 await completeActivePublishJob();
@@ -17139,7 +17234,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             try {
                 const image = new Image();
                 image.src = url;
-                await image.decode();
+                await promiseWithTimeout(
+                    image.decode(),
+                    15000,
+                    'Image decoding timed out. The original image will be published.'
+                );
                 const maxSide = 1800;
                 const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
                 const canvas = document.createElement('canvas');
@@ -17190,8 +17289,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     }
                     context.fillText(overlay.value, x, y);
                 });
-                const blob = await new Promise(resolve =>
-                    canvas.toBlob(resolve, file.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.9));
+                const blob = await promiseWithTimeout(new Promise(resolve =>
+                    canvas.toBlob(resolve, file.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.9)),
+                    15000,
+                    'Image processing timed out. The original image will be published.'
+                );
                 return blob ? new File([blob], file.name, {
                     type: blob.type, lastModified: Date.now()
                 }) : file;
@@ -17206,6 +17308,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         async function finishProductMediaPreview() {
             stopAllEditorMusic();
             if (postEditorKind && postEditorKind !== 'product') {
+                startPublishProgress(1);
+                const preview = document.getElementById('productMediaPreview');
+                preview.classList.add('hidden');
+                preview.classList.remove('flex');
+                closeProductPreviewMusic();
                 const caption = document.getElementById('productPreviewTitle').value.trim();
                 for (let index = 0; index < selectedProductMediaFiles.length; index += 1) {
                     productMediaPreviewIndex = index;
@@ -17220,10 +17327,6 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 } else {
                     document.getElementById('storyCaptionInput').value = caption;
                 }
-                closeProductPreviewMusic();
-                const preview = document.getElementById('productMediaPreview');
-                preview.classList.add('hidden');
-                preview.classList.remove('flex');
                 await publishPostMediaEditor();
                 restoreProductEditorDraft();
                 postEditorKind = '';
