@@ -16,6 +16,7 @@
   <script src="./functions/escrow-fee.js"></script>
   <script src="./functions/escrow-fulfillment.js"></script>
   <script src="./golden-wallet.js"></script>
+  <script src="./live-streams.js"></script>
   <style>
     :root{color-scheme:dark;--bg:#080d16;--card:#111a2a;--card2:#182235;--line:#29364d;--gold:#f59e0b;--muted:#98a5ba}
     *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#17243a 0,var(--bg) 48%);color:#f7f9fc;font-family:Inter,system-ui,sans-serif}
@@ -60,6 +61,7 @@
     </div>
   </header>
   <main>
+    <div id="marketSquareLiveBar" style="margin:0 1rem .75rem"></div>
     <section class="hero">
       <p class="eyebrow muted">ALL GOLDEN EAGLE MARKET SQUARE</p>
       <h1>Discover more than phones</h1>
@@ -1327,6 +1329,19 @@
       }catch(error){if(uploadedMusic)uploadedMusic.delete().catch(()=>{});console.error(error);sellerStatus.textContent=error.message||"The listing could not be published."}
     };
     renderFilters();
+    GoldenEagleLive.init({
+      auth,
+      db,
+      firestore:firebase.firestore,
+      storage,
+      functions,
+      mountSelector:"#marketSquareLiveBar",
+      getUser:()=>currentUser,
+      getProfile:()=>currentProfile,
+      getProducts:()=>products,
+      openProduct:productId=>openMarketProductModal(productId),
+      openAuth:openMarketAuthModal
+    });
   </script>
 </body>
 </html>

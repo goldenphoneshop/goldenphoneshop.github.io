@@ -961,6 +961,251 @@ service cloud.firestore {
         && validMusicTrack(request.resource.data.musicTrack);
     }
 
+    match /liveStreams/{streamId} {
+      allow read: if signedIn();
+      allow create: if isVendor()
+        && streamId.matches('^live_[A-Za-z0-9_-]{20,64}$')
+        && request.resource.data.keys().hasOnly([
+          'streamId',
+          'hostUid',
+          'hostId',
+          'hostName',
+          'hostAvatarUrl',
+          'status',
+          'viewerCount',
+          'pinnedProduct',
+          'cohostUid',
+          'cohostName',
+          'cohostAvatarUrl',
+          'cohostInviteUid',
+          'matchMode',
+          'matchStartedAt',
+          'startedAt',
+          'updatedAt',
+          'endedAt'
+        ])
+        && request.resource.data.streamId == streamId
+        && request.resource.data.hostUid == request.auth.uid
+        && request.resource.data.hostId == request.auth.uid
+        && request.resource.data.hostName is string
+        && request.resource.data.hostName.size() > 0
+        && request.resource.data.hostName.size() <= 120
+        && request.resource.data.hostAvatarUrl is string
+        && request.resource.data.hostAvatarUrl.size() <= 2048
+        && request.resource.data.status == 'live'
+        && request.resource.data.viewerCount == 0
+        && request.resource.data.heartCount == 0
+        && request.resource.data.cohostUid == ''
+        && request.resource.data.cohostName is string
+        && request.resource.data.cohostAvatarUrl is string
+        && request.resource.data.cohostAvatarUrl.size() <= 2048
+        && request.resource.data.cohostInviteUid == ''
+        && request.resource.data.matchMode == 'off'
+        && request.resource.data.matchStartedAt == null
+        && (request.resource.data.pinnedProduct == null
+          || request.resource.data.pinnedProduct is map)
+        && request.resource.data.startedAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if (
+        isVendor()
+        && request.auth.uid == resource.data.hostUid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status',
+          'viewerCount',
+          'pinnedProduct',
+          'cohostUid',
+          'cohostName',
+          'cohostAvatarUrl',
+          'cohostInviteUid',
+          'matchMode',
+          'matchStartedAt',
+          'updatedAt',
+          'endedAt'
+        ])
+        && request.resource.data.hostUid == resource.data.hostUid
+        && request.resource.data.hostId == resource.data.hostId
+        && request.resource.data.streamId == resource.data.streamId
+        && request.resource.data.status in ['live', 'ended']
+        && request.resource.data.cohostUid is string
+        && request.resource.data.cohostUid.size() <= 160
+        && request.resource.data.cohostName is string
+        && request.resource.data.cohostName.size() <= 120
+        && request.resource.data.cohostAvatarUrl is string
+        && request.resource.data.cohostAvatarUrl.size() <= 2048
+        && request.resource.data.cohostInviteUid is string
+        && request.resource.data.cohostInviteUid.size() <= 160
+        && request.resource.data.matchMode in ['off', 'invite', 'live']
+        && request.resource.data.viewerCount is number
+        && request.resource.data.viewerCount >= 0
+        && (request.resource.data.pinnedProduct == null
+          || request.resource.data.pinnedProduct is map)
+        && request.resource.data.updatedAt == request.time
+      );
+      allow delete: if false;
+
+      match /viewers/{viewerUid} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && viewerUid == request.auth.uid
+          && get(/databases/$(database)/documents/liveStreams/$(streamId)).data.status == 'live'
+          && request.resource.data.keys().hasOnly([
+            'viewerUid',
+            'viewerName',
+            'active',
+            'role',
+            'viewerAvatarUrl',
+            'activeAt',
+            'createdAt'
+          ])
+          && request.resource.data.viewerUid == request.auth.uid
+          && request.resource.data.viewerName is string
+          && request.resource.data.viewerName.size() <= 120
+          && request.resource.data.active == true
+          && request.resource.data.role in ['viewer', 'cohost']
+          && (request.resource.data.role == 'viewer'
+            || get(/databases/$(database)/documents/liveStreams/$(streamId)).data.cohostInviteUid
+              == request.auth.uid)
+          && request.resource.data.viewerAvatarUrl is string
+          && request.resource.data.viewerAvatarUrl.size() <= 2048
+          && request.resource.data.activeAt == request.time
+          && request.resource.data.createdAt == request.time;
+        allow update: if signedIn()
+          && (
+            (request.auth.uid == viewerUid
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                'active',
+                'activeAt'
+              ]))
+            || (request.auth.uid ==
+                get(/databases/$(database)/documents/liveStreams/$(streamId)).data.hostUid
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                'active'
+              ]))
+          );
+        allow delete: if signedIn()
+          && (request.auth.uid == viewerUid
+            || request.auth.uid ==
+              get(/databases/$(database)/documents/liveStreams/$(streamId)).data.hostUid);
+      }
+
+      match /offers/{peerUid} {
+        allow read: if signedIn()
+          && (request.auth.uid == peerUid
+            || request.auth.uid ==
+              get(/databases/$(database)/documents/liveStreams/$(streamId)).data.hostUid);
+        allow create, update: if signedIn()
+          && peerUid == request.auth.uid
+          && get(/databases/$(database)/documents/liveStreams/$(streamId)).data.status == 'live'
+          && request.resource.data.keys().hasOnly([
+            'peerUid', 'peerName', 'peerAvatarUrl', 'role', 'offer', 'createdAt'
+          ])
+          && request.resource.data.peerUid == request.auth.uid
+          && request.resource.data.peerName is string
+          && request.resource.data.peerName.size() <= 120
+          && request.resource.data.peerAvatarUrl is string
+          && request.resource.data.peerAvatarUrl.size() <= 2048
+          && request.resource.data.role in ['viewer', 'cohost']
+          && (request.resource.data.role == 'viewer'
+            || get(/databases/$(database)/documents/liveStreams/$(streamId)).data.cohostInviteUid
+              == request.auth.uid)
+          && request.resource.data.offer is map
+          && request.resource.data.createdAt == request.time;
+        allow delete: if signedIn()
+          && (peerUid == request.auth.uid
+            || request.auth.uid ==
+            get(/databases/$(database)/documents/liveStreams/$(streamId)).data.hostUid);
+      }
+
+      match /answers/{peerUid} {
+        allow read: if signedIn()
+          && (request.auth.uid == peerUid
+            || request.auth.uid ==
+              get(/databases/$(database)/documents/liveStreams/$(streamId)).data.hostUid);
+        allow create, update: if signedIn()
+          && request.auth.uid ==
+            get(/databases/$(database)/documents/liveStreams/$(streamId)).data.hostUid
+          && request.resource.data.keys().hasOnly([
+            'peerUid', 'hostUid', 'answer', 'createdAt'
+          ])
+          && request.resource.data.peerUid == peerUid
+          && request.resource.data.hostUid == request.auth.uid
+          && request.resource.data.answer is map
+          && request.resource.data.createdAt == request.time;
+        allow delete: if signedIn()
+          && (peerUid == request.auth.uid
+            || request.auth.uid ==
+            get(/databases/$(database)/documents/liveStreams/$(streamId)).data.hostUid);
+      }
+
+      match /iceCandidates/{candidateId} {
+        allow read: if signedIn()
+          && (request.auth.uid == resource.data.fromUid
+            || request.auth.uid == resource.data.toUid
+            || request.auth.uid ==
+              get(/databases/$(database)/documents/liveStreams/$(streamId)).data.hostUid);
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly([
+            'fromUid', 'toUid', 'candidate', 'createdAt'
+          ])
+          && request.resource.data.fromUid == request.auth.uid
+          && request.resource.data.toUid is string
+          && request.resource.data.toUid.size() <= 160
+          && request.resource.data.candidate is map
+          && request.resource.data.createdAt == request.time;
+        allow delete: if signedIn()
+          && (request.auth.uid == resource.data.fromUid
+            || request.auth.uid ==
+            get(/databases/$(database)/documents/liveStreams/$(streamId)).data.hostUid);
+        allow update: if false;
+      }
+
+      match /comments/{commentId} {
+        allow read: if true;
+        allow create: if signedIn()
+          && get(/databases/$(database)/documents/liveStreams/$(streamId)).data.status == 'live'
+          && request.resource.data.keys().hasOnly([
+            'authorUid', 'authorName', 'text', 'gift', 'createdAt'
+          ])
+          && request.resource.data.authorUid == request.auth.uid
+          && request.resource.data.authorName is string
+          && request.resource.data.authorName.size() <= 120
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 300
+          && !request.resource.data.keys().hasAny(['gift'])
+          && request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
+      }
+
+      match /hearts/{heartId} {
+        allow read: if true;
+        allow create: if signedIn()
+          && get(/databases/$(database)/documents/liveStreams/$(streamId)).data.status == 'live'
+          && request.resource.data.keys().hasOnly([
+            'viewerUid', 'targetRole', 'targetUid', 'points', 'createdAt'
+          ])
+          && request.resource.data.viewerUid == request.auth.uid
+          && request.resource.data.targetRole in ['host', 'cohost']
+          && request.resource.data.targetUid is string
+          && request.resource.data.targetUid.size() <= 160
+          && ((request.resource.data.targetRole == 'host'
+              && request.resource.data.targetUid ==
+                get(/databases/$(database)/documents/liveStreams/$(streamId)).data.hostUid)
+            || (request.resource.data.targetRole == 'cohost'
+              && get(/databases/$(database)/documents/liveStreams/$(streamId)).data.matchMode == 'live'
+              && request.resource.data.targetUid ==
+                get(/databases/$(database)/documents/liveStreams/$(streamId)).data.cohostUid))
+          && request.resource.data.points == 1
+          && request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
+      }
+
+      match /gifts/{giftRecordId} {
+        allow read: if true;
+        allow create, update, delete: if false;
+      }
+    }
+
     match /marketplaceBoostPayments/{txRef} {
       allow read, write: if false;
     }

@@ -1009,6 +1009,7 @@
 
     <!-- MAIN BODY / HERO & CATEGORIES -->
     <main id="marketplaceMain" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full">
+        <div id="marketfeedLiveBar" class="mb-4"></div>
         <div id="referralLandingNotice" class="hidden mb-5 rounded-xl border border-gold/40 bg-gold/10 p-4 text-sm text-gray-200">
             <p>You were invited to Golden Eagle. Create a new account, verify your email or phone, and complete your profile to earn 5 Golden Chat coins; your referrer earns 10.</p>
             <p class="mt-1 text-xs text-gray-400">The invitation must be attached within 24 hours of account creation.</p>
@@ -3041,6 +3042,7 @@
     <script src="functions/escrow-fulfillment.js"></script>
     <script src="golden-calls.js"></script>
     <script src="golden-wallet.js"></script>
+    <script src="live-streams.js"></script>
     <!-- APPLICATION LOGIC SCRIPT -->
     <script>
         const firebaseConfig = {
@@ -21058,6 +21060,22 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 .replace(/"/g, "&quot;")
                 .replace(/'/g, "&#039;");
         }
+        GoldenEagleLive.init({
+            auth: firebaseAuth,
+            db: firebaseFirestore,
+            firestore: firebase.firestore,
+            storage: firebaseStorage,
+            functions: firebaseFunctions,
+            mountSelector: '#marketfeedLiveBar',
+            getUser: () => currentUser,
+            getProfile: () => currentUser,
+            getProducts: () => products,
+            openProduct: productId => {
+                showMarketplacePage();
+                openDetailModal(productId);
+            },
+            openAuth: () => openAuthModal('signin')
+        });
     </script>
 </body>
 </html>

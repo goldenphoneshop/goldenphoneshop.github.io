@@ -2890,6 +2890,145 @@ function normalizedWallet(data = {}) {
   };
 }
 
+const LIVE_GIFTS = Object.freeze({
+  golden_heart: { name: "Golden Heart", emoji: "❤️", cost: 1, points: 1, vendorShare: 0.5 },
+  eagle_clap: { name: "Eagle Clap", emoji: "👏", cost: 5, points: 5, vendorShare: 2.5 },
+  vip_crown: { name: "VIP Crown", emoji: "👑", cost: 20, points: 20, vendorShare: 10 },
+  golden_eagle_trophy: { name: "Golden Eagle Trophy", emoji: "🏆", cost: 50, points: 50, vendorShare: 25 }
+});
+
+exports.sendLiveGift = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  const streamId = String(request.data?.streamId || "");
+  const giftId = String(request.data?.giftId || "");
+  const targetRole = request.data?.targetRole === "cohost" ? "cohost" : "host";
+  const gift = LIVE_GIFTS[giftId];
+  const clientRequestId = String(request.data?.requestId || "");
+  if (!/^live_[A-Za-z0-9_-]{20,64}$/.test(streamId) ||
+      !gift ||
+      !/^[A-Za-z0-9_-]{20,80}$/.test(clientRequestId)) {
+    throw new HttpsError("invalid-argument", "Choose a valid live gift.");
+  }
+  const streamRef = db.collection("liveStreams").doc(streamId);
+  const senderWalletRef = db.collection("quizWallets").doc(auth.uid);
+  const giftRef = streamRef.collection("gifts").doc(clientRequestId);
+  let result = null;
+  await db.runTransaction(async transaction => {
+    const giftSnapshot = await transaction.get(giftRef);
+    if (giftSnapshot.exists) {
+      const duplicate = giftSnapshot.data();
+      result = {
+        duplicate: true,
+        senderCoinsRemaining: null,
+        points: duplicate.points,
+        gift: duplicate.gift
+      };
+      return;
+    }
+    const [streamSnapshot, senderProfileSnapshot, senderWalletSnapshot] =
+      await Promise.all([
+        transaction.get(streamRef),
+        transaction.get(db.collection("users").doc(auth.uid)),
+        transaction.get(senderWalletRef)
+      ]);
+    if (!streamSnapshot.exists || streamSnapshot.data().status !== "live") {
+      throw new HttpsError("failed-precondition", "This live stream is no longer active.");
+    }
+    const stream = streamSnapshot.data();
+    const hostUid = String(stream.hostUid || "");
+    if (hostUid === auth.uid) {
+      throw new HttpsError("failed-precondition", "Hosts cannot send gifts to their own live.");
+    }
+    const targetUid = targetRole === "cohost"
+      ? String(stream.cohostUid || "")
+      : hostUid;
+    if (!targetUid || (targetRole === "cohost" && targetUid === auth.uid)) {
+      throw new HttpsError("failed-precondition", "Choose an active gift recipient.");
+    }
+    const [recipientProfileSnapshot, recipientWalletSnapshot] = await Promise.all([
+      transaction.get(db.collection("users").doc(targetUid)),
+      transaction.get(db.collection("quizWallets").doc(targetUid))
+    ]);
+    if (!senderProfileSnapshot.exists || !recipientProfileSnapshot.exists ||
+        recipientProfileSnapshot.data().role !== "Vendor") {
+      throw new HttpsError("failed-precondition", "The gift recipient is not an active vendor.");
+    }
+    const senderWallet = normalizedWallet(senderWalletSnapshot.data());
+    if (senderWallet.coins < gift.cost) {
+      throw new HttpsError(
+        "failed-precondition",
+        `This gift costs ${gift.cost} Golden Coin${gift.cost === 1 ? "" : "s"}.`
+      );
+    }
+    const recipientWallet = normalizedWallet(recipientWalletSnapshot.data());
+    const senderCoins = senderWallet.coins - gift.cost;
+    const recipientCoins = recipientWallet.coins + gift.vendorShare;
+    const authorName = String(
+      senderProfileSnapshot.data().name || auth.token?.name || "Live viewer"
+    ).slice(0, 120);
+    const recipientName = String(
+      recipientProfileSnapshot.data().name || "Vendor"
+    ).slice(0, 120);
+    transaction.set(senderWalletRef, {
+      ...senderWallet,
+      coins: senderCoins,
+      updatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+    transaction.set(db.collection("quizWallets").doc(targetUid), {
+      ...recipientWallet,
+      coins: recipientCoins,
+      updatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+    transaction.create(giftRef, {
+      requestId: clientRequestId,
+      streamId,
+      senderUid: auth.uid,
+      senderName: authorName,
+      recipientUid: targetUid,
+      recipientName,
+      targetRole,
+      gift: {
+        id: giftId,
+        name: gift.name,
+        emoji: gift.emoji,
+        cost: gift.cost
+      },
+      points: gift.points,
+      vendorShare: gift.vendorShare,
+      createdAt: FieldValue.serverTimestamp()
+    });
+    transaction.create(streamRef.collection("comments").doc(`gift_${clientRequestId}`), {
+      authorUid: auth.uid,
+      authorName,
+      text: `${gift.emoji} sent ${gift.name} (${gift.cost} coins)`,
+      gift: {
+        id: giftId,
+        name: gift.name,
+        emoji: gift.emoji,
+        cost: gift.cost,
+        targetRole
+      },
+      createdAt: FieldValue.serverTimestamp()
+    });
+    transaction.update(streamRef, {
+      heartCount: FieldValue.increment(gift.points),
+      updatedAt: FieldValue.serverTimestamp()
+    });
+    result = {
+      duplicate: false,
+      senderCoinsRemaining: senderCoins,
+      recipientCoinsRemaining: recipientCoins,
+      points: gift.points,
+      gift: { id: giftId, ...gift }
+    };
+  });
+  if (result?.duplicate) {
+    const senderWalletSnapshot = await senderWalletRef.get();
+    result.senderCoinsRemaining = normalizedWallet(senderWalletSnapshot.data()).coins;
+  }
+  return { sent: true, ...result };
+});
+
 function quizLikeRewardAmount(finalQuestion, perfect, rewardEligible, likeRewardEligible) {
   return finalQuestion && perfect && rewardEligible && likeRewardEligible
     ? QUIZ_LIKE_REWARD
