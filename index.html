@@ -3932,14 +3932,17 @@
             return new Promise(resolve => {
                 const prompt = document.createElement("div");
                 prompt.id = "publishRecoveryPrompt";
-                prompt.className = "fixed inset-0 z-[250] flex items-center justify-center bg-black/80 p-4";
+                prompt.className = "pointer-events-none fixed left-3 right-3 z-[900] mx-auto flex max-w-[520px] items-end";
+                prompt.style.bottom = "calc(14px + env(safe-area-inset-bottom))";
                 prompt.innerHTML = `
-                    <section class="w-full max-w-sm rounded-2xl border border-gold/40 bg-darkCard p-5 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="publishRecoveryHeading">
-                        <h2 id="publishRecoveryHeading" class="text-base font-extrabold text-white">Finish publishing?</h2>
-                        <p class="mt-2 text-xs leading-relaxed text-gray-300">${escapeHtml(message)} Choose whether to republish the saved media or cancel it.</p>
-                        <div class="mt-4 flex justify-end gap-2">
-                            <button type="button" data-publish-recovery="cancel" class="rounded-xl border border-darkBorder px-4 py-2 text-xs font-bold text-gray-300">Cancel</button>
-                            <button type="button" data-publish-recovery="republish" class="rounded-xl gold-gradient-bg px-4 py-2 text-xs font-bold text-black">Republish</button>
+                    <section class="pointer-events-auto flex w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-gold/40 bg-darkCard/95 p-3 shadow-2xl backdrop-blur" role="dialog" aria-labelledby="publishRecoveryHeading">
+                        <div class="min-w-0 flex-1">
+                            <h2 id="publishRecoveryHeading" class="text-xs font-extrabold text-white">Finish publishing?</h2>
+                            <p class="mt-0.5 text-[10px] leading-snug text-gray-300">${escapeHtml(message)}</p>
+                        </div>
+                        <div class="flex flex-shrink-0 gap-2">
+                            <button type="button" data-publish-recovery="cancel" class="rounded-lg border border-darkBorder px-3 py-2 text-[11px] font-bold text-gray-300">Cancel</button>
+                            <button type="button" data-publish-recovery="republish" class="rounded-lg gold-gradient-bg px-3 py-2 text-[11px] font-bold text-black">Republish</button>
                         </div>
                     </section>`;
                 const finish = value => {
