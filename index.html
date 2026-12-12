@@ -15080,6 +15080,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 }
             } else if (notification.type === 'product_digest') {
                 showMarketplacePage();
+            } else if (notification.type === 'live_started' && notification.streamId) {
+                closeNotificationsModal();
+                showMarketplacePage();
+                GoldenEagleLive.open(String(notification.streamId));
             }
         }
 

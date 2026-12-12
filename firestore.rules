@@ -1065,6 +1065,8 @@ service cloud.firestore {
           && request.resource.data.role in ['viewer', 'cohost']
           && (request.resource.data.role == 'viewer'
             || get(/databases/$(database)/documents/liveStreams/$(streamId)).data.cohostInviteUid
+              == request.auth.uid
+            || get(/databases/$(database)/documents/liveStreams/$(streamId)).data.cohostUid
               == request.auth.uid)
           && request.resource.data.viewerAvatarUrl is string
           && request.resource.data.viewerAvatarUrl.size() <= 2048
@@ -1089,6 +1091,45 @@ service cloud.firestore {
               get(/databases/$(database)/documents/liveStreams/$(streamId)).data.hostUid);
       }
 
+      match /joinRequests/{requesterUid} {
+        allow read: if signedIn()
+          && (request.auth.uid == requesterUid
+            || request.auth.uid ==
+              get(/databases/$(database)/documents/liveStreams/$(streamId)).data.hostId);
+        allow create: if signedIn()
+          && requesterUid == request.auth.uid
+          && get(/databases/$(database)/documents/liveStreams/$(streamId)).data.status == 'live'
+          && request.resource.data.keys().hasOnly([
+            'uid', 'name', 'avatar', 'status', 'createdAt'
+          ])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 120
+          && request.resource.data.avatar is string
+          && request.resource.data.avatar.size() <= 2048
+          && request.resource.data.status == 'pending'
+          && request.resource.data.createdAt == request.time;
+        allow update: if signedIn()
+          && request.auth.uid ==
+            get(/databases/$(database)/documents/liveStreams/$(streamId)).data.hostId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'acceptedAt', 'declinedAt'
+          ])
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.status in ['accepted', 'declined']
+          && (
+            (request.resource.data.status == 'accepted'
+              && request.resource.data.acceptedAt == request.time)
+            || (request.resource.data.status == 'declined'
+              && request.resource.data.declinedAt == request.time)
+          );
+        allow delete: if signedIn()
+          && (request.auth.uid == requesterUid
+            || request.auth.uid ==
+              get(/databases/$(database)/documents/liveStreams/$(streamId)).data.hostId);
+      }
+
       match /offers/{peerUid} {
         allow read: if signedIn()
           && (request.auth.uid == peerUid
@@ -1108,6 +1149,8 @@ service cloud.firestore {
           && request.resource.data.role in ['viewer', 'cohost']
           && (request.resource.data.role == 'viewer'
             || get(/databases/$(database)/documents/liveStreams/$(streamId)).data.cohostInviteUid
+              == request.auth.uid
+            || get(/databases/$(database)/documents/liveStreams/$(streamId)).data.cohostUid
               == request.auth.uid)
           && request.resource.data.offer is map
           && request.resource.data.createdAt == request.time;

@@ -113,6 +113,97 @@ exports.notifyNewVendorProduct = onDocumentCreated(
   { document: "products/{productId}", retry: true, memory: "1GiB", timeoutSeconds: 540 },
   notifications.product
 );
+exports.notifyBuyersLiveStarted = onDocumentCreated(
+  { document: "liveStreams/{streamId}", retry: true, memory: "1GiB", timeoutSeconds: 540 },
+  async event => {
+    const live = event.data?.data();
+    if (!live || live.status !== "live" ||
+        typeof live.hostUid !== "string" || !live.hostUid) return;
+    const { getMessaging } = require("firebase-admin/messaging");
+    const vendorSnapshot = await db.collection("users").doc(live.hostUid).get();
+    const vendor = vendorSnapshot.data() || {};
+    if (vendor.role !== "Vendor") return;
+    const vendorName = String(vendor.name || live.hostName || "A Golden Eagle vendor")
+      .slice(0, 120);
+    const title = `${vendorName} is LIVE now!`;
+    const body = "Tap to watch and join the live stream.";
+    const link = `${PAYMENT_REDIRECT_URL}?liveStreamId=${encodeURIComponent(event.params.streamId)}`;
+    let cursor = null;
+    while (true) {
+      let query = db.collection("users").where("role", "==", "Buyer")
+        .orderBy(FieldPath.documentId()).limit(100);
+      if (cursor) query = query.startAfter(cursor);
+      const page = await query.get();
+      if (page.empty) break;
+      const batch = db.batch();
+      const pushTargets = [];
+      page.docs.forEach(buyer => {
+        if (buyer.id === live.hostUid) return;
+        const notificationRef = buyer.ref.collection("notifications")
+          .doc(`live_${event.params.streamId}`);
+        batch.set(notificationRef, {
+          type: "live_started",
+          title,
+          message: body,
+          vendorUid: live.hostUid,
+          vendorName,
+          streamId: event.params.streamId,
+          createdAt: Timestamp.now()
+        }, { merge: true });
+        pushTargets.push(buyer.id);
+      });
+      await batch.commit();
+      await Promise.all(pushTargets.map(async uid => {
+        const tokensSnapshot = await db.collection("users").doc(uid)
+          .collection("fcmTokens").get();
+        const docs = tokensSnapshot.docs;
+        const tokens = docs.map(doc => doc.data().token)
+          .filter(token => typeof token === "string" && token.length > 0 &&
+            token.length <= 4096);
+        if (!tokens.length) return;
+        const response = await getMessaging().sendEachForMulticast({
+          tokens,
+          notification: { title, body },
+          webpush: {
+            fcmOptions: { link },
+            notification: { tag: `live-${event.params.streamId}`, renotify: true }
+          },
+          data: {
+            type: "live_started",
+            streamId: event.params.streamId,
+            url: link
+          }
+        });
+        await Promise.all(response.responses.map(async (result, index) => {
+          if (result.success) return;
+          const code = result.error?.code || "";
+          if (code === "messaging/registration-token-not-registered" ||
+              code === "messaging/invalid-registration-token") {
+            await docs[index].ref.delete();
+          }
+        }));
+      }));
+      cursor = page.docs[page.docs.length - 1].id;
+      if (page.size < 100) break;
+    }
+  }
+);
+exports.incrementLiveHeartCount = onDocumentCreated(
+  { document: "liveStreams/{streamId}/hearts/{heartId}", retry: true },
+  async event => {
+    const heart = event.data?.data();
+    if (!heart || heart.points !== 1 ||
+        !["host", "cohost"].includes(heart.targetRole)) return;
+    const streamRef = db.collection("liveStreams").doc(event.params.streamId);
+    await streamRef.get().then(snapshot => {
+      if (!snapshot.exists || snapshot.data().status !== "live") return null;
+      return streamRef.update({
+        heartCount: FieldValue.increment(1),
+        updatedAt: FieldValue.serverTimestamp()
+      });
+    });
+  }
+);
 exports.expireUnansweredCalls = onSchedule(
   { schedule: "* * * * *", timeZone: "Etc/UTC", timeoutSeconds: 540, retryCount: 3 },
   notifications.expireCalls

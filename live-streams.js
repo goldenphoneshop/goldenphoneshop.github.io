@@ -1,5 +1,6 @@
 (function () {
   "use strict";
+  const liveOpeners = new Set();
 
   const rtcConfig = {
     iceServers: [
@@ -27,6 +28,7 @@
       .ge-live-avatar img{width:100%;height:100%;object-fit:cover}
       .ge-live-copy strong{display:block;max-width:105px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.68rem}
       .ge-live-copy span{display:block;color:#cbd5e1;font-size:.58rem}
+      .ge-live-join{border:0;border-radius:999px;background:linear-gradient(135deg,#ef4444,#dc2626);padding:.35rem .55rem;color:#fff;font-size:.6rem;font-weight:1000}
       .ge-live-copy b{display:inline-block;animation:ge-live-label 1.1s ease-in-out infinite alternate}
       @keyframes ge-live-label{from{opacity:.55}to{opacity:1}}
       .ge-live-go{flex:0 0 auto;border:0;border-radius:999px;background:linear-gradient(135deg,#ffd700,#f59e0b);padding:.48rem .75rem;color:#111827;font-size:.68rem;font-weight:1000}
@@ -78,6 +80,22 @@
       .ge-live-chat-form{display:flex;gap:.35rem;margin-top:.35rem}
       .ge-live-chat-form input{min-width:0;flex:1;border:1px solid #ffffff24;border-radius:999px;background:#05070dcc;color:#fff;padding:.55rem .7rem;font-size:.7rem}
       .ge-live-chat-form button,.ge-live-reaction-button{border:0;border-radius:999px;background:#ffd700;padding:.5rem .7rem;color:#111827;font-size:.72rem;font-weight:900}
+      .ge-live-request-button{border:1px solid #ffd70088;border-radius:999px;background:#111827e8;padding:.5rem .65rem;color:#ffd700;font-size:.66rem;font-weight:900}
+      .ge-live-request-panel{position:absolute;left:.65rem;right:.65rem;bottom:5rem;z-index:14;display:none;max-height:min(48vh,360px);overflow:auto;border:1px solid #ffd70055;border-radius:1rem;background:#080d16f5;padding:.65rem;box-shadow:0 18px 50px #000b;backdrop-filter:blur(12px)}
+      .ge-live-request-panel.open{display:block}
+      .ge-live-request-panel-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.5rem}
+      .ge-live-request-item{display:flex;align-items:center;gap:.55rem;border-top:1px solid #ffffff12;padding:.55rem 0}
+      .ge-live-request-avatar{display:grid;width:2.35rem;height:2.35rem;flex:0 0 auto;place-items:center;overflow:hidden;border:1px solid #ffd70066;border-radius:50%;background:#172033;color:#ffd700;font-weight:900}
+      .ge-live-request-avatar img{width:100%;height:100%;object-fit:cover}
+      .ge-live-request-copy{min-width:0;flex:1}
+      .ge-live-request-copy strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.7rem}
+      .ge-live-request-copy span{color:#94a3b8;font-size:.58rem}
+      .ge-live-request-actions{display:flex;gap:.3rem}
+      .ge-live-request-actions button{border:0;border-radius:.55rem;padding:.4rem .5rem;font-size:.58rem;font-weight:900}
+      .ge-live-request-accept{background:#ffd700;color:#111827}
+      .ge-live-request-decline{border:1px solid #ef444455!important;background:#2a080dcc;color:#fecaca}
+      .ge-live-request-count{position:absolute;right:-.35rem;top:-.35rem;display:none;min-width:1.1rem;height:1.1rem;place-items:center;border-radius:999px;background:#ef4444;color:#fff;font-size:.52rem;font-weight:1000}
+      .ge-live-request-count.visible{display:grid}
       .ge-live-gift-tray{position:absolute;left:.65rem;right:.65rem;bottom:4.9rem;z-index:12;display:none;border:1px solid #ffd70055;border-radius:1rem;background:#080d16f5;padding:.65rem;box-shadow:0 16px 50px #000b;backdrop-filter:blur(12px)}
       .ge-live-gift-tray.open{display:block}
       .ge-live-gift-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.5rem}
@@ -91,6 +109,10 @@
       .ge-live-gift-toast span{display:block;font-size:2.4rem}
       .ge-live-gift-toast strong{display:block;color:#ffd700;font-size:.78rem}
       @keyframes ge-gift-toast{0%{opacity:0;transform:translate(-50%,-20%) scale(.65)}12%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}75%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-90%) scale(.95)}}
+      .ge-live-countdown{position:absolute;inset:0;z-index:14;display:none;align-items:center;justify-content:center;background:#0008;color:#fff;font-size:clamp(5rem,24vw,10rem);font-weight:1000;text-shadow:0 8px 30px #000}
+      .ge-live-countdown.visible{display:flex;animation:ge-countdown-pop .85s ease-in-out}
+      .ge-live-countdown.live-now{font-size:clamp(2rem,9vw,4rem);color:#ffd700}
+      @keyframes ge-countdown-pop{0%{opacity:0;transform:scale(.55)}25%{opacity:1;transform:scale(1.1)}100%{opacity:1;transform:scale(1)}}
       .ge-live-reaction-tools{position:absolute;right:.7rem;bottom:5.2rem;z-index:8;display:grid;gap:.4rem}
       .ge-live-heart-counter{display:grid;place-items:center;border-radius:999px;background:#000b;padding:.35rem .55rem;color:#fff;font-size:.68rem;font-weight:900}
       .ge-live-heart-burst{position:fixed;z-index:999;pointer-events:none;font-size:1.8rem;animation:ge-heart-rise 1.25s ease-out forwards;text-shadow:0 2px 8px #000}
@@ -144,6 +166,8 @@
     let liveCommentsUnsubscribe = null;
     let liveHeartsUnsubscribe = null;
     let liveGiftsUnsubscribe = null;
+    let joinRequestsUnsubscribe = null;
+    let ownJoinRequestUnsubscribe = null;
     let matchScore = { host: 0, cohost: 0 };
     let liveHeartScore = { host: 0, cohost: 0 };
     let liveGiftScore = { host: 0, cohost: 0 };
@@ -154,6 +178,7 @@
     let activeLiveRole = "viewer";
     let activeCohostAccepted = false;
     let activeViewerStreamRef = null;
+    let countdownCancelled = false;
     let liveStreamHostUid = "";
     const pendingHostIce = new Map();
     const pendingViewerIceByUser = new Map();
@@ -161,6 +186,8 @@
 
     const mount = document.querySelector(mountSelector);
     if (!mount) return;
+    liveOpeners.clear();
+    liveOpeners.add(watchStream);
     mount.className = `${mount.className || ""} ge-live-strip-mount`.trim();
 
     function vendorCanGoLive() {
@@ -181,16 +208,32 @@
           <div class="ge-live-title"><span class="ge-live-dot"></span>Live</div>
           <div class="ge-live-list">
             ${liveDocs.length ? liveDocs.map(stream => `
-              <button type="button" class="ge-live-item" data-ge-live-watch="${escapeHtml(stream.id)}">
+              <div role="button" tabindex="0" class="ge-live-item" data-ge-live-watch="${escapeHtml(stream.id)}">
                 <span class="ge-live-avatar">${avatarHtml(stream.hostAvatarUrl, stream.hostName)}</span>
                 <span class="ge-live-copy"><strong>${escapeHtml(stream.hostName || "Vendor live")}</strong><span><b style="color:#f87171">LIVE</b> · ${Number(stream.viewerCount) || 0} watching</span></span>
-              </button>`).join("") : `<span style="color:#94a3b8;font-size:.67rem;white-space:nowrap">No vendors are live right now.</span>`}
+                <button type="button" class="ge-live-join" data-ge-live-join="${escapeHtml(stream.id)}">Join Live</button>
+              </div>`).join("") : `<span style="color:#94a3b8;font-size:.67rem;white-space:nowrap">No vendors are live right now.</span>`}
           </div>
           ${vendorCanGoLive() ? '<button type="button" class="ge-live-go" data-ge-live-go>Go Live</button>' : ""}
         </section>`;
       mount.querySelector("[data-ge-live-go]")?.addEventListener("click", startHost);
-      mount.querySelectorAll("[data-ge-live-watch]").forEach(button =>
-        button.addEventListener("click", () => watchStream(button.dataset.geLiveWatch)));
+      mount.querySelectorAll("[data-ge-live-watch]").forEach(card => {
+        card.addEventListener("click", event => {
+          if (event.target.closest("[data-ge-live-join]")) return;
+          watchStream(card.dataset.geLiveWatch);
+        });
+        card.addEventListener("keydown", event => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            watchStream(card.dataset.geLiveWatch);
+          }
+        });
+      });
+      mount.querySelectorAll("[data-ge-live-join]").forEach(button =>
+        button.addEventListener("click", event => {
+          event.stopPropagation();
+          watchStream(button.dataset.geLiveJoin);
+        }));
     }
 
     function closeLayer(id) {
@@ -333,11 +376,15 @@
       return `
         <div class="ge-live-studio" id="geLiveStudio" role="dialog" aria-modal="true" aria-label="Vendor live studio">
           <div class="ge-live-stage" id="geLiveStage">
-            <video id="geLiveHostVideo"></video><video id="geLiveCohostVideo" class="ge-live-cohost-video" autoplay playsinline></video><div class="ge-live-backdrop"></div>
+            <video id="geLiveHostVideo"></video><video id="geLiveCohostVideo" class="ge-live-cohost-video" autoplay playsinline></video><div class="ge-live-backdrop"></div><div class="ge-live-countdown" data-ge-live-countdown></div>
             <div class="ge-live-camera-off" id="geLiveCameraOff"><span>${avatarHtml(profilePhoto(), profile?.name || user?.displayName || "V")}</span></div>
-            <div class="ge-live-top"><div style="display:flex;gap:.45rem;align-items:center"><span class="ge-live-top-badge"><i class="fa-solid fa-circle"></i> LIVE</span><span class="ge-live-viewers" data-ge-live-count>0 watching</span></div><button type="button" class="ge-live-end" data-ge-live-end>End Live</button></div>
+            <div class="ge-live-top"><div style="display:flex;gap:.45rem;align-items:center"><span class="ge-live-top-badge" data-ge-live-status-badge><i class="fa-solid fa-circle"></i> PREVIEW</span><span class="ge-live-viewers" data-ge-live-count>0 watching</span></div><button type="button" class="ge-live-end" data-ge-live-end>Cancel</button></div>
             <div class="ge-live-chat" style="bottom:.7rem"><div class="ge-live-comments" data-ge-live-comments></div></div>
             <div class="ge-live-reaction-tools" style="bottom:.7rem"><span class="ge-live-heart-counter" data-ge-live-hearts>❤️ 0</span></div>
+            <div class="ge-live-request-panel" data-ge-live-request-panel>
+              <div class="ge-live-request-panel-head"><strong style="font-size:.72rem;color:#ffd700">Join Live Requests</strong><button type="button" data-ge-close-requests style="border:0;background:transparent;color:#fff">×</button></div>
+              <div data-ge-live-request-list></div>
+            </div>
             <div id="geLivePinnedProduct"></div>
           </div>
           <div class="ge-live-controls">
@@ -345,7 +392,7 @@
               <button class="ge-live-control" type="button" data-ge-control="camera" aria-label="Switch camera"><div><i class="fa-solid fa-camera-rotate"></i><span>Flip</span></div></button>
               <button class="ge-live-control active" type="button" data-ge-control="mic" aria-pressed="true" aria-label="Mute microphone"><div><i class="fa-solid fa-microphone"></i><span>Mic</span></div></button>
               <button class="ge-live-control active" type="button" data-ge-control="video" aria-pressed="true" aria-label="Turn camera off"><div><i class="fa-solid fa-video"></i><span>Camera</span></div></button>
-              <button class="ge-live-control" type="button" data-ge-control="match" aria-label="Invite co-host"><div><i class="fa-solid fa-user-plus"></i><span>Match</span></div></button>
+              <button class="ge-live-control" type="button" data-ge-control="match" aria-label="Open live requests" style="position:relative"><div><i class="fa-solid fa-user-plus"></i><span>Requests</span></div><b class="ge-live-request-count" data-ge-live-request-count>0</b></button>
             </div>
             <div class="ge-live-options">
               <select data-ge-filter aria-label="Live filter">${["Clean", "Warm Gold", "Cool Studio", "Vivid", "B&W"].map(value => `<option>${value}</option>`).join("")}</select>
@@ -378,17 +425,21 @@
         return;
       }
       if (document.getElementById("geLiveStudio")) return;
+      liveStreamHostUid = user.uid;
       document.body.insertAdjacentHTML("beforeend", hostControlsHtml());
       const studio = document.getElementById("geLiveStudio");
       const status = studio.querySelector("[data-ge-live-status]");
       const stage = document.getElementById("geLiveStage");
       studio.querySelector("[data-ge-live-end]").onclick = () => endHost(false);
       try {
+        countdownCancelled = false;
         await acquireCamera();
         const hostVideo = document.getElementById("geLiveHostVideo");
         bindHostStage(hostVideo);
         await hostVideo.play().catch(() => {});
         await createOutgoingStream(hostVideo);
+        await runHostCountdown(studio);
+        if (countdownCancelled || !localStream) return;
         streamId = `live_${crypto.randomUUID().replace(/-/g, "").slice(0, 32)}`;
         const streamRef = db.collection("liveStreams").doc(streamId);
         currentStreamRef = streamRef;
@@ -413,15 +464,44 @@
           updatedAt: firestore.FieldValue.serverTimestamp()
         });
         status.textContent = "Live now — buyers can join from the Live bar.";
+        studio.querySelector("[data-ge-live-status-badge]").innerHTML =
+          '<i class="fa-solid fa-circle"></i> LIVE NOW';
+        studio.querySelector("[data-ge-live-end]").textContent = "End Live";
         subscribeHostViewers(streamRef);
         subscribeLiveInteractions(streamRef, true);
+        subscribeHostJoinRequests(streamRef);
         bindHostControls(studio, streamRef);
       } catch (error) {
+        if (error?.name === "AbortError" || countdownCancelled) {
+          await endHost(false);
+          return;
+        }
         console.error("Live studio could not start.", error);
         status.textContent = `${error?.message || "Camera or microphone access failed."} You can end the preview and try again.`;
         const endButton = studio.querySelector("[data-ge-live-end]");
         if (endButton) endButton.textContent = "Close Preview";
       }
+    }
+
+    async function runHostCountdown(studio) {
+      const overlay = studio.querySelector("[data-ge-live-countdown]");
+      const status = studio.querySelector("[data-ge-live-status]");
+      overlay.classList.add("visible");
+      for (const value of ["3", "2", "1"]) {
+        if (countdownCancelled) {
+          overlay.classList.remove("visible");
+          throw new DOMException("Countdown cancelled.", "AbortError");
+        }
+        overlay.textContent = value;
+        overlay.classList.remove("visible");
+        void overlay.offsetWidth;
+        overlay.classList.add("visible");
+        await new Promise(resolve => setTimeout(resolve, 1000));
+      }
+      overlay.textContent = "LIVE NOW";
+      overlay.classList.add("live-now");
+      status.textContent = "LIVE NOW";
+      setTimeout(() => overlay.classList.remove("visible"), 1200);
     }
 
     function subscribeHostViewers(streamRef) {
@@ -602,6 +682,59 @@
             });
           });
         });
+    }
+
+    function viewerAvatar() {
+        return String(profile?.photoURL || profile?.avatarUrl ||
+          profile?.profilePicture || user?.photoURL || "");
+    }
+
+    async function toggleOwnJoinRequest(streamRef) {
+        if (!user || !streamRef) return;
+        const ref = streamRef.collection("joinRequests").doc(user.uid);
+        const snapshot = await ref.get();
+        if (snapshot.exists && snapshot.data().status === "pending") {
+          await ref.delete();
+          return;
+        }
+        if (snapshot.exists) await ref.delete();
+        await ref.set({
+          uid: user.uid,
+          name: viewerProfileName(),
+          avatar: viewerAvatar(),
+          status: "pending",
+          createdAt: firestore.FieldValue.serverTimestamp()
+        });
+    }
+
+    function subscribeOwnJoinRequest(streamRef, button) {
+        ownJoinRequestUnsubscribe?.();
+        if (!user || !button) return;
+        let acceptedHandled = false;
+        ownJoinRequestUnsubscribe = streamRef.collection("joinRequests")
+          .doc(user.uid).onSnapshot(async snapshot => {
+            const request = snapshot.data();
+            const pending = snapshot.exists && request?.status === "pending";
+            const declined = snapshot.exists && request?.status === "declined";
+            button.textContent = pending ? "Requested..." :
+              declined ? "Declined — Retry" : "Request Live";
+            button.classList.toggle("active", pending);
+            if (!snapshot.exists) return;
+            if (snapshot.exists && request?.status === "accepted" &&
+                activeLiveRole !== "cohost" && !acceptedHandled) {
+              acceptedHandled = true;
+              const join = window.confirm(
+                "The host accepted your request. Join the live discussion now?"
+              );
+              if (!join) {
+                await streamRef.collection("joinRequests").doc(user.uid).delete().catch(() => {});
+                return;
+              }
+              const streamId = streamRef.id;
+              closeViewer();
+              setTimeout(() => watchStream(streamId, false), 500);
+            }
+          }, error => console.warn("Your live request could not load.", error));
     }
 
     function formatMatchTime(milliseconds) {
@@ -829,6 +962,9 @@
         event.clientY || innerHeight / 2
       );
       const tray = viewer.querySelector("[data-ge-live-gift-tray]");
+      const requestButton = viewer.querySelector("[data-ge-live-request]");
+      subscribeOwnJoinRequest(streamRef, requestButton);
+      requestButton.onclick = () => toggleOwnJoinRequest(streamRef);
       giftButton.onclick = () => tray.classList.toggle("open");
       tray.querySelector("[data-ge-close-gift-tray]").onclick = () =>
         tray.classList.remove("open");
@@ -915,17 +1051,10 @@
           await removeCoHost(streamRef);
           return;
         }
-        const inviteUid = window.prompt("Enter the registered user/vendor ID to invite as Match Co-Host:");
-        if (!inviteUid?.trim()) return;
-        const target = inviteUid.trim().slice(0, 160);
-        await streamRef.update({
-          cohostInviteUid: target,
-          matchMode: "invite",
-          updatedAt: firestore.FieldValue.serverTimestamp()
-        });
-        studio.querySelector("[data-ge-live-status]").textContent =
-          "Co-host invitation sent. Keep the live open while they join.";
+        studio.querySelector("[data-ge-live-request-panel]").classList.toggle("open");
       };
+      studio.querySelector("[data-ge-close-requests]").onclick = () =>
+        studio.querySelector("[data-ge-live-request-panel]").classList.remove("open");
       studio.querySelector("[data-ge-filter]").onchange = event => {
         activeFilter = event.target.value;
         stage.classList.remove("filter-warm", "filter-cool", "filter-vivid", "filter-bw");
@@ -961,6 +1090,115 @@
         renderPinnedProduct(studio.querySelector("#geLivePinnedProduct"), pinned, true);
       };
       studio.querySelector("[data-ge-live-end]").onclick = () => endHost(true);
+      let lastHostTap = 0;
+      let hostTapX = 0;
+      let hostTapY = 0;
+      stage.addEventListener("dblclick", event => {
+        if (!streamRef || event.target.closest("button,select,input")) return;
+        sendLiveHeart(
+          streamRef,
+          matchMode && cohostUid && event.clientX > innerWidth / 2 ? "cohost" : "host",
+          1,
+          event.clientX,
+          event.clientY
+        );
+      });
+      stage.addEventListener("pointerup", event => {
+        if (event.pointerType === "mouse" || event.target.closest("button,select,input")) return;
+        const now = Date.now();
+        if (now - lastHostTap < 340 &&
+            Math.hypot(event.clientX - hostTapX, event.clientY - hostTapY) < 80) {
+          sendLiveHeart(
+            streamRef,
+            matchMode && cohostUid && event.clientX > innerWidth / 2 ? "cohost" : "host",
+            1,
+            event.clientX,
+            event.clientY
+          );
+          lastHostTap = 0;
+        } else {
+          lastHostTap = now;
+          hostTapX = event.clientX;
+          hostTapY = event.clientY;
+        }
+      });
+    }
+
+    function subscribeHostJoinRequests(streamRef) {
+      joinRequestsUnsubscribe?.();
+      const studio = document.getElementById("geLiveStudio");
+      joinRequestsUnsubscribe = streamRef.collection("joinRequests")
+        .onSnapshot(snapshot => {
+          const pending = snapshot.docs.filter(doc =>
+            doc.data().status === "pending"
+          );
+          if (cohostInviteUid && !snapshot.docs.some(doc =>
+            doc.id === cohostInviteUid && doc.data().status === "accepted"
+          ) && !cohostUid) {
+            cohostInviteUid = "";
+            streamRef.update({
+              cohostInviteUid: "",
+              matchMode: "off",
+              updatedAt: firestore.FieldValue.serverTimestamp()
+            }).catch(() => {});
+          }
+          const count = pending.length;
+          const badge = studio?.querySelector("[data-ge-live-request-count]");
+          if (badge) {
+            badge.textContent = String(count);
+            badge.classList.toggle("visible", count > 0);
+          }
+          const list = studio?.querySelector("[data-ge-live-request-list]");
+          if (!list) return;
+          list.innerHTML = pending.length ? pending.map(doc => {
+            const request = doc.data();
+            const name = request.name || "Viewer";
+            return `<div class="ge-live-request-item">
+              <span class="ge-live-request-avatar">${avatarHtml(request.avatar || "", name)}</span>
+              <span class="ge-live-request-copy"><strong>${escapeHtml(name)}</strong><span>Wants to join the live discussion</span></span>
+              <span class="ge-live-request-actions">
+                <button type="button" class="ge-live-request-accept" data-ge-accept-request="${escapeHtml(doc.id)}">Bring Up</button>
+                <button type="button" class="ge-live-request-decline" data-ge-decline-request="${escapeHtml(doc.id)}">Decline</button>
+              </span>
+            </div>`;
+          }).join("") : '<p style="margin:.7rem 0;color:#94a3b8;font-size:.65rem">No pending join requests.</p>';
+          list.querySelectorAll("[data-ge-accept-request]").forEach(button =>
+            button.onclick = () => handleJoinRequest(streamRef, button.dataset.geAcceptRequest, "accepted"));
+          list.querySelectorAll("[data-ge-decline-request]").forEach(button =>
+            button.onclick = () => handleJoinRequest(streamRef, button.dataset.geDeclineRequest, "declined"));
+        }, error => console.warn("Join request queue could not load.", error));
+    }
+
+    async function handleJoinRequest(streamRef, uid, status) {
+      const requestRef = streamRef.collection("joinRequests").doc(uid);
+      try {
+        if (status === "accepted") {
+          if (cohostUid) {
+            document.querySelector("#geLiveStudio [data-ge-live-status]").textContent =
+              "Remove the current co-host before bringing another viewer up.";
+            return;
+          }
+          const snapshot = await requestRef.get();
+          if (!snapshot.exists || snapshot.data().status !== "pending") return;
+          await streamRef.update({
+            cohostInviteUid: uid,
+            matchMode: "invite",
+            updatedAt: firestore.FieldValue.serverTimestamp()
+          });
+          cohostInviteUid = uid;
+          await requestRef.update({
+            status: "accepted",
+            acceptedAt: firestore.FieldValue.serverTimestamp()
+          });
+        } else {
+          await requestRef.update({
+            status: "declined",
+            declinedAt: firestore.FieldValue.serverTimestamp()
+          });
+        }
+      } catch (error) {
+        console.warn("Join request could not be updated.", error);
+      }
     }
 
     async function removeCoHost(streamRef) {
@@ -1017,6 +1255,7 @@
 
     async function endHost(markEnded = true) {
       let endRequest = Promise.resolve();
+      countdownCancelled = true;
       try {
         if (markEnded && streamId) {
           endRequest = db.collection("liveStreams").doc(streamId).update({
@@ -1039,6 +1278,8 @@
         liveHeartsUnsubscribe?.();
         liveGiftsUnsubscribe?.();
         liveCommentsUnsubscribe = liveHeartsUnsubscribe = liveGiftsUnsubscribe = null;
+        joinRequestsUnsubscribe?.();
+        joinRequestsUnsubscribe = null;
         window.clearInterval(matchTimer);
         matchTimer = 0;
         hostPeers.forEach(peer => peer.close());
@@ -1064,6 +1305,7 @@
         currentStreamRef = null;
         currentStreamId = "";
         closeLayer("geLiveStudio");
+        countdownCancelled = true;
       }
       await endRequest.catch(error => console.warn("Could not mark live ended.", error));
     }
@@ -1123,6 +1365,7 @@
               <form class="ge-live-chat-form" data-ge-live-comment-form><input maxlength="300" placeholder="Say something…" aria-label="Live comment"><button type="submit">Send</button></form>
             </div>
             <div class="ge-live-reaction-tools">
+              <button type="button" class="ge-live-request-button" data-ge-live-request>Request Live</button>
               <button type="button" class="ge-live-reaction-button" data-ge-live-heart aria-label="Send heart">❤️</button>
               <button type="button" class="ge-live-reaction-button" data-ge-live-gift aria-label="Open gift tray">🎁</button>
               <span class="ge-live-heart-counter" data-ge-live-hearts>❤️ 0</span>
@@ -1134,15 +1377,22 @@
       viewer.querySelector(".ge-live-close").onclick = closeViewer;
       viewer.querySelector("[data-ge-leave-match]").onclick = async () => {
         const returningStreamId = id;
+        await currentStreamRef?.collection("joinRequests").doc(user.uid).delete().catch(() => {});
         closeViewer();
         setTimeout(() => watchStream(returningStreamId, true), 600);
       };
       const peer = new RTCPeerConnection(rtcConfig);
       if (activeLiveRole === "cohost") {
-        localStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: "user" }, width: { ideal: 1280 }, height: { ideal: 720 } },
-          audio: { echoCancellation: true, noiseSuppression: true }
-        });
+        try {
+          localStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: "user" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: { echoCancellation: true, noiseSuppression: true }
+          });
+        } catch (error) {
+          closeViewer();
+          alert(error?.message || "Camera and microphone permission are required to join as co-host.");
+          return;
+        }
         localStream.getTracks().forEach(track => peer.addTrack(track, localStream));
         const selfView = document.createElement("video");
         selfView.className = "absolute bottom-20 right-3 z-10 h-36 w-24 rounded-xl border border-gold/60 bg-black object-cover";
@@ -1243,6 +1493,9 @@
         else updateMatchUi();
         const leaveMatch = viewer.querySelector("[data-ge-leave-match]");
         leaveMatch.style.display = activeLiveRole === "cohost" ? "block" : "none";
+        const requestButton = viewer.querySelector("[data-ge-live-request]");
+        if (requestButton) requestButton.style.display =
+          activeLiveRole === "cohost" ? "none" : "";
         if (activeLiveRole === "cohost" && data.cohostUid === user.uid) {
           activeCohostAccepted = true;
         } else if (activeLiveRole === "cohost" && activeCohostAccepted) {
@@ -1315,6 +1568,8 @@
         activeViewerStreamRef.collection("offers").doc(user.uid).delete().catch(() => {});
         activeViewerStreamRef.collection("answers").doc(user.uid).delete().catch(() => {});
       }
+      ownJoinRequestUnsubscribe?.();
+      ownJoinRequestUnsubscribe = null;
       activeViewerDoc = null;
       activeViewerStreamRef = null;
       viewerPeers.forEach(peer => peer.close());
@@ -1376,7 +1631,20 @@
     });
 
     renderStrip();
+    const deferredLiveId = new URLSearchParams(location.search).get("liveStreamId");
+    if (deferredLiveId) {
+      const waitForAuth = auth.onAuthStateChanged(current => {
+        if (!current) return;
+        waitForAuth();
+        watchStream(deferredLiveId, true);
+      });
+    }
   }
 
-  window.GoldenEagleLive = { init };
+  window.GoldenEagleLive = {
+    init,
+    open(streamId) {
+      liveOpeners.forEach(openLive => openLive(streamId, true));
+    }
+  };
 })();
