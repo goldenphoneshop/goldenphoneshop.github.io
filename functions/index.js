@@ -430,6 +430,7 @@ exports.interactWithStory = onCall(async request => {
     action,
     liked,
     duplicate,
+    alreadyCommentedToday: action === "comment" && duplicate,
     chatId,
     messageId
   };

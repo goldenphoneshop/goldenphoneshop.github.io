@@ -11675,7 +11675,21 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const interactionForm = document.getElementById('storyInteractionForm');
             interactionForm.classList.toggle('hidden',
                 !active || !currentUser || story.ownerUid === currentUser.uid);
-            document.getElementById('storyInteractionStatus').textContent = '';
+            const commentInput = document.getElementById('storyCommentInput');
+            const commentSubmit = interactionForm.querySelector('button[type="submit"]');
+            const alreadyCommented = currentUser
+                ? localStorage.getItem(
+                    `story_comment_daily:${currentUser.uid}:${story.ownerUid}:${story.id}:${new Date().toISOString().slice(0, 10)}`
+                ) === 'sent'
+                : false;
+            commentInput.disabled = alreadyCommented;
+            commentSubmit.disabled = alreadyCommented;
+            commentInput.placeholder = alreadyCommented
+                ? 'You already replied to this story today'
+                : 'Reply to this story…';
+            commentInput.value = '';
+            document.getElementById('storyInteractionStatus').textContent =
+                alreadyCommented ? 'You already replied to this story today.' : '';
             if (currentUser && active && story.ownerUid !== currentUser.uid) {
                 await refreshStoryLikeState(story);
             }
@@ -11759,6 +11773,16 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (!story || story.ownerUid === currentUser.uid || !text) return;
             const submit = event.submitter || event.target.querySelector('button[type="submit"]');
             const status = document.getElementById('storyInteractionStatus');
+            const dayKey = `story_comment_daily:${currentUser.uid}:${story.ownerUid}:${story.id}:${new Date().toISOString().slice(0, 10)}`;
+            if (localStorage.getItem(dayKey) === 'sent') {
+                input.value = '';
+                input.placeholder = 'You already replied to this story today';
+                input.disabled = true;
+                submit.disabled = true;
+                status.textContent = 'You already replied to this story today.';
+                showToast('You can reply once to each story per day.', 'info');
+                return;
+            }
             submit.disabled = true;
             try {
                 const result = await firebaseFunctions.httpsCallable('interactWithStory')({
@@ -11770,9 +11794,17 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 });
                 input.value = '';
                 if (result.data.duplicate) {
+                    localStorage.setItem(dayKey, 'sent');
+                    input.disabled = true;
+                    submit.disabled = true;
+                    input.placeholder = 'You already replied to this story today';
                     status.textContent = 'You already replied to this story today.';
                     showToast('You can reply once to each story per day.', 'info');
                 } else {
+                    localStorage.setItem(dayKey, 'sent');
+                    input.disabled = true;
+                    submit.disabled = true;
+                    input.placeholder = 'You already replied to this story today';
                     status.textContent = 'Reply sent to the story owner in Golden Chat.';
                     showToast('Story reply delivered to Golden Chat.', 'success');
                 }
@@ -11780,7 +11812,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 console.error('Unable to comment on story.', error);
                 status.textContent = error.message || 'The story reply could not be sent.';
             } finally {
-                submit.disabled = false;
+                if (localStorage.getItem(dayKey) !== 'sent') submit.disabled = false;
             }
         }
 
