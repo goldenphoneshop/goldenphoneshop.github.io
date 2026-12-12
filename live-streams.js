@@ -109,7 +109,7 @@
       .ge-live-gift-toast span{display:block;font-size:2.4rem}
       .ge-live-gift-toast strong{display:block;color:#ffd700;font-size:.78rem}
       @keyframes ge-gift-toast{0%{opacity:0;transform:translate(-50%,-20%) scale(.65)}12%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}75%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-90%) scale(.95)}}
-      .ge-live-countdown{position:absolute;inset:0;z-index:14;display:none;align-items:center;justify-content:center;background:#0008;color:#fff;font-size:clamp(5rem,24vw,10rem);font-weight:1000;text-shadow:0 8px 30px #000}
+      .ge-live-countdown{position:absolute;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;background:#0008;color:#fff;font-size:clamp(5rem,24vw,10rem);font-weight:1000;text-shadow:0 8px 30px #000;pointer-events:none}
       .ge-live-countdown.visible{display:flex;animation:ge-countdown-pop .85s ease-in-out}
       .ge-live-countdown.live-now{font-size:clamp(2rem,9vw,4rem);color:#ffd700}
       @keyframes ge-countdown-pop{0%{opacity:0;transform:scale(.55)}25%{opacity:1;transform:scale(1.1)}100%{opacity:1;transform:scale(1)}}
@@ -147,6 +147,7 @@
     let viewerUnsubscribe = null;
     let viewerHeartbeat = 0;
     let hostViewerCleanupTimer = 0;
+    let hostHeartbeatTimer = 0;
     let activeViewerDoc = null;
     let activeViewerUnsubscribes = [];
     let currentPinnedProductId = "";
@@ -179,6 +180,8 @@
     let activeCohostAccepted = false;
     let activeViewerStreamRef = null;
     let countdownCancelled = false;
+    let countdownTimer = 0;
+    let cancelCountdownWait = null;
     let liveStreamHostUid = "";
     const pendingHostIce = new Map();
     const pendingViewerIceByUser = new Map();
@@ -200,6 +203,12 @@
       return safe
         ? `<img src="${escapeHtml(url)}" alt="${escapeHtml(name)}" onerror="this.replaceWith(document.createTextNode('${escapeHtml(String(name || "V").charAt(0).toUpperCase())}'))">`
         : escapeHtml(String(name || "V").charAt(0).toUpperCase());
+    }
+
+    function liveTimestampMs(value) {
+      return value?.toMillis?.() ||
+        (value?.seconds ? value.seconds * 1000 : Date.parse(value || "")) ||
+        0;
     }
 
     function renderStrip() {
@@ -234,6 +243,29 @@
           event.stopPropagation();
           watchStream(button.dataset.geLiveJoin);
         }));
+    }
+
+    async function endPreviousHostStreams() {
+      if (!user?.uid) return;
+      const [byHostId, byHostUid] = await Promise.all([
+        db.collection("liveStreams")
+        .where("hostId", "==", user.uid)
+        .where("status", "==", "live")
+          .get(),
+        db.collection("liveStreams")
+          .where("hostUid", "==", user.uid)
+          .where("status", "==", "live")
+          .get()
+      ]);
+      const staleDocs = new Map();
+      [...byHostId.docs, ...byHostUid.docs].forEach(doc => staleDocs.set(doc.id, doc));
+      await Promise.all([...staleDocs.values()].map(doc =>
+        doc.ref.update({
+          status: "ended",
+          endedAt: firestore.FieldValue.serverTimestamp(),
+          updatedAt: firestore.FieldValue.serverTimestamp()
+        }).catch(error => console.warn("Could not end an older live stream.", error))
+      ));
     }
 
     function closeLayer(id) {
@@ -440,6 +472,7 @@
         await createOutgoingStream(hostVideo);
         await runHostCountdown(studio);
         if (countdownCancelled || !localStream) return;
+        await endPreviousHostStreams();
         streamId = `live_${crypto.randomUUID().replace(/-/g, "").slice(0, 32)}`;
         const streamRef = db.collection("liveStreams").doc(streamId);
         currentStreamRef = streamRef;
@@ -461,6 +494,7 @@
           matchStartedAt: null,
           heartCount: 0,
           startedAt: firestore.FieldValue.serverTimestamp(),
+          lastHeartbeatAt: firestore.FieldValue.serverTimestamp(),
           updatedAt: firestore.FieldValue.serverTimestamp()
         });
         status.textContent = "Live now — buyers can join from the Live bar.";
@@ -471,6 +505,7 @@
         subscribeLiveInteractions(streamRef, true);
         subscribeHostJoinRequests(streamRef);
         bindHostControls(studio, streamRef);
+        startHostHeartbeat(streamRef);
       } catch (error) {
         if (error?.name === "AbortError" || countdownCancelled) {
           await endHost(false);
@@ -496,7 +531,17 @@
         overlay.classList.remove("visible");
         void overlay.offsetWidth;
         overlay.classList.add("visible");
-        await new Promise(resolve => setTimeout(resolve, 1000));
+        await new Promise((resolve, reject) => {
+          cancelCountdownWait = () =>
+            reject(new DOMException("Countdown cancelled.", "AbortError"));
+          countdownTimer = window.setTimeout(() => {
+            countdownTimer = 0;
+            cancelCountdownWait = null;
+            countdownCancelled
+              ? reject(new DOMException("Countdown cancelled.", "AbortError"))
+              : resolve();
+          }, 1000);
+        });
       }
       overlay.textContent = "LIVE NOW";
       overlay.classList.add("live-now");
@@ -1254,16 +1299,23 @@
     }
 
     async function endHost(markEnded = true) {
-      let endRequest = Promise.resolve();
       countdownCancelled = true;
+      window.clearTimeout(countdownTimer);
+      countdownTimer = 0;
+      cancelCountdownWait?.();
+      cancelCountdownWait = null;
+      window.clearInterval(hostHeartbeatTimer);
+      hostHeartbeatTimer = 0;
+      const endingStreamId = streamId;
+      localStream?.getTracks().forEach(track => track.stop());
       try {
-        if (markEnded && streamId) {
-          endRequest = db.collection("liveStreams").doc(streamId).update({
+        if (markEnded && endingStreamId) {
+          await db.collection("liveStreams").doc(endingStreamId).update({
             status: "ended",
             viewerCount: 0,
             endedAt: firestore.FieldValue.serverTimestamp(),
             updatedAt: firestore.FieldValue.serverTimestamp()
-          });
+          }).catch(error => console.warn("Could not mark live ended.", error));
         }
       } finally {
         viewerUnsubscribe?.();
@@ -1304,10 +1356,9 @@
         streamId = "";
         currentStreamRef = null;
         currentStreamId = "";
-        closeLayer("geLiveStudio");
         countdownCancelled = true;
+        closeLayer("geLiveStudio");
       }
-      await endRequest.catch(error => console.warn("Could not mark live ended.", error));
     }
 
     function viewerProfileName() {
@@ -1609,13 +1660,29 @@
 
     liveUnsubscribe = db.collection("liveStreams").where("status", "==", "live")
       .limit(50).onSnapshot(snapshot => {
-        liveDocs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
+        const now = Date.now();
+        const newestByHost = new Map();
+        snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
+          .filter(stream => {
+            const heartbeatMs = liveTimestampMs(
+              stream.lastHeartbeatAt || stream.startedAt || stream.createdAt
+            );
+            return heartbeatMs > 0 && now - heartbeatMs <= 45000;
+          })
           .sort((left, right) => {
-            const leftMs = left.startedAt?.toMillis?.() || Date.parse(left.startedAt) || 0;
-            const rightMs = right.startedAt?.toMillis?.() || Date.parse(right.startedAt) || 0;
+            const leftMs = liveTimestampMs(
+              left.lastHeartbeatAt || left.startedAt || left.createdAt
+            );
+            const rightMs = liveTimestampMs(
+              right.lastHeartbeatAt || right.startedAt || right.createdAt
+            );
             return rightMs - leftMs;
           })
-          .slice(0, 20);
+          .forEach(stream => {
+            const hostId = String(stream.hostId || stream.hostUid || "");
+            if (hostId && !newestByHost.has(hostId)) newestByHost.set(hostId, stream);
+          });
+        liveDocs = [...newestByHost.values()].slice(0, 20);
         renderStrip();
       }, error => {
         console.error("Live streams could not load.", error);
@@ -1623,12 +1690,35 @@
         renderStrip();
       });
 
+    function startHostHeartbeat(streamRef) {
+      window.clearInterval(hostHeartbeatTimer);
+      const beat = () => streamRef.update({
+        lastHeartbeatAt: firestore.FieldValue.serverTimestamp(),
+        updatedAt: firestore.FieldValue.serverTimestamp()
+      }).catch(error => console.warn("Live heartbeat failed.", error));
+      beat();
+      hostHeartbeatTimer = window.setInterval(beat, 15000);
+    }
+
+    function emergencyEndHost() {
+      countdownCancelled = true;
+      localStream?.getTracks().forEach(track => track.stop());
+      if (!streamId) return;
+      db.collection("liveStreams").doc(streamId).update({
+        status: "ended",
+        viewerCount: 0,
+        endedAt: firestore.FieldValue.serverTimestamp(),
+        updatedAt: firestore.FieldValue.serverTimestamp()
+      }).catch(() => {});
+    }
+
     window.addEventListener("pagehide", () => {
       closeViewer();
-      endHost(true);
+      emergencyEndHost();
       liveUnsubscribe?.();
       hostProfileUnsubscribe?.();
     });
+    window.addEventListener("beforeunload", emergencyEndHost);
 
     renderStrip();
     const deferredLiveId = new URLSearchParams(location.search).get("liveStreamId");
