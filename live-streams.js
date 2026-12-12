@@ -382,6 +382,7 @@
       const studio = document.getElementById("geLiveStudio");
       const status = studio.querySelector("[data-ge-live-status]");
       const stage = document.getElementById("geLiveStage");
+      studio.querySelector("[data-ge-live-end]").onclick = () => endHost(false);
       try {
         await acquireCamera();
         const hostVideo = document.getElementById("geLiveHostVideo");
@@ -417,10 +418,9 @@
         bindHostControls(studio, streamRef);
       } catch (error) {
         console.error("Live studio could not start.", error);
-        status.textContent = error?.message || "Camera or microphone access failed.";
-        setTimeout(() => {
-          endHost(false);
-        }, 1800);
+        status.textContent = `${error?.message || "Camera or microphone access failed."} You can end the preview and try again.`;
+        const endButton = studio.querySelector("[data-ge-live-end]");
+        if (endButton) endButton.textContent = "Close Preview";
       }
     }
 

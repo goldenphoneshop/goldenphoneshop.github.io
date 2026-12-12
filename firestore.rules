@@ -980,6 +980,7 @@ service cloud.firestore {
           'cohostInviteUid',
           'matchMode',
           'matchStartedAt',
+          'heartCount',
           'startedAt',
           'updatedAt',
           'endedAt'
