@@ -196,6 +196,28 @@ exports.createUserStory = onCall(async request => {
   const expiresAt = Timestamp.fromMillis(createdAt.toMillis() + STORY_DURATION_MS);
   const storyRef = db.collection("users").doc(auth.uid)
     .collection("stories").doc(storyId);
+  const existingStory = await storyRef.get();
+  if (existingStory.exists) {
+    const existing = existingStory.data();
+    if (existing.ownerUid !== auth.uid || existing.mediaPath !== mediaPath ||
+        existing.type !== type) {
+      throw new HttpsError("already-exists", "A different story already uses this publish ID.");
+    }
+    await db.collection("activeStories").doc(auth.uid).set({
+      storyId,
+      ownerUid: auth.uid,
+      ownerName: existing.ownerName ||
+        String(profile.data().name || auth.token?.name || "Marketplace member").slice(0, 120),
+      mediaPath: existing.mediaPath,
+      type: existing.type,
+      caption: existing.caption || "",
+      musicLabel: existing.musicLabel || "",
+      createdAt: existing.createdAt,
+      expiresAt: existing.expiresAt,
+      expired: false
+    });
+    return { storyId, expiresAtMs: existing.expiresAt.toMillis(), existing: true };
+  }
   await storyRef.create({
     storyId,
     ownerUid: auth.uid,

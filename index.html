@@ -1763,6 +1763,10 @@
                         <i class="fa-solid fa-user-gear mr-1"></i> Edit profile
                     </button>
                 </div>
+                <div id="profilePublishStatus" class="mb-3 hidden rounded-xl border border-gold/35 bg-gold/10 p-3" role="status" aria-live="polite">
+                    <div class="flex items-center justify-between gap-2"><strong class="text-xs text-gold">Community publishing</strong><span data-profile-publish-value class="text-xs font-black text-white">1%</span></div>
+                    <p data-profile-publish-message class="mt-1 text-[10px] text-gray-300">Publishing your community post…</p>
+                </div>
                 <div id="memberProfileContent" class="space-y-4"></div>
             </section>
 
@@ -3487,6 +3491,10 @@
             const bar = document.getElementById('publishProgressBar');
             if (valueNode) valueNode.textContent = `${publishProgressNumber}%`;
             if (bar) bar.style.width = `${publishProgressNumber}%`;
+            const profileStatus = document.getElementById('profilePublishStatus');
+            profileStatus?.classList.toggle('hidden', !publishProgressActive);
+            const profileValue = profileStatus?.querySelector('[data-profile-publish-value]');
+            if (profileValue) profileValue.textContent = `${publishProgressNumber}%`;
         }
 
         function startPublishProgress(initialValue = 1) {
@@ -3530,6 +3538,7 @@
             overlay.classList.add('hidden');
             overlay.classList.remove('block');
             overlay.style.pointerEvents = 'none';
+            document.getElementById('profilePublishStatus')?.classList.add('hidden');
         }
 
         function trackEditorObjectUrl(url) {
@@ -3631,6 +3640,28 @@
                 lastPublishJobSaveAt = now;
                 return true;
             } catch (error) {
+                if (job?.files?.length) {
+                    try {
+                        const recovery = {
+                            ...job,
+                            files: [],
+                            musicFile: null,
+                            needsMediaReselect: true
+                        };
+                        const db = await publishQueueDb();
+                        await promiseWithTimeout(new Promise((resolve, reject) => {
+                            const tx = db.transaction('jobs', 'readwrite');
+                            tx.objectStore('jobs').put(recovery);
+                            tx.oncomplete = resolve;
+                            tx.onerror = () => reject(tx.error);
+                            tx.onabort = () => reject(tx.error);
+                        }), 5000, 'Saving publish recovery metadata timed out.');
+                        console.warn('Large media recovery snapshot could not be stored; metadata was saved.', error);
+                        return true;
+                    } catch (metadataError) {
+                        console.warn('Publish recovery metadata could not be saved.', metadataError);
+                    }
+                }
                 console.warn('Publish recovery data could not be saved; upload continues.', error);
                 return false;
             } finally {
@@ -3655,13 +3686,33 @@
 
         async function completeActivePublishJob() {
             const completedJobId = activePublishJob?.id || '';
+            if (activePublishJob) {
+                activePublishJob.progress = 100;
+                activePublishJob.published = true;
+            }
             holdPublishProgress(99);
             await finishPublishProgress();
             if (completedJobId) {
-                void deletePublishJob(completedJobId).catch(error =>
-                    console.warn('Unable to remove completed publish job.', error));
+                const completedSnapshot = { ...activePublishJob };
+                void (async () => {
+                    await savePublishJob(completedSnapshot, true);
+                    await deletePublishJob(completedJobId).catch(error =>
+                        console.warn('Unable to remove completed publish job.', error));
+                })();
             }
             activePublishJob = null;
+            const profileStatus = document.getElementById('profilePublishStatus');
+            const profileMessage = profileStatus?.querySelector('[data-profile-publish-message]');
+            if (profileStatus && profileMessage) {
+                profileMessage.textContent = 'Published successfully and visible in Community posts.';
+                profileStatus.classList.remove('hidden');
+                window.setTimeout(() => profileStatus.classList.add('hidden'), 4000);
+            }
+            if (completedJobId) {
+                window.setTimeout(() => {
+                    document.getElementById('communityPostStatus')?.classList.add('hidden');
+                }, 0);
+            }
         }
 
         async function readPublishJobs() {
@@ -3725,6 +3776,12 @@
                 userName: currentUser.name || 'Marketplace member',
                 caption: String(caption || '').slice(0, 2000),
                 files: Array.from(files || []),
+                fileDescriptors: Array.from(files || []).map((file, index) => ({
+                    index,
+                    name: String(file.name || `media-${index + 1}`),
+                    type: String(file.type || ''),
+                    size: Number(file.size) || 0
+                })),
                 musicTrack: music.track,
                 musicFile: music.file,
                 pickerId,
@@ -3744,7 +3801,8 @@
             publishResumeStarted = true;
             try {
                 const jobs = (await readPublishJobs())
-                    .filter(job => job.uid === currentUser.uid && job.progress < 100)
+                    .filter(job => job.uid === currentUser.uid &&
+                        job.progress < 100 && job.published !== true)
                     .sort((left, right) => left.createdAt - right.createdAt);
                 for (const job of jobs) {
                     if (activePublishJob) break;
@@ -3768,12 +3826,51 @@
             if (publishResumeStarted || activePublishJob || !currentUser?.uid) return;
             try {
                 const jobs = (await readPublishJobs())
-                    .filter(job => job.uid === currentUser.uid && job.progress < 100);
+                    .filter(job => job.uid === currentUser.uid &&
+                        job.progress < 100 && job.published !== true);
                 if (!jobs.length) return;
+                if (jobs.some(job => job.needsMediaReselect === true ||
+                    !Array.isArray(job.files) || job.files.length === 0)) {
+                    const metadataJobs = jobs.filter(job =>
+                        job.needsMediaReselect === true ||
+                        !Array.isArray(job.files) || job.files.length === 0
+                    );
+                    const republish = await confirmPublishRecovery(
+                        `${metadataJobs.length} unfinished ${metadataJobs.length === 1 ? "post needs" : "posts need"} its original media reselected.`
+                    );
+                    if (republish) {
+                        await Promise.all(metadataJobs.map(job =>
+                            deletePublishJob(job.id).catch(() => {})
+                        ));
+                        openCommunityPostTrigger();
+                    } else {
+                        await Promise.all(metadataJobs.map(job =>
+                            deletePublishJob(job.id).catch(() => {})
+                        ));
+                    }
+                    return;
+                }
                 const republish = await confirmPublishRecovery(
                     `You have ${jobs.length} unfinished ${jobs.length === 1 ? "post" : "posts"}.`
                 );
                 if (republish) {
+                    const resumable = jobs.filter(job =>
+                        Array.isArray(job.files) && job.files.length > 0
+                    );
+                    const missingMedia = jobs.length - resumable.length;
+                    if (missingMedia > 0) {
+                        showToast(
+                            `${missingMedia} unfinished ${missingMedia === 1 ? "post needs" : "posts need"} its original media reselected.`,
+                            "info"
+                        );
+                        for (const job of jobs.filter(item =>
+                            !Array.isArray(item.files) || item.files.length === 0
+                        )) {
+                            await deletePublishJob(job.id).catch(() => {});
+                        }
+                        openCommunityPostTrigger();
+                        return;
+                    }
                     await resumePublishJobs();
                     return;
                 }
@@ -3905,7 +4002,19 @@
 
         async function putPublishFile(ref, file, metadata, uploadStart, uploadEnd) {
             const task = ref.put(file, metadata);
+            let inactivityTimeoutId = 0;
+            let rejectForStall = null;
+            const resetInactivityTimeout = () => {
+                window.clearTimeout(inactivityTimeoutId);
+                inactivityTimeoutId = window.setTimeout(() => {
+                    task.cancel();
+                    rejectForStall?.(new Error(
+                        'Upload stopped receiving progress. Check your connection, then republish.'
+                    ));
+                }, 120000);
+            };
             task.on('state_changed', snapshot => {
+                resetInactivityTimeout();
                 const ratio = snapshot.totalBytes > 0
                     ? snapshot.bytesTransferred / snapshot.totalBytes
                     : 0;
@@ -3915,21 +4024,22 @@
             });
             await new Promise((resolve, reject) => {
                 let settled = false;
-                const timeout = window.setTimeout(() => {
+                rejectForStall = error => {
                     if (settled) return;
                     settled = true;
-                    task.cancel();
-                    reject(new Error('Upload timed out. Check your connection and try publishing again.'));
-                }, 90000);
+                    window.clearTimeout(inactivityTimeoutId);
+                    reject(error);
+                };
+                resetInactivityTimeout();
                 task.then(() => {
                     if (settled) return;
                     settled = true;
-                    window.clearTimeout(timeout);
+                    window.clearTimeout(inactivityTimeoutId);
                     resolve();
                 }, error => {
                     if (settled) return;
                     settled = true;
-                    window.clearTimeout(timeout);
+                    window.clearTimeout(inactivityTimeoutId);
                     reject(error);
                 });
             });
@@ -7892,6 +8002,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 document.getElementById('communityGroupPostText').value = '';
                 input.value = '';
                 status.textContent = '';
+                if (activePublishJob) {
+                    activePublishJob.progress = 100;
+                    activePublishJob.published = true;
+                    void savePublishJob(activePublishJob, true);
+                }
+                showToast("Group post published successfully.", "success");
                 await completeActivePublishJob();
             } catch (error) {
                 schedulePublishJobRetry();
@@ -11407,7 +11523,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     activePublishJob.musicFile = null;
                     void savePublishJob(activePublishJob, true);
                 }
-                await promiseWithTimeout(firebaseFunctions.httpsCallable('createUserStory')({
+                const storyResult = await promiseWithTimeout(firebaseFunctions.httpsCallable('createUserStory')({
                     storyId,
                     mediaPath: uploadedRef.fullPath,
                     type,
@@ -11425,6 +11541,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 await subscribeActiveStories();
                 if (activeAccountSection === 'stories') loadProfileStories(currentUser.uid);
                 closeStoryComposer();
+                if (activePublishJob) {
+                    activePublishJob.progress = 100;
+                    activePublishJob.published = true;
+                    void savePublishJob(activePublishJob, true);
+                }
+                if (storyResult?.data?.storyId) {
+                    showToast("Story published successfully.", "success");
+                }
                 await completeActivePublishJob();
             } catch (error) {
                 schedulePublishJobRetry();
@@ -15586,6 +15710,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 }), 30000, 'Saving the post timed out. Please retry.');
                 holdPublishProgress(99);
                 closeCommunityPostModal();
+                if (activePublishJob) {
+                    activePublishJob.progress = 100;
+                    activePublishJob.published = true;
+                    void savePublishJob(activePublishJob, true);
+                }
+                showToast("Post published successfully to Community.", "success");
                 await completeActivePublishJob();
             } catch (error) {
                 schedulePublishJobRetry();
