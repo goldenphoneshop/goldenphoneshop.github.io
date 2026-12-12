@@ -1515,10 +1515,18 @@
                 </div>
             </div>
             <div id="storyViewerMedia"></div>
+            <div class="pointer-events-none absolute inset-x-0 top-1/2 z-10 flex -translate-y-1/2 items-center justify-between px-2">
+                <button type="button" onclick="previousStory()" class="pointer-events-auto grid h-12 w-10 place-items-center rounded-full bg-black/55 text-white shadow-lg backdrop-blur-sm disabled:opacity-35" aria-label="Previous story">
+                    <i class="fa-solid fa-chevron-left"></i>
+                </button>
+                <button type="button" onclick="nextStory()" class="pointer-events-auto grid h-12 w-10 place-items-center rounded-full bg-black/55 text-white shadow-lg backdrop-blur-sm" aria-label="Next story">
+                    <i class="fa-solid fa-chevron-right"></i>
+                </button>
+            </div>
             <div class="absolute bottom-0 left-0 right-0 z-20 bg-gradient-to-t from-black/95 via-black/70 to-transparent p-4 pt-12">
                 <button id="storyViewerMusic" type="button" onclick="togglePostMusic(this)" class="mb-2 hidden inline-flex rounded-full border border-white/20 bg-black/45 px-2 py-1 text-[10px] font-bold text-white"><i class="fa-solid fa-music mr-1"></i><span></span></button>
                 <p id="storyViewerCaption" class="whitespace-pre-wrap break-words text-sm text-white"></p>
-                <div class="mt-3 flex items-center justify-between gap-2"><button type="button" onclick="previousStory()" class="rounded-full bg-white/10 px-3 py-2 text-xs font-bold text-white" aria-label="Previous story"><i class="fa-solid fa-chevron-left"></i></button><span id="storyViewerCounter" class="text-[10px] text-gray-300"></span><button type="button" onclick="nextStory()" class="rounded-full bg-white/10 px-3 py-2 text-xs font-bold text-white" aria-label="Next story"><i class="fa-solid fa-chevron-right"></i></button></div>
+                <div class="mt-3 flex justify-center"><span id="storyViewerCounter" class="text-[10px] text-gray-300"></span></div>
                 <form id="storyInteractionForm" class="mt-2 flex items-center gap-2" onsubmit="sendStoryComment(event)">
                     <input id="storyCommentInput" maxlength="500" placeholder="Reply to this story…" class="min-w-0 flex-1 rounded-full border border-white/20 bg-black/55 px-4 py-2 text-xs text-white placeholder:text-gray-400">
                     <button type="submit" class="grid h-9 w-9 flex-shrink-0 place-items-center rounded-full bg-gold text-black" aria-label="Send story reply"><i class="fa-solid fa-paper-plane"></i></button>
@@ -11753,7 +11761,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const status = document.getElementById('storyInteractionStatus');
             submit.disabled = true;
             try {
-                await firebaseFunctions.httpsCallable('interactWithStory')({
+                const result = await firebaseFunctions.httpsCallable('interactWithStory')({
                     storyOwnerId: story.ownerUid,
                     storyId: story.id,
                     interactionId: `story_comment_${crypto.randomUUID().replace(/-/g, '')}`,
@@ -11761,8 +11769,13 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     comment: text
                 });
                 input.value = '';
-                status.textContent = 'Reply sent to the story owner in Golden Chat.';
-                showToast('Story reply delivered to Golden Chat.', 'success');
+                if (result.data.duplicate) {
+                    status.textContent = 'You already replied to this story today.';
+                    showToast('You can reply once to each story per day.', 'info');
+                } else {
+                    status.textContent = 'Reply sent to the story owner in Golden Chat.';
+                    showToast('Story reply delivered to Golden Chat.', 'success');
+                }
             } catch (error) {
                 console.error('Unable to comment on story.', error);
                 status.textContent = error.message || 'The story reply could not be sent.';
