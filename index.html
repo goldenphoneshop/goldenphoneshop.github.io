@@ -8322,16 +8322,81 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 target.innerHTML = [
                     ...pending.map(doc => {
                         const member = doc.data();
-                        return `<div class="rounded-lg border border-gold/30 bg-gold/5 p-2 text-xs"><strong class="text-white">${escapeHtml(member.name)}</strong><span class="ml-2 text-yellow-200">Pending</span><div class="mt-2 flex gap-2"><button onclick="reviewCommunityGroupMember('${doc.id}','approve')" class="rounded bg-green-600 px-2 py-1 font-bold text-white">Approve</button><button onclick="reviewCommunityGroupMember('${doc.id}','reject')" class="rounded bg-red-600 px-2 py-1 font-bold text-white">Reject</button></div></div>`;
+                        return `<div class="rounded-lg border border-gold/30 bg-gold/5 p-2 text-xs" data-community-group-member-row="${escapeHtml(doc.id)}"><div class="flex items-center gap-3">${renderCommunityGroupMemberAvatar(doc.id, member.name)}<div class="min-w-0 flex-1"><strong class="text-white">${escapeHtml(member.name)}</strong><span class="ml-2 text-yellow-200">Pending</span></div></div><div class="ml-[50px] mt-2 flex gap-2"><button onclick="reviewCommunityGroupMember('${doc.id}','approve')" class="rounded bg-green-600 px-2 py-1 font-bold text-white">Approve</button><button onclick="reviewCommunityGroupMember('${doc.id}','reject')" class="rounded bg-red-600 px-2 py-1 font-bold text-white">Reject</button></div></div>`;
                     }),
                     ...approved.map(doc => {
                         const member = doc.data();
                         const own = doc.id === currentUser?.uid;
-                        return `<div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-darkBorder bg-darkBg p-2 text-xs"><span class="font-bold text-white">${escapeHtml(member.name)} · <span class="text-gold">${escapeHtml(member.role)}</span></span>${own ? '' : `<span class="flex gap-2"><button onclick="manageCommunityGroupMember('${doc.id}','${member.role === 'admin' ? 'demote' : 'promote'}')" class="rounded border border-blue-400/40 px-2 py-1 text-blue-200">${member.role === 'admin' ? 'Demote' : 'Promote'}</button><button onclick="manageCommunityGroupMember('${doc.id}','remove')" class="rounded border border-red-400/40 px-2 py-1 text-red-300">Remove</button></span>`}</div>`;
+                        return `<div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-darkBorder bg-darkBg p-2 text-xs" data-community-group-member-row="${escapeHtml(doc.id)}"><span class="flex min-w-0 flex-1 items-center gap-3">${renderCommunityGroupMemberAvatar(doc.id, member.name)}<span class="min-w-0 font-bold text-white">${escapeHtml(member.name)} · <span class="text-gold">${escapeHtml(member.role)}</span></span></span>${own ? '' : `<span class="flex gap-2"><button onclick="manageCommunityGroupMember('${doc.id}','${member.role === 'admin' ? 'demote' : 'promote'}')" class="rounded border border-blue-400/40 px-2 py-1 text-blue-200">${member.role === 'admin' ? 'Demote' : 'Promote'}</button><button onclick="manageCommunityGroupMember('${doc.id}','remove')" class="rounded border border-red-400/40 px-2 py-1 text-red-300">Remove</button></span>`}</div>`;
                     })
                 ].join('') || '<p class="text-xs text-gray-400">No members.</p>';
+                await Promise.all([...approved, ...pending].map(doc =>
+                    loadCommunityGroupMemberAvatar(doc.id, doc.data().name)
+                ));
             } catch (error) {
                 target.textContent = error.message || 'Members could not load.';
+            }
+        }
+
+        function renderCommunityGroupMemberAvatar(uid, name) {
+            const initial = String(name || 'M').trim().charAt(0).toUpperCase() || 'M';
+            return `<span class="relative flex h-[38px] w-[38px] flex-shrink-0 items-center justify-center overflow-hidden rounded-full border border-gold/40 bg-darkBg" style="width:38px;height:38px;border-radius:50%;"><img data-community-group-member-avatar="${escapeHtml(uid)}" alt="${escapeHtml(name || 'Member')} profile photo" class="hidden h-full w-full flex-shrink-0 object-cover" style="width:38px;height:38px;object-fit:cover;"><span data-community-group-member-initial class="flex h-full w-full items-center justify-center gold-gradient-bg text-xs font-black text-black">${escapeHtml(initial)}</span></span>`;
+        }
+
+        async function loadCommunityGroupMemberAvatar(uid, name = '') {
+            const images = [...document.querySelectorAll(
+                `[data-community-group-member-avatar="${CSS.escape(uid)}"]`
+            )];
+            if (!images.length) return;
+            images.forEach(image => {
+                const fallback = image.parentElement.querySelector(
+                    '[data-community-group-member-initial]'
+                );
+                image.classList.add('hidden');
+                image.removeAttribute('src');
+                fallback?.classList.remove('hidden');
+                fallback.textContent = String(name || 'M').trim().charAt(0).toUpperCase() || 'M';
+            });
+            try {
+                const snapshot = await firebaseFirestore.collection('users').doc(uid).get();
+                if (!snapshot.exists) return;
+                const profile = snapshot.data() || {};
+                const photoPath = safeProfilePhotoPath(profile.profilePhotoPath, uid);
+                const directUrl = [
+                    profile.photoURL,
+                    profile.avatarUrl,
+                    profile.profilePhoto,
+                    profile.profilePicture,
+                    profile.profilePhotoUrl,
+                    profile.profilePhotoURL,
+                    profile.imageUrl
+                ].map(value => String(value || '').trim())
+                    .find(value => /^https:\/\//i.test(value));
+                await Promise.all(images.map(async image => {
+                    const fallback = image.parentElement.querySelector(
+                        '[data-community-group-member-initial]'
+                    );
+                    image.onerror = () => {
+                        image.classList.add('hidden');
+                        image.removeAttribute('src');
+                        fallback?.classList.remove('hidden');
+                    };
+                    if (photoPath) {
+                        await loadProfilePhotoInto(image, photoPath, uid, true);
+                        if (!image.classList.contains('hidden')) {
+                            fallback?.classList.add('hidden');
+                            return;
+                        }
+                    }
+                    if (!directUrl) return;
+                    image.onload = () => {
+                        image.classList.remove('hidden');
+                        fallback?.classList.add('hidden');
+                    };
+                    image.src = directUrl;
+                }));
+            } catch (error) {
+                console.warn('Unable to load community group member avatar.', error);
             }
         }
 
@@ -15568,6 +15633,72 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             }
         }
 
+        async function loadGoldenChatConversationAvatar(image, fallback, uid, name, embeddedProfile = {}) {
+            if (!image || !fallback) return;
+            const requestName = String(name || 'Marketplace member');
+            fallback.textContent = requestName.trim().charAt(0).toUpperCase() || 'M';
+            fallback.classList.remove('hidden');
+            image.classList.add('hidden');
+            image.removeAttribute('src');
+            const directProfileUrl = [
+                embeddedProfile.photoURL,
+                embeddedProfile.avatarUrl,
+                embeddedProfile.profilePhoto,
+                embeddedProfile.profilePicture,
+                embeddedProfile.profilePhotoUrl,
+                embeddedProfile.profilePhotoURL,
+                embeddedProfile.imageUrl
+            ].map(value => String(value || '').trim())
+                .find(value => /^https:\/\//i.test(value));
+            const showDirectUrl = url => {
+                if (!url || !image.isConnected) return false;
+                image.onerror = () => {
+                    image.classList.add('hidden');
+                    image.removeAttribute('src');
+                    fallback.classList.remove('hidden');
+                };
+                image.onload = () => {
+                    if (!image.isConnected) return;
+                    image.classList.remove('hidden');
+                    fallback.classList.add('hidden');
+                };
+                image.src = url;
+                return true;
+            };
+            if (directProfileUrl) showDirectUrl(directProfileUrl);
+            if (!uid) return;
+            try {
+                const snapshot = await firebaseFirestore.collection('users').doc(uid).get();
+                if (!snapshot.exists || !image.isConnected) return;
+                const profile = snapshot.data() || {};
+                const photoPath = safeProfilePhotoPath(profile.profilePhotoPath, uid);
+                if (photoPath) {
+                    await loadProfilePhotoInto(image, photoPath, uid, true);
+                    if (image.isConnected && !image.classList.contains('hidden')) {
+                        fallback.classList.add('hidden');
+                        return;
+                    }
+                }
+                const profileUrl = [
+                    profile.photoURL,
+                    profile.avatarUrl,
+                    profile.profilePhoto,
+                    profile.profilePicture,
+                    profile.profilePhotoUrl,
+                    profile.profilePhotoURL,
+                    profile.imageUrl
+                ].map(value => String(value || '').trim())
+                    .find(value => /^https:\/\//i.test(value));
+                if (profileUrl && showDirectUrl(profileUrl)) return;
+                image.classList.add('hidden');
+                fallback.classList.remove('hidden');
+            } catch (error) {
+                console.warn('Unable to load Golden Chat conversation avatar.', error);
+                image.classList.add('hidden');
+                fallback.classList.remove('hidden');
+            }
+        }
+
         function updateGoldenChatUnreadBadges(chats, uid = currentUser?.uid, unavailable = false) {
             const total = unavailable
                 ? 0
@@ -15748,7 +15879,26 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 const other = chat.participants?.[otherUid] || {};
                 const button = document.createElement('button');
                 button.type = 'button';
-                button.className = `w-full rounded-xl border px-3 py-3 text-left ${activeGoldenChatId === chat.id ? 'border-gold/50 bg-gold/10' : 'border-transparent hover:bg-darkBg'}`;
+                button.className = `flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left ${activeGoldenChatId === chat.id ? 'border-gold/50 bg-gold/10' : 'border-transparent hover:bg-darkBg'}`;
+                const avatar = document.createElement('span');
+                avatar.className = 'relative flex h-11 w-11 flex-shrink-0 items-center justify-center overflow-hidden rounded-full border border-gold/40 bg-darkBg';
+                avatar.style.width = '44px';
+                avatar.style.height = '44px';
+                avatar.style.borderRadius = '50%';
+                if (typeof markStoryAvatar === 'function') markStoryAvatar(avatar, otherUid);
+                const avatarImage = document.createElement('img');
+                avatarImage.className = 'hidden h-full w-full flex-shrink-0 object-cover';
+                avatarImage.style.width = '44px';
+                avatarImage.style.height = '44px';
+                avatarImage.style.objectFit = 'cover';
+                avatarImage.alt = `${other.name || 'Marketplace member'} profile photo`;
+                avatarImage.dataset.goldenChatConversationAvatar = otherUid || '';
+                const avatarInitial = document.createElement('span');
+                avatarInitial.className = 'flex h-full w-full items-center justify-center gold-gradient-bg text-sm font-black text-black';
+                avatarInitial.textContent = String(other.name || 'M').trim().charAt(0).toUpperCase() || 'M';
+                avatar.append(avatarImage, avatarInitial);
+                const content = document.createElement('span');
+                content.className = 'min-w-0 flex-1';
                 const titleRow = document.createElement('span');
                 titleRow.className = 'flex items-center justify-between gap-2';
                 const name = document.createElement('span');
@@ -15771,9 +15921,17 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 preview.textContent = chat.product?.title
                     ? `${chat.product.title} · ${chat.lastMessage || 'Product enquiry'}`
                     : chat.lastMessage || 'Conversation started';
-                button.append(titleRow, role, preview);
+                content.append(titleRow, role, preview);
+                button.append(avatar, content);
                 button.addEventListener('click', () => selectGoldenChat(chat.id, chat));
                 list.appendChild(button);
+                loadGoldenChatConversationAvatar(
+                    avatarImage,
+                    avatarInitial,
+                    otherUid,
+                    other.name || 'Marketplace member',
+                    other
+                );
             });
             list.scrollTop = previousScrollTop;
         }
