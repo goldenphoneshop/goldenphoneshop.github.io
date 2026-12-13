@@ -636,6 +636,7 @@
             left: 12px;
             z-index: 4;
             display: flex;
+            gap: 8px;
             justify-content: space-between;
             pointer-events: none;
         }
@@ -646,22 +647,27 @@
             flex: 1;
             align-items: center;
             gap: 6px;
-            margin: 0 10px;
+            margin: 0;
             border: 1px solid rgba(255, 255, 255, .2);
             border-radius: 999px;
             background: rgba(0, 0, 0, .58);
-            padding: 4px 5px 4px 13px;
+            padding: 4px 5px 4px 12px;
             pointer-events: auto;
             backdrop-filter: blur(10px);
         }
         .community-reels-search input {
             min-width: 0;
             width: 100%;
+            min-width: 0;
             border: 0;
             outline: 0;
             background: transparent;
             color: #fff;
             font-size: .72rem;
+            padding-left: 12px;
+        }
+        .community-reels-topbar .community-reels-round-button {
+            flex: 0 0 42px;
         }
         .community-reels-search input::placeholder {
             color: rgba(255, 255, 255, .6);
@@ -1221,13 +1227,171 @@
             max-height: none;
         }
 
-        #communityGroupCallVideos video {
+        #communityGroupCallVideos {
+            display: grid;
+            gap: 6px;
+            min-height: 220px;
+            overflow: hidden;
+        }
+        .community-group-call-tile {
+            position: relative;
+            min-width: 0;
+            min-height: 105px;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, .1);
+            border-radius: 12px;
+            background: #05070d;
+        }
+        #communityGroupCallVideos .community-group-call-tile video {
             width: 100%;
-            min-height: 120px;
-            max-height: 34vh;
-            border-radius: 0.75rem;
+            height: 100%;
+            min-height: 0;
+            max-height: none;
+            border-radius: 0;
             background: #05070d;
             object-fit: cover;
+        }
+        .community-group-call-fallback {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: radial-gradient(circle at top, rgba(255, 215, 0, .12), #05070d 62%);
+        }
+        .community-group-call-avatar {
+            display: grid;
+            width: 64px;
+            height: 64px;
+            place-items: center;
+            overflow: hidden;
+            border: 2px solid rgba(255, 215, 0, .55);
+            border-radius: 999px;
+            background: #161922;
+            color: #ffd700;
+            font-size: 1.25rem;
+            font-weight: 900;
+            box-shadow: 0 0 0 0 rgba(255, 215, 0, 0);
+        }
+        .community-group-call-tile.is-speaking .community-group-call-avatar {
+            animation: community-group-call-speaking 1.25s ease-in-out infinite;
+        }
+        .community-group-call-meta {
+            position: absolute;
+            right: 7px;
+            bottom: 6px;
+            left: 7px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            pointer-events: none;
+        }
+        .community-group-call-name {
+            overflow: hidden;
+            border-radius: 999px;
+            background: rgba(0, 0, 0, .68);
+            padding: 4px 7px;
+            color: #fff;
+            font-size: 10px;
+            font-weight: 800;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            backdrop-filter: blur(8px);
+        }
+        .community-group-call-muted {
+            display: none;
+            width: 25px;
+            height: 25px;
+            flex: 0 0 25px;
+            place-items: center;
+            border-radius: 999px;
+            background: rgba(220, 38, 38, .82);
+            color: #fff;
+            font-size: 9px;
+        }
+        .community-group-call-tile.is-muted .community-group-call-muted {
+            display: grid;
+        }
+        .community-group-call-voice-grid {
+            display: grid !important;
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            align-content: center;
+            min-height: 260px;
+        }
+        .community-group-call-voice-grid .community-group-call-tile {
+            min-height: 150px;
+            border-color: transparent;
+            background: transparent;
+        }
+        .community-group-call-voice-grid .community-group-call-fallback {
+            position: relative;
+            gap: 7px;
+            background: transparent;
+        }
+        .community-group-call-voice-grid .community-group-call-avatar {
+            width: 76px;
+            height: 76px;
+        }
+        .community-group-call-voice-grid .community-group-call-meta {
+            position: static;
+            justify-content: center;
+        }
+        .community-group-call-voice-grid .community-group-call-name {
+            max-width: 110px;
+            background: transparent;
+            padding: 0;
+        }
+        .community-group-call-timer {
+            font-size: 9px;
+            font-weight: 800;
+            color: #ffd700;
+        }
+        .community-group-call-controls {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 8px;
+            margin-top: 10px;
+        }
+        .community-group-call-controls button {
+            display: inline-flex;
+            min-height: 36px;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            border: 1px solid rgba(255, 255, 255, .15);
+            border-radius: 10px;
+            background: rgba(255, 255, 255, .06);
+            padding: 7px 10px;
+            color: #f3f4f6;
+            font-size: 10px;
+            font-weight: 800;
+        }
+        .community-group-call-controls button[data-active="false"] {
+            border-color: rgba(239, 68, 68, .45);
+            background: rgba(239, 68, 68, .14);
+            color: #fecaca;
+        }
+        #communityGroupCallPanel:fullscreen {
+            display: flex;
+            width: 100vw;
+            height: 100dvh;
+            flex-direction: column;
+            overflow: auto;
+            background: #05070d;
+            padding: 14px;
+        }
+        #communityGroupCallPanel:fullscreen #communityGroupCallVideos {
+            flex: 1;
+            min-height: 0;
+        }
+        @keyframes community-group-call-speaking {
+            50% {
+                box-shadow: 0 0 0 7px rgba(255, 215, 0, .2),
+                    0 0 22px rgba(255, 215, 0, .45);
+            }
         }
         /* Custom scrollbar */
         ::-webkit-scrollbar {
@@ -1839,7 +2003,15 @@
                                     <button id="communityGroupCallLeaveButton" type="button" onclick="leaveCommunityGroupCall()" class="hidden rounded-lg border border-red-400/40 px-3 py-2 text-[10px] font-bold text-red-300">Leave call</button>
                                 </div>
                             </div>
-                            <div id="communityGroupCallVideos" class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"></div>
+                            <div id="communityGroupCallVideos"></div>
+                            <div id="communityGroupCallControls" class="community-group-call-controls hidden">
+                                <button type="button" id="communityGroupCallMute" onclick="toggleCommunityGroupCallMic()" data-active="true"><i class="fa-solid fa-microphone"></i><span>Mute mic</span></button>
+                                <button type="button" id="communityGroupCallCameraToggle" onclick="toggleCommunityGroupCallCamera()" data-active="true"><i class="fa-solid fa-video"></i><span>Camera off</span></button>
+                                <button type="button" id="communityGroupCallFlip" onclick="flipCommunityGroupCallCamera()"><i class="fa-solid fa-camera-rotate"></i><span>Flip</span></button>
+                                <button type="button" id="communityGroupCallSpeaker" onclick="toggleCommunityGroupCallSpeaker()" data-active="true"><i class="fa-solid fa-volume-high"></i><span>Speaker</span></button>
+                                <button type="button" id="communityGroupCallFullscreen" onclick="toggleCommunityGroupCallFullscreen()"><i class="fa-solid fa-expand"></i><span>Fullscreen</span></button>
+                                <button type="button" onclick="leaveCommunityGroupCall()" class="!border-red-500/50 !bg-red-600/20 !text-red-200"><i class="fa-solid fa-phone-slash"></i><span>Leave</span></button>
+                            </div>
                         </div>
                         <div id="communityGroupMessages" class="min-h-[260px] flex-1 space-y-2 overflow-y-auto p-3" aria-live="polite"></div>
                         <form id="communityGroupMessageForm" class="border-t border-darkBorder p-3" onsubmit="sendCommunityGroupMessage(event)">
@@ -3846,14 +4018,39 @@
             ['curated-JgxeBi7WeXo', 'JgxeBi7WeXo', 'Repair Tools', 'AIFEN Soldering Station', 'GSM Tools'],
             ['curated-MtDFVQ5fQwU', 'MtDFVQ5fQwU', 'Repair Tools', 'Hot Air Rework Station', 'GSM Tools'],
             ['curated-nnw60GLpdMY', 'nnw60GLpdMY', 'Repair Tools', 'Smartphone Teardown Tools', 'Repair Lab'],
-            ['curated-ACZO4yV82uc', 'ACZO4yV82uc', 'Repair Tools', 'Inside a Smartphone', 'Repair Lab']
-        ].map(([id, youtubeId, category, caption, ownerName]) => Object.freeze({
+            ['curated-ACZO4yV82uc', 'ACZO4yV82uc', 'Repair Tools', 'Inside a Smartphone', 'Repair Lab'],
+            ['curated-nT1MvXPnsr8', 'nT1MvXPnsr8', 'Phone Repairs', 'iPhone 15 Full Screen Replacement', 'Repair Guide', 'iphone 15 display screen glass'],
+            ['curated-D9pybvKBqsg', 'D9pybvKBqsg', 'Phone Repairs', 'iPhone 15 Screen Replacement in 60 Seconds', 'Phone Repair', 'iphone 15 screen display'],
+            ['curated-rpi95SA_hdE', 'rpi95SA_hdE', 'Phone Repairs', 'Android Charging Jack Replacement', 'Mobile Repair', 'android charging port usb jack'],
+            ['curated-CZtfKRjB3IE', 'CZtfKRjB3IE', 'Phone Repairs', 'Android Charging Port Replacement', 'Billa Repair', 'android usb-c charging port soldering'],
+            ['curated-SglI93nNO64', 'SglI93nNO64', 'Phone Repairs', 'Mobile Battery Replacement', 'Repair Guide', 'battery android iphone phone'],
+            ['curated-HOB5-hE9BcE', 'HOB5-hE9BcE', 'Phone Repairs', 'Replace Your Smartphone Battery', 'Repair Lab', 'battery replacement smartphone'],
+            ['curated-AwBep5W0784', 'AwBep5W0784', 'Phone Repairs', 'Mobile Phone Repair Process', 'Repair Lab', 'mobile phone repair display body'],
+            ['curated-yJSvhGgkQyo', 'yJSvhGgkQyo', 'Phone Repairs', 'Display Body and Full Phone Repair', 'Repair Lab', 'display charging port battery replacement'],
+            ['curated-4o-q1EAYnS0', '4o-q1EAYnS0', 'Repair Tools', 'OLED Touch IC Micro-Soldering', 'Repair Lab', 'micro soldering hot air oled touch ic'],
+            ['curated-GbEukRopj9o', 'GbEukRopj9o', 'Repair Tools', 'YCS L7 Hot Air Rework Station', 'GSM Tools', 'ycs l7 hot air gun rework motherboard'],
+            ['curated-s84QrM2Ungg', 's84QrM2Ungg', 'Repair Tools', 'Expert Micro-Soldering Smartphone Repair', 'Tech Repair', 'micro soldering station microscope'],
+            ['curated-h4oZfIPHYGs', 'h4oZfIPHYGs', 'Smartphones', 'Samsung Galaxy S24 Ultra Unboxing', 'Phone Unboxing', 'samsung galaxy s24 ultra unboxing android'],
+            ['curated-t0KlpTwb4Ag', 't0KlpTwb4Ag', 'Smartphones', 'New iPhone Unboxing and First Impressions', 'Phone Unboxing', 'iphone unboxing smartphone'],
+            ['curated-r7LjJDW_KPc', 'r7LjJDW_KPc', 'Repair Tools', 'Unlock Your Phone in Four Steps', 'Phone Unlock', 'unlock box carrier imei sim unlock'],
+            ['curated-geLjDCKpn9I', 'geLjDCKpn9I', 'Repair Tools', 'Unlock and Set Up Dual SIM Phone', 'Phone Setup', 'unlock dual sim gsm box'],
+            ['curated-JQSlPPpjm7E', 'JQSlPPpjm7E', 'Phone Repairs', 'Replace a Smartphone Screen Step by Step', 'Repair Lab', 'android iphone screen replacement display'],
+            ['curated-nL82743Bgdw', 'nL82743Bgdw', 'Phone Repairs', 'Precision Smartphone Screen Repair', 'Repair Lab', 'smartphone screen repair display'],
+            ['curated-WyDrDu-SJFE', 'WyDrDu-SJFE', 'Phone Repairs', 'USB-C Charging Port Replacement', 'Repair Lab', 'usb c charging port replacement soldering'],
+            ['curated-g3BWl9-tMvU', 'g3BWl9-tMvU', 'Phone Repairs', 'Charging Port Fast Repair', 'Repair Guide', 'charging port slow charging soldering'],
+            ['curated-znyW3WjaWdg', 'znyW3WjaWdg', 'Funny & Viral', 'Epic Funny Fails and Unexpected Moments', 'Viral Shorts', 'funny fail viral comedy'],
+            ['curated-T3LKZoFbdy4', 'T3LKZoFbdy4', 'Funny & Viral', 'Unexpected Funny Accidents', 'Viral Shorts', 'funny fail viral comedy accidents'],
+            ['curated-9-xVm-3rFAM', '9-xVm-3rFAM', 'Funny & Viral', 'Hilarious Pet Clips', 'Funny Pets', 'funny viral pets animals cats dogs'],
+            ['curated-Gfxm8YKuBF0', 'Gfxm8YKuBF0', 'Funny & Viral', 'Funniest Pet Moments', 'Funny Pets', 'funny viral pets fails cats dogs']
+        ].map(([id, youtubeId, category, caption, ownerName, tags = '']) => Object.freeze({
             id,
             youtubeId,
             sourceType: 'youtube',
             category,
             caption,
+            title: caption,
             ownerName,
+            tags,
             ownerUid: '',
             videoUrl: `https://www.youtube.com/watch?v=${youtubeId}`,
             thumbnailUrl: `https://i.ytimg.com/vi/${youtubeId}/hqdefault.jpg`,
@@ -3982,10 +4179,17 @@
         let communityGroupVisibleCall = null;
         let communityGroupCallSignalUnsubscribe = null;
         let communityGroupCallParticipantUnsubscribe = null;
+        let communityGroupVisibleCallParticipantUnsubscribe = null;
         let communityGroupCallPreviousBodyOverflow = null;
         const communityGroupCallPeers = new Map();
+        const communityGroupCallRemoteStreams = new Map();
         const communityGroupCallSignalsSeen = new Set();
         const communityGroupCallCandidateQueues = new Map();
+        const communityGroupCallProfiles = new Map();
+        const communityGroupCallStreams = new Map();
+        const communityGroupCallSpeaking = new Map();
+        let communityGroupCallTimer = 0;
+        let communityGroupCallFacingMode = 'user';
         let pendingCommunityGroupChatMedia = [];
         let pendingCommunityGroupVoiceBlob = null;
         let communityGroupVoiceRecorder = null;
@@ -7031,6 +7235,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         .sort((left, right) =>
                             storyTimestampMs(right.createdAt) - storyTimestampMs(left.createdAt));
                     communityGroupVisibleCall = calls.find(call => call.status === 'active') || null;
+                    watchVisibleCommunityGroupCallParticipants();
                     renderCommunityGroupCallPanel();
                     if (communityGroupCall && !calls.some(call => call.id === communityGroupCall.callId)) {
                         stopCommunityGroupCall(false);
@@ -7042,14 +7247,64 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const panel = document.getElementById('communityGroupCallPanel');
             const call = communityGroupCall || communityGroupVisibleCall;
             panel.classList.toggle('hidden', !call);
-            if (!call) return;
-            document.getElementById('communityGroupCallStatus').textContent =
-                `${call.type === 'video' ? 'Video' : 'Voice'} group call${communityGroupCall ? ' · Connected controls' : ' is active'}`;
+            if (!call) {
+                document.getElementById('communityGroupCallParticipants').textContent = '';
+                return;
+            }
             const joined = Boolean(communityGroupCall);
+            document.getElementById('communityGroupCallStatus').textContent =
+                joined
+                    ? `${call.type === 'video' ? 'Video' : 'Voice'} group call · Connected`
+                    : `📞 Ongoing Group ${call.type === 'video' ? 'Video' : 'Voice'} Call — Tap to Join`;
             const action = document.getElementById('communityGroupCallActionButton');
             action.classList.toggle('hidden', joined);
             action.textContent = `Join ${call.type || 'group'} call`;
             document.getElementById('communityGroupCallLeaveButton').classList.toggle('hidden', !joined);
+            document.getElementById('communityGroupCallControls')?.classList.toggle('hidden', !joined);
+            document.getElementById('communityGroupCallCameraToggle')?.classList.toggle(
+                'hidden', !joined || call.type !== 'video' ||
+                    communityGroupCall?.audioOnly === true
+            );
+            document.getElementById('communityGroupCallFlip')?.classList.toggle(
+                'hidden', !joined || call.type !== 'video' ||
+                    communityGroupCall?.audioOnly === true
+            );
+            renderCommunityGroupCallStage();
+        }
+
+        function watchVisibleCommunityGroupCallParticipants() {
+            if (communityGroupVisibleCallParticipantUnsubscribe) {
+                communityGroupVisibleCallParticipantUnsubscribe();
+            }
+            communityGroupVisibleCallParticipantUnsubscribe = null;
+            const call = communityGroupVisibleCall;
+            const groupId = selectedCommunityGroup?.id;
+            if (!call || communityGroupCall || !groupId) return;
+            const callId = call.id;
+            communityGroupVisibleCallParticipantUnsubscribe = firebaseFirestore
+                .collection('communityGroups').doc(groupId)
+                .collection('calls').doc(callId)
+                .collection('participants')
+                .onSnapshot(snapshot => {
+                    if (selectedCommunityGroup?.id !== groupId ||
+                        communityGroupVisibleCall?.id !== callId) return;
+                    const count = snapshot.docs.filter(doc =>
+                        doc.data().status === 'joined'
+                    ).length;
+                    document.getElementById('communityGroupCallParticipants').textContent =
+                        `${count} member${count === 1 ? '' : 's'} in call`;
+                    if (call.type === 'video') {
+                        const cameraCount = snapshot.docs.filter(doc =>
+                            doc.data().status === 'joined' &&
+                            doc.data().cameraEnabled === true
+                        ).length;
+                        const action = document.getElementById('communityGroupCallActionButton');
+                        action.dataset.audioOnly = String(cameraCount >= 6);
+                        action.textContent = cameraCount >= 6
+                            ? 'Join call (audio only)'
+                            : 'Join video call';
+                    }
+                }, error => console.error('Unable to load visible call participants.', error));
         }
 
         async function startOrJoinCommunityGroupCall(type) {
@@ -7069,13 +7324,15 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const callId = (crypto.randomUUID?.() || `${Date.now()}${Math.random()}`)
                 .replace(/[^A-Za-z0-9_-]/g, '').slice(0, 20).padEnd(20, '0');
             try {
+                await unlockCommunityGroupCallAudio();
                 const stream = await navigator.mediaDevices.getUserMedia({
                     audio: true, video: type === 'video'
                 });
                 await firebaseFunctions.httpsCallable('startCommunityGroupCall')({
                     groupId: selectedCommunityGroup.id,
                     callId,
-                    type
+                    type,
+                    videoEnabled: type === 'video'
                 });
                 beginCommunityGroupCall({
                     id: callId,
@@ -7099,44 +7356,263 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         async function joinCommunityGroupCall(call) {
             if (!call || communityGroupCall || !currentUser) return;
             try {
+                await unlockCommunityGroupCallAudio();
+                const action = document.getElementById('communityGroupCallActionButton');
+                const requestedVideo = call.type === 'video' &&
+                    action?.dataset.audioOnly !== 'true';
                 const stream = await navigator.mediaDevices.getUserMedia({
-                    audio: true, video: call.type === 'video'
+                    audio: true, video: requestedVideo
+                        ? { facingMode: { ideal: 'user' } }
+                        : false
                 });
-                await firebaseFunctions.httpsCallable('joinCommunityGroupCall')({
+                const result = await firebaseFunctions.httpsCallable('joinCommunityGroupCall')({
                     groupId: selectedCommunityGroup.id,
-                    callId: call.id
+                    callId: call.id,
+                    videoEnabled: requestedVideo
                 });
-                beginCommunityGroupCall(call, stream);
+                const videoEnabled = result.data?.videoEnabled === true;
+                if (!videoEnabled) {
+                    stream.getVideoTracks().forEach(track => {
+                        track.stop();
+                        stream.removeTrack(track);
+                    });
+                }
+                beginCommunityGroupCall(call, stream, { audioOnly: call.type === 'video' && !videoEnabled });
             } catch (error) {
                 console.error('Unable to join group call.', error);
                 showToast(error.message || 'The group call could not be joined.', 'error');
             }
         }
 
-        function beginCommunityGroupCall(call, stream) {
-            communityGroupCall = { ...call, callId: call.id, stream, participants: new Set() };
+        function beginCommunityGroupCall(call, stream, options = {}) {
+            if (communityGroupVisibleCallParticipantUnsubscribe) {
+                communityGroupVisibleCallParticipantUnsubscribe();
+                communityGroupVisibleCallParticipantUnsubscribe = null;
+            }
+            communityGroupCall = {
+                ...call,
+                callId: call.id,
+                stream,
+                participants: new Set([currentUser.uid]),
+                startedAt: Date.now(),
+                speakerEnabled: true,
+                audioOnly: options.audioOnly === true
+            };
+            communityGroupCallFacingMode = 'user';
             communityGroupCallSignalsSeen.clear();
             const videos = document.getElementById('communityGroupCallVideos');
             videos.replaceChildren();
+            communityGroupCallStreams.set(currentUser.uid, stream);
             addCommunityGroupCallVideo(currentUser.uid, stream, true);
+            document.getElementById('communityGroupCallMute').dataset.active = 'true';
+            document.getElementById('communityGroupCallMute').innerHTML =
+                '<i class="fa-solid fa-microphone"></i><span>Mute mic</span>';
+            document.getElementById('communityGroupCallCameraToggle').dataset.active = 'true';
+            document.getElementById('communityGroupCallCameraToggle').innerHTML =
+                '<i class="fa-solid fa-video"></i><span>Camera off</span>';
+            document.getElementById('communityGroupCallSpeaker').dataset.active = 'true';
+            document.getElementById('communityGroupCallSpeaker').innerHTML =
+                '<i class="fa-solid fa-volume-high"></i><span>Speaker</span>';
+            startCommunityGroupCallTimer();
             renderCommunityGroupCallPanel();
             watchCommunityGroupCallParticipants();
             watchCommunityGroupCallSignals();
         }
 
+        async function unlockCommunityGroupCallAudio() {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (AudioContextClass) {
+                try {
+                    const context = new AudioContextClass();
+                    await context.resume();
+                    await context.close();
+                } catch (error) {
+                    console.warn('Group call audio unlock needs a user gesture.', error);
+                }
+            }
+            document.querySelectorAll('#communityGroupCallVideos video').forEach(video =>
+                video.play().catch(() => {})
+            );
+        }
+
         function addCommunityGroupCallVideo(uid, stream, muted = false) {
             const container = document.getElementById('communityGroupCallVideos');
-            let video = container.querySelector(`[data-group-call-video="${CSS.escape(uid)}"]`);
-            if (!video) {
-                video = document.createElement('video');
-                video.dataset.groupCallVideo = uid;
-                video.autoplay = true;
-                video.playsInline = true;
-                container.appendChild(video);
+            if (!stream || !container) return;
+            communityGroupCallStreams.set(uid, stream);
+            let tile = container.querySelector(`[data-group-call-tile="${CSS.escape(uid)}"]`);
+            if (!tile) {
+                tile = createCommunityGroupCallTile(uid);
+                container.appendChild(tile);
             }
+            const video = tile.querySelector('video');
             video.muted = muted;
             video.srcObject = stream;
-            video.play().catch(() => {});
+            video.play().catch(() => {
+                if (uid !== currentUser?.uid) {
+                    document.getElementById('communityGroupCallStatus').textContent =
+                        'Tap Speaker to enable call audio';
+                }
+            });
+            const videoTrack = stream.getVideoTracks()[0];
+            tile.classList.toggle('has-camera', Boolean(videoTrack?.enabled && !videoTrack.muted));
+            videoTrack?.addEventListener?.('mute', () => tile.classList.remove('has-camera'));
+            videoTrack?.addEventListener?.('unmute', () => {
+                if (videoTrack.enabled) tile.classList.add('has-camera');
+            });
+            watchCommunityGroupCallSpeaking(uid, stream);
+            renderCommunityGroupCallStage();
+        }
+
+        function createCommunityGroupCallTile(uid) {
+            const tile = document.createElement('article');
+            tile.className = 'community-group-call-tile';
+            tile.dataset.groupCallTile = uid;
+            tile.innerHTML = `
+                <video data-group-call-video="${escapeHtml(uid)}" autoplay playsinline></video>
+                <div class="community-group-call-fallback">
+                    <span class="community-group-call-avatar"><img class="hidden h-full w-full object-cover" alt=""><span data-group-call-initials></span></span>
+                    <span class="community-group-call-timer" data-group-call-timer>00:00</span>
+                    <div class="community-group-call-meta">
+                        <span class="community-group-call-name" data-group-call-name>Member</span>
+                        <span class="community-group-call-muted" aria-label="Microphone muted"><i class="fa-solid fa-microphone-slash"></i></span>
+                    </div>
+                </div>`;
+            updateCommunityGroupCallTileProfile(tile, uid);
+            return tile;
+        }
+
+        async function loadCommunityGroupCallProfile(uid) {
+            if (communityGroupCallProfiles.has(uid)) return communityGroupCallProfiles.get(uid);
+            const fallback = {
+                uid,
+                name: uid === currentUser?.uid
+                    ? currentUser?.name || 'You'
+                    : 'Member',
+                profilePhotoPath: '',
+                photoURL: ''
+            };
+            communityGroupCallProfiles.set(uid, fallback);
+            if (!uid) return fallback;
+            try {
+                const snapshot = await firebaseFirestore.collection('users').doc(uid).get();
+                if (snapshot.exists) {
+                    const data = snapshot.data();
+                    const profile = {
+                        uid,
+                        name: String(data.name || data.displayName || fallback.name),
+                        profilePhotoPath: safeProfilePhotoPath(data.profilePhotoPath, uid),
+                        photoURL: [
+                            data.photoURL, data.avatarUrl, data.profilePicture
+                        ].find(value => typeof value === 'string' && /^https?:\/\//i.test(value)) || ''
+                    };
+                    communityGroupCallProfiles.set(uid, profile);
+                    document.querySelectorAll(
+                        `[data-group-call-tile="${CSS.escape(uid)}"]`
+                    ).forEach(tile => updateCommunityGroupCallTileProfile(tile, uid));
+                    return profile;
+                }
+            } catch (error) {
+                console.warn('Unable to load group call profile.', error);
+            }
+            return fallback;
+        }
+
+        function updateCommunityGroupCallTileProfile(tile, uid) {
+            const profile = communityGroupCallProfiles.get(uid);
+            const name = uid === currentUser?.uid
+                ? `${profile?.name || currentUser?.name || 'You'} (You)`
+                : profile?.name || 'Member';
+            tile.querySelector('[data-group-call-name]').textContent = name;
+            tile.querySelector('[data-group-call-initials]').textContent =
+                String(name || 'M').charAt(0).toUpperCase();
+            if (!profile) void loadCommunityGroupCallProfile(uid);
+            const image = tile.querySelector('img');
+            if (profile?.profilePhotoPath) {
+                loadProfilePhotoInto(image, profile.profilePhotoPath, uid, true);
+            } else if (profile?.photoURL) {
+                image.src = profile.photoURL;
+                image.classList.remove('hidden');
+                image.onload = () => tile.querySelector('[data-group-call-initials]')
+                    ?.classList.add('hidden');
+            }
+        }
+
+        function renderCommunityGroupCallStage() {
+            const container = document.getElementById('communityGroupCallVideos');
+            if (!container) return;
+            const call = communityGroupCall;
+            const voice = call?.type === 'voice';
+            container.classList.toggle('community-group-call-voice-grid', voice);
+            const joined = call?.participants ? [...call.participants] : [];
+            if (!joined.includes(currentUser?.uid) && currentUser?.uid) joined.unshift(currentUser.uid);
+            joined.forEach(uid => {
+                if (!container.querySelector(
+                    `[data-group-call-tile="${CSS.escape(uid)}"]`
+                )) {
+                    const tile = createCommunityGroupCallTile(uid);
+                    container.appendChild(tile);
+                }
+                void loadCommunityGroupCallProfile(uid);
+            });
+            const allowed = new Set(joined);
+            container.querySelectorAll('[data-group-call-tile]').forEach(tile => {
+                if (allowed.has(tile.dataset.groupCallTile)) return;
+                const staleStream = communityGroupCallStreams.get(tile.dataset.groupCallTile);
+                if (tile.dataset.groupCallTile !== currentUser?.uid) staleStream?.getTracks()
+                    .forEach(track => track.stop());
+                communityGroupCallStreams.delete(tile.dataset.groupCallTile);
+                tile.remove();
+            });
+            const participantCount = Math.max(1, joined.length);
+            const columns = participantCount === 1 ? '1fr' : 'repeat(2, minmax(0, 1fr))';
+            const rows = participantCount <= 2
+                ? 'repeat(1, minmax(0, 1fr))'
+                : participantCount <= 4
+                    ? 'repeat(2, minmax(0, 1fr))'
+                    : `repeat(${Math.ceil(participantCount / 2)}, minmax(0, 1fr))`;
+            if (!voice) {
+                container.style.gridTemplateColumns = columns;
+                container.style.gridTemplateRows = rows;
+            } else {
+                container.style.removeProperty('grid-template-columns');
+                container.style.removeProperty('grid-template-rows');
+            }
+            container.querySelectorAll('[data-group-call-tile]').forEach(tile => {
+                const stream = communityGroupCallStreams.get(tile.dataset.groupCallTile);
+                const hasVideo = call?.type === 'video' &&
+                    Boolean(stream?.getVideoTracks().some(track => track.enabled && !track.muted));
+                tile.classList.toggle('has-camera', hasVideo);
+                tile.querySelector('video').classList.toggle('hidden', !hasVideo);
+                tile.querySelector('.community-group-call-fallback')
+                    .classList.toggle('hidden', hasVideo);
+                const audioTrack = stream?.getAudioTracks()[0];
+                tile.classList.toggle(
+                    'is-muted',
+                    Boolean(audioTrack && (!audioTrack.enabled || audioTrack.muted))
+                );
+                tile.classList.toggle('is-speaking',
+                    communityGroupCallSpeaking.get(tile.dataset.groupCallTile) === true);
+            });
+            if (call) updateCommunityGroupCallTimers();
+        }
+
+        function formatGroupCallTime(milliseconds) {
+            const total = Math.max(0, Math.floor(milliseconds / 1000));
+            return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+        }
+
+        function updateCommunityGroupCallTimers() {
+            if (!communityGroupCall?.startedAt) return;
+            const elapsed = formatGroupCallTime(Date.now() - communityGroupCall.startedAt);
+            document.querySelectorAll('[data-group-call-timer]').forEach(timer => {
+                timer.textContent = elapsed;
+            });
+        }
+
+        function startCommunityGroupCallTimer() {
+            clearInterval(communityGroupCallTimer);
+            updateCommunityGroupCallTimers();
+            communityGroupCallTimer = window.setInterval(updateCommunityGroupCallTimers, 1000);
         }
 
         function watchCommunityGroupCallParticipants() {
@@ -7151,6 +7627,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         .map(doc => ({ uid: doc.id, ...doc.data() }))
                         .filter(participant => participant.status === 'joined');
                     communityGroupCall.participants = new Set(joined.map(participant => participant.uid));
+                    communityGroupCall.participantMetadata = new Map(
+                        joined.map(participant => [participant.uid, participant])
+                    );
+                    renderCommunityGroupCallStage();
+                    joined.forEach(participant => void loadCommunityGroupCallProfile(participant.uid));
                     document.getElementById('communityGroupCallParticipants').textContent =
                         `${joined.length} member${joined.length === 1 ? '' : 's'} in call`;
                     joined.forEach(participant => {
@@ -7163,9 +7644,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         if (communityGroupCall.participants.has(uid)) return;
                         peer.close();
                         communityGroupCallPeers.delete(uid);
+                        communityGroupCallRemoteStreams.delete(uid);
                         document.querySelector(
-                            `[data-group-call-video="${CSS.escape(uid)}"]`
+                            `[data-group-call-tile="${CSS.escape(uid)}"]`
                         )?.remove();
+                        communityGroupCallStreams.delete(uid);
+                        renderCommunityGroupCallStage();
                     });
                 }, error => console.error('Unable to load group call participants.', error));
         }
@@ -7187,6 +7671,150 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                             console.error('Unable to process group call signal.', error));
                     });
                 }, error => console.error('Unable to load group call signaling.', error));
+        }
+
+        function watchCommunityGroupCallSpeaking(uid, stream) {
+            const audioTrack = stream?.getAudioTracks()[0];
+            if (!audioTrack || communityGroupCallSpeaking.has(`${uid}:watching`)) return;
+            communityGroupCallSpeaking.set(`${uid}:watching`, true);
+            audioTrack.addEventListener('mute', () => {
+                communityGroupCallSpeaking.set(uid, false);
+                renderCommunityGroupCallStage();
+            });
+            audioTrack.addEventListener('unmute', () => renderCommunityGroupCallStage());
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContextClass) return;
+            let context = null;
+            try {
+                context = new AudioContextClass();
+                const source = context.createMediaStreamSource(stream);
+                const analyser = context.createAnalyser();
+                analyser.fftSize = 256;
+                const values = new Uint8Array(analyser.frequencyBinCount);
+                source.connect(analyser);
+                const sample = () => {
+                    if (!communityGroupCall ||
+                        !communityGroupCallStreams.get(uid) ||
+                        communityGroupCallStreams.get(uid) !== stream) {
+                        context.close().catch(() => {});
+                        communityGroupCallSpeaking.delete(`${uid}:watching`);
+                        return;
+                    }
+                    analyser.getByteFrequencyData(values);
+                    const average = values.reduce((sum, value) => sum + value, 0) /
+                        Math.max(1, values.length);
+                    const speaking = audioTrack.enabled && average > 9;
+                    if (communityGroupCallSpeaking.get(uid) !== speaking) {
+                        communityGroupCallSpeaking.set(uid, speaking);
+                        renderCommunityGroupCallStage();
+                    }
+                    requestAnimationFrame(sample);
+                };
+                context.resume().then(sample).catch(() => context.close().catch(() => {}));
+            } catch (error) {
+                context?.close?.().catch(() => {});
+                communityGroupCallSpeaking.delete(`${uid}:watching`);
+            }
+        }
+
+        function toggleCommunityGroupCallMic() {
+            const track = communityGroupCall?.stream?.getAudioTracks()[0];
+            if (!track) return;
+            track.enabled = !track.enabled;
+            const button = document.getElementById('communityGroupCallMute');
+            button.dataset.active = String(track.enabled);
+            button.innerHTML = track.enabled
+                ? '<i class="fa-solid fa-microphone"></i><span>Mute mic</span>'
+                : '<i class="fa-solid fa-microphone-slash"></i><span>Unmute mic</span>';
+            renderCommunityGroupCallStage();
+        }
+
+        function toggleCommunityGroupCallCamera() {
+            const track = communityGroupCall?.stream?.getVideoTracks()[0];
+            if (!track || communityGroupCall?.type !== 'video') return;
+            track.enabled = !track.enabled;
+            const button = document.getElementById('communityGroupCallCameraToggle');
+            button.dataset.active = String(track.enabled);
+            button.innerHTML = track.enabled
+                ? '<i class="fa-solid fa-video"></i><span>Camera off</span>'
+                : '<i class="fa-solid fa-video-slash"></i><span>Camera on</span>';
+            renderCommunityGroupCallStage();
+        }
+
+        async function flipCommunityGroupCallCamera() {
+            const call = communityGroupCall;
+            const existing = call?.stream?.getVideoTracks()[0];
+            if (!existing || call.type !== 'video' || !navigator.mediaDevices?.getUserMedia) return;
+            const nextMode = communityGroupCallFacingMode === 'user' ? 'environment' : 'user';
+            try {
+                let replacementStream;
+                try {
+                    replacementStream = await navigator.mediaDevices.getUserMedia({
+                        audio: false,
+                        video: { facingMode: { exact: nextMode } }
+                    });
+                } catch (exactError) {
+                    replacementStream = await navigator.mediaDevices.getUserMedia({
+                        audio: false,
+                        video: { facingMode: { ideal: nextMode } }
+                    });
+                }
+                const replacement = replacementStream.getVideoTracks()[0];
+                if (!replacement) throw new Error('No replacement camera was available.');
+                await Promise.all([...communityGroupCallPeers.values()].map(peer =>
+                    Promise.all(peer.getSenders()
+                        .filter(sender => sender.track?.kind === 'video')
+                        .map(sender => sender.replaceTrack(replacement)))
+                ));
+                call.stream.removeTrack(existing);
+                call.stream.addTrack(replacement);
+                existing.stop();
+                communityGroupCallFacingMode = nextMode;
+                addCommunityGroupCallVideo(currentUser.uid, call.stream, true);
+                showToast(nextMode === 'environment' ? 'Back camera enabled.' : 'Front camera enabled.', 'success');
+            } catch (error) {
+                console.error('Unable to flip group call camera.', error);
+                showToast('This camera could not be switched. Front/back cameras may not both be available.', 'info');
+            }
+        }
+
+        function toggleCommunityGroupCallSpeaker() {
+            if (!communityGroupCall) return;
+            communityGroupCall.speakerEnabled = !communityGroupCall.speakerEnabled;
+            void unlockCommunityGroupCallAudio();
+            document.querySelectorAll('#communityGroupCallVideos video').forEach(video => {
+                if (video.dataset.groupCallVideo === currentUser?.uid) {
+                    video.muted = true;
+                    return;
+                }
+                video.muted = !communityGroupCall.speakerEnabled;
+            });
+            const button = document.getElementById('communityGroupCallSpeaker');
+            button.dataset.active = String(communityGroupCall.speakerEnabled);
+            button.innerHTML = communityGroupCall.speakerEnabled
+                ? '<i class="fa-solid fa-volume-high"></i><span>Speaker</span>'
+                : '<i class="fa-solid fa-volume-xmark"></i><span>Audio off</span>';
+            if (typeof navigator.mediaDevices?.selectAudioOutput === 'function' &&
+                communityGroupCall.speakerEnabled) {
+                navigator.mediaDevices.selectAudioOutput().then(device => {
+                    document.querySelectorAll('#communityGroupCallVideos video').forEach(video => {
+                        if (typeof video.setSinkId === 'function') {
+                            video.setSinkId(device.deviceId).catch(() => {});
+                        }
+                    });
+                }).catch(() => {});
+            }
+        }
+
+        function toggleCommunityGroupCallFullscreen() {
+            const panel = document.getElementById('communityGroupCallPanel');
+            if (!panel) return;
+            if (document.fullscreenElement) {
+                document.exitFullscreen?.().catch(() => {});
+                return;
+            }
+            panel.requestFullscreen?.().catch(() =>
+                showToast('Fullscreen is unavailable in this browser.', 'info'));
         }
 
         function communityGroupCallSignalsRef() {
@@ -7219,7 +7847,28 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 }).catch(error => console.error('Unable to send group call candidate.', error));
             });
             peer.addEventListener('track', event => {
-                addCommunityGroupCallVideo(uid, event.streams[0] || new MediaStream([event.track]));
+                const remoteStream = event.streams[0] ||
+                    communityGroupCallRemoteStreams.get(uid) ||
+                    new MediaStream();
+                if (!event.streams[0] && !remoteStream.getTrackById(event.track.id)) {
+                    remoteStream.addTrack(event.track);
+                }
+                communityGroupCallRemoteStreams.set(uid, remoteStream);
+                addCommunityGroupCallVideo(uid, remoteStream);
+            });
+            peer.addEventListener('connectionstatechange', () => {
+                if (peer.connectionState === 'failed') {
+                    peer.close();
+                    communityGroupCallPeers.delete(uid);
+                    communityGroupCallRemoteStreams.delete(uid);
+                    showToast('A group call connection failed. It may retry when the member reconnects.', 'info');
+                } else if (peer.connectionState === 'disconnected') {
+                    document.getElementById('communityGroupCallStatus').textContent =
+                        'Group call reconnecting…';
+                } else if (peer.connectionState === 'connected') {
+                    document.getElementById('communityGroupCallStatus').textContent =
+                        `${communityGroupCall?.type === 'video' ? 'Video' : 'Voice'} group call · Connected`;
+                }
             });
             communityGroupCallPeers.set(uid, peer);
             return peer;
@@ -7241,7 +7890,17 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         async function processCommunityGroupCallSignal(signal) {
             if (!communityGroupCall || !signal.senderUid ||
-                !['offer', 'answer', 'candidate'].includes(signal.kind)) return;
+                !['offer', 'answer', 'candidate', 'leave'].includes(signal.kind)) return;
+            if (signal.kind === 'leave') {
+                communityGroupCallPeers.get(signal.senderUid)?.close();
+                communityGroupCallPeers.delete(signal.senderUid);
+                communityGroupCallRemoteStreams.delete(signal.senderUid);
+                document.querySelector(
+                    `[data-group-call-tile="${CSS.escape(signal.senderUid)}"]`
+                )?.remove();
+                renderCommunityGroupCallStage();
+                return;
+            }
             const peer = getCommunityGroupCallPeer(signal.senderUid);
             if (signal.kind === 'offer') {
                 await peer.setRemoteDescription(signal.description);
@@ -7279,14 +7938,17 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (!communityGroupCall) return;
             const call = communityGroupCall;
             try {
+                await Promise.all([...communityGroupCall.participants]
+                    .filter(uid => uid !== currentUser.uid)
+                    .map(recipientUid => communityGroupCallSignalsRef().add({
+                        senderUid: currentUser.uid,
+                        recipientUid,
+                        kind: 'leave',
+                        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                    }).catch(() => {})));
                 await firebaseFunctions.httpsCallable('leaveCommunityGroupCall')({
                     groupId: call.groupId, callId: call.callId
                 });
-                if (call.hostUid === currentUser?.uid) {
-                    await firebaseFunctions.httpsCallable('endCommunityGroupCall')({
-                        groupId: call.groupId, callId: call.callId
-                    });
-                }
             } catch (error) {
                 console.error('Unable to leave group call.', error);
                 showToast(error.message || 'The group call could not be ended cleanly.', 'error');
@@ -7298,18 +7960,49 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         function stopCommunityGroupCall(skipRemote) {
             if (communityGroupCallSignalUnsubscribe) communityGroupCallSignalUnsubscribe();
             if (communityGroupCallParticipantUnsubscribe) communityGroupCallParticipantUnsubscribe();
+            if (communityGroupVisibleCallParticipantUnsubscribe) {
+                communityGroupVisibleCallParticipantUnsubscribe();
+            }
             communityGroupCallSignalUnsubscribe = null;
             communityGroupCallParticipantUnsubscribe = null;
+            communityGroupVisibleCallParticipantUnsubscribe = null;
             communityGroupCall?.stream?.getTracks().forEach(track => track.stop());
             communityGroupCallPeers.forEach(peer => peer.close());
             communityGroupCallPeers.clear();
+            communityGroupCallRemoteStreams.clear();
             communityGroupCallCandidateQueues.clear();
             communityGroupCallSignalsSeen.clear();
+            clearInterval(communityGroupCallTimer);
+            communityGroupCallTimer = 0;
+            communityGroupCallStreams.clear();
+            communityGroupCallSpeaking.clear();
             communityGroupCall = null;
             document.getElementById('communityGroupCallVideos')?.replaceChildren();
             document.getElementById('communityGroupCallParticipants')?.replaceChildren();
+            document.getElementById('communityGroupCallControls')?.classList.add('hidden');
             renderCommunityGroupCallPanel();
             if (skipRemote) return;
+        }
+
+        window.addEventListener('pagehide', () => {
+            void leaveCommunityGroupCallOnPageExit();
+        });
+        window.addEventListener('beforeunload', () => {
+            void leaveCommunityGroupCallOnPageExit();
+        });
+
+        async function leaveCommunityGroupCallOnPageExit() {
+            if (!communityGroupCall?.callId || !currentUser?.uid) return;
+            const call = communityGroupCall;
+            const participantRef = firebaseFirestore.collection('communityGroups')
+                .doc(call.groupId).collection('calls').doc(call.callId)
+                .collection('participants').doc(currentUser.uid);
+            participantRef.delete().catch(() => {});
+            firebaseFunctions.httpsCallable('leaveCommunityGroupCall')({
+                groupId: call.groupId,
+                callId: call.callId
+            }).catch(() => {});
+            stopCommunityGroupCall(true);
         }
 
         async function sendCommunityGroupMessage(event) {
@@ -9471,23 +10164,21 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 ].filter(Boolean).join(' ').toLowerCase();
                 return terms.every(term => searchable.includes(term));
             });
-            return [
-                ...matches,
-                {
-                    id: `youtube-search-${encodeURIComponent(normalizedQuery)}`,
-                    sourceType: 'youtube-search',
-                    youtubeSearchQuery: String(query || '').trim(),
+            const resultAction = matches.length < 3 ? [{
+                    id: `youtube-search-more-${encodeURIComponent(normalizedQuery)}`,
+                    sourceType: 'search-more',
+                    searchMoreQuery: String(query || '').trim(),
                     category: 'Online Search',
-                    caption: `YouTube results for “${String(query || '').trim()}”`,
-                    ownerName: 'YouTube Search',
+                    caption: `Find more results for “${String(query || '').trim()}” on YouTube`,
+                    ownerName: 'More on YouTube',
                     ownerUid: '',
-                    videoUrl: `https://www.youtube.com/results?search_query=${encodeURIComponent(String(query || '').trim())}`,
+                    videoUrl: '',
                     thumbnailUrl: '',
                     viewCount: 0,
                     commentsCount: 0,
                     curated: true
-                }
-            ];
+                }] : [];
+            return [...matches, ...resultAction];
         }
 
         function getCommunityReelViewCount(post) {
@@ -10038,15 +10729,17 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const likeCount = Number.isSafeInteger(subscription?.count) ? subscription.count : 0;
             const liked = subscription?.isLiked === true;
             const youtubeId = post.youtubeId || getYouTubeVideoId(post.videoUrl || '');
-            const isSearchPlaylist = post.sourceType === 'youtube-search' &&
-                typeof post.youtubeSearchQuery === 'string';
+            const isSearchMore = post.sourceType === 'search-more' &&
+                typeof post.searchMoreQuery === 'string';
             const curated = post.sourceType === 'youtube' || post.curated === true;
-            const media = isSearchPlaylist
-                ? `<iframe class="community-reels-frame" title="YouTube search results for ${escapeHtml(post.youtubeSearchQuery)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen playsinline data-reel-search-query="${escapeHtml(post.youtubeSearchQuery)}"></iframe><button type="button" class="community-reels-tap-layer" data-reel-tap-layer aria-label="Play or pause online search results"></button>`
+            const media = isSearchMore
+                ? `<div class="absolute inset-0 flex items-center justify-center bg-gradient-to-b from-neutral-950 to-neutral-900 px-8 text-center"><div class="max-w-sm"><span class="mb-4 block text-5xl">🔎</span><h3 class="text-lg font-extrabold text-white">Find more “${escapeHtml(post.searchMoreQuery)}” videos</h3><p class="mt-2 text-xs text-gray-400">Continue this exact search on YouTube in a new tab.</p><a href="https://m.youtube.com/results?search_query=${encodeURIComponent(post.searchMoreQuery)}" target="_blank" rel="noopener noreferrer" class="mt-5 inline-flex items-center rounded-full bg-gold px-5 py-3 text-sm font-black text-black">Search More on YouTube ↗</a></div></div>`
                 : youtubeId
-                ? `<iframe class="community-reels-frame" title="${escapeHtml(caption || creator)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen playsinline data-reel-youtube-id="${escapeHtml(youtubeId)}"></iframe><button type="button" class="community-reels-tap-layer" data-reel-tap-layer aria-label="Play or pause Reel"></button>`
+                ? `<iframe class="community-reels-frame" title="${escapeHtml(caption || creator)}" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen playsinline data-reel-youtube-id="${escapeHtml(youtubeId)}"></iframe><button type="button" class="community-reels-tap-layer" data-reel-tap-layer aria-label="Play or pause Reel"></button>`
                 : `<video class="community-reels-video" muted playsinline preload="none" poster="${escapeHtml(getReelThumbnailUrl(post))}" data-reel-video-src="${escapeHtml(getCommunityReelVideoUrl(post))}" aria-label="Reel by ${escapeHtml(creator)}"></video>`;
-            const actionCount = curated
+            const actionCount = isSearchMore
+                ? '<span>Search More</span>'
+                : curated
                 ? `<span>${post.category || 'Online'}</span>`
                 : `<span data-community-post-like-count>${formatCommunityReelCount(likeCount)}</span>`;
             return `
@@ -10215,6 +10908,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 const post = state.reels.find(item =>
                     String(item.id) === slide.dataset.reelId);
                 const active = slide === centered;
+                if (active && !video && !frame) {
+                    state.activeVideo = null;
+                    state.activeFrame = null;
+                    return;
+                }
                 if (!active) {
                     if (video) {
                         video.pause();
@@ -10233,7 +10931,6 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     state.activeVideo = null;
                     state.activeFrame = frame;
                     const youtubeId = frame.dataset.reelYoutubeId;
-                    const searchQuery = frame.dataset.reelSearchQuery;
                     if (!frame.src) {
                         const params = new URLSearchParams({
                             autoplay: '1',
@@ -10250,13 +10947,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         if (/^https?:$/.test(location.protocol)) {
                             params.set('origin', location.origin);
                         }
-                        frame.src = searchQuery
-                            ? `https://www.youtube.com/embed?${new URLSearchParams({
-                                ...Object.fromEntries(params),
-                                listType: 'search',
-                                list: searchQuery
-                            })}`
-                            : `https://www.youtube-nocookie.com/embed/${youtubeId}?${params}`;
+                        frame.src = `https://www.youtube-nocookie.com/embed/${youtubeId}?${params}`;
                         frame.dataset.playing = 'true';
                     } else {
                         sendYouTubeCommand(frame, state.muted ? 'mute' : 'unMute');
@@ -10335,8 +11026,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const shareData = {
                 title: `${ownerName || 'Golden Eagle member'} shared a Reel`,
                 text: 'Watch this Reel on Golden Eagle.',
-                url: post?.sourceType === 'youtube-search' && post.youtubeSearchQuery
-                    ? `https://www.youtube.com/results?search_query=${encodeURIComponent(post.youtubeSearchQuery)}`
+                url: post?.sourceType === 'search-more' && post.searchMoreQuery
+                    ? `https://m.youtube.com/results?search_query=${encodeURIComponent(post.searchMoreQuery)}`
                     : post?.youtubeId
                         ? `https://www.youtube.com/shorts/${post.youtubeId}`
                         : url.toString()

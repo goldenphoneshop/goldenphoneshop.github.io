@@ -6436,10 +6436,15 @@ exports.startCommunityGroupCall = onCall(async request => {
     }
     transaction.create(callRef, {
       callId, groupId, hostUid: auth.uid, type, status: "active",
+      participantCount: 1,
+      cameraCount: type === "video" ? 1 : 0,
       createdAt: FieldValue.serverTimestamp()
     });
     transaction.create(callRef.collection("participants").doc(auth.uid), {
-      uid: auth.uid, status: "joined", joinedAt: FieldValue.serverTimestamp()
+      uid: auth.uid,
+      status: "joined",
+      cameraEnabled: type === "video",
+      joinedAt: FieldValue.serverTimestamp()
     });
   });
   return { callId, groupId, status: "active" };
@@ -6449,14 +6454,18 @@ exports.joinCommunityGroupCall = onCall(async request => {
   const auth = requireVerifiedUser(request);
   const groupId = String(request.data?.groupId || "");
   const callId = String(request.data?.callId || "");
+  const requestedVideo = request.data?.videoEnabled === true;
   if (!validGroupId(groupId) || !/^[A-Za-z0-9_-]{20}$/.test(callId)) {
     throw new HttpsError("invalid-argument", "Choose a valid group call.");
   }
   const callRef = groupRef(groupId).collection("calls").doc(callId);
+  const participantsRef = callRef.collection("participants");
+  let videoEnabled = false;
   await db.runTransaction(async transaction => {
-    const [call, membership] = await Promise.all([
+    const [call, membership, participants] = await Promise.all([
       transaction.get(callRef),
-      transaction.get(groupRef(groupId).collection("members").doc(auth.uid))
+      transaction.get(groupRef(groupId).collection("members").doc(auth.uid)),
+      transaction.get(participantsRef.where("status", "==", "joined"))
     ]);
     if (!membership.exists || membership.data().status !== "approved") {
       throw new HttpsError("permission-denied", "Join approval is required for this group.");
@@ -6464,13 +6473,27 @@ exports.joinCommunityGroupCall = onCall(async request => {
     if (!call.exists || call.data().status !== "active") {
       throw new HttpsError("not-found", "This group call is no longer active.");
     }
-    transaction.set(callRef.collection("participants").doc(auth.uid), {
+    const activeParticipants = participants.docs.filter(doc => doc.id !== auth.uid);
+    const existing = participants.docs.find(doc => doc.id === auth.uid);
+    const activeCameras = activeParticipants.filter(doc =>
+      doc.data().cameraEnabled === true).length;
+    videoEnabled = call.data().type === "video" &&
+      requestedVideo &&
+      activeCameras < 6;
+    transaction.set(participantsRef.doc(auth.uid), {
       uid: auth.uid,
       status: "joined",
-      joinedAt: FieldValue.serverTimestamp()
+      cameraEnabled: videoEnabled,
+      joinedAt: existing?.data()?.joinedAt || FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp()
     }, { merge: true });
+    transaction.update(callRef, {
+      participantCount: activeParticipants.length + 1,
+      cameraCount: activeCameras + (videoEnabled ? 1 : 0),
+      updatedAt: FieldValue.serverTimestamp()
+    });
   });
-  return { callId, groupId, joined: true };
+  return { callId, groupId, joined: true, videoEnabled };
 });
 
 exports.leaveCommunityGroupCall = onCall(async request => {
@@ -6482,13 +6505,37 @@ exports.leaveCommunityGroupCall = onCall(async request => {
   }
   const participantRef = groupRef(groupId).collection("calls").doc(callId)
     .collection("participants").doc(auth.uid);
-  const participant = await participantRef.get();
-  if (participant.exists) {
-    await participantRef.update({
-      status: "left",
-      leftAt: FieldValue.serverTimestamp()
+  await db.runTransaction(async transaction => {
+    const callRef = groupRef(groupId).collection("calls").doc(callId);
+    const [call, activeParticipants] = await Promise.all([
+      transaction.get(callRef),
+      transaction.get(callRef.collection("participants")
+        .where("status", "==", "joined"))
+    ]);
+    if (!call.exists) return;
+    const remaining = activeParticipants.docs.filter(doc => doc.id !== auth.uid);
+    const participant = activeParticipants.docs.find(doc => doc.id === auth.uid);
+    if (participant) {
+      transaction.delete(participantRef);
+    }
+    if (remaining.length === 0) {
+      transaction.update(callRef, {
+        status: "ended",
+        participantCount: 0,
+        cameraCount: 0,
+        endedAt: FieldValue.serverTimestamp(),
+        endedBy: auth.uid,
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      return;
+    }
+    transaction.update(callRef, {
+      participantCount: remaining.length,
+      cameraCount: remaining.filter(doc =>
+        doc.data().cameraEnabled === true).length,
+      updatedAt: FieldValue.serverTimestamp()
     });
-  }
+  });
   return { callId, left: true };
 });
 

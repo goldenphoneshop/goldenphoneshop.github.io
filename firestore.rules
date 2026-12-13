@@ -1734,16 +1734,28 @@ service cloud.firestore {
 
       match /calls/{callId} {
         allow read: if approvedGroupMember(groupId);
-        allow create, update, delete: if false;
+        allow create, delete: if false;
+        allow update: if approvedGroupMember(groupId)
+          && resource.data.hostUid == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'endedAt', 'endedBy'
+          ])
+          && request.resource.data.status == 'ended'
+          && request.resource.data.endedAt == request.time
+          && request.resource.data.endedBy == request.auth.uid;
 
         match /participants/{participantUid} {
           allow read: if approvedGroupMember(groupId);
-          allow create, update, delete: if false;
+          // Joins and capacity updates are authoritative Cloud Function writes.
+          allow create, update: if false;
+          allow delete: if approvedGroupMember(groupId)
+            && participantUid == request.auth.uid;
         }
 
         match /signals/{signalId} {
           allow read: if approvedGroupMember(groupId)
-            && exists(/databases/$(database)/documents/communityGroups/$(groupId)/calls/$(callId)/participants/$(request.auth.uid));
+            && exists(/databases/$(database)/documents/communityGroups/$(groupId)/calls/$(callId)/participants/$(request.auth.uid))
+            && resource.data.recipientUid == request.auth.uid;
           allow create: if approvedGroupMember(groupId)
             && exists(/databases/$(database)/documents/communityGroups/$(groupId)/calls/$(callId))
             && get(/databases/$(database)/documents/communityGroups/$(groupId)/calls/$(callId)).data.status == 'active'
@@ -1755,6 +1767,11 @@ service cloud.firestore {
               'senderUid', 'kind', 'createdAt'
             ])
             && request.resource.data.senderUid == request.auth.uid
+            && (
+              request.resource.data.kind == 'leave'
+              || (request.resource.data.recipientUid is string
+                && exists(/databases/$(database)/documents/communityGroups/$(groupId)/calls/$(callId)/participants/$(request.resource.data.recipientUid)))
+            )
             && request.resource.data.createdAt == request.time
             && request.resource.data.kind in ['offer', 'answer', 'candidate', 'leave']
             && (
