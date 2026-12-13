@@ -482,6 +482,286 @@
             font-size: .7rem;
             box-shadow: 0 2px 10px #0008;
         }
+        .community-reels-strip {
+            display: flex;
+            gap: .75rem;
+            overflow-x: auto;
+            overscroll-behavior-inline: contain;
+            scroll-snap-type: x proximity;
+            scrollbar-width: none;
+        }
+        .community-reels-strip::-webkit-scrollbar {
+            display: none;
+        }
+        .community-reel-card,
+        .community-reel-add {
+            position: relative;
+            flex: 0 0 112px;
+            width: 112px;
+            height: 180px;
+            overflow: hidden;
+            border-radius: 12px;
+            scroll-snap-align: start;
+        }
+        .community-reel-card {
+            border: 1px solid rgba(255, 255, 255, .12);
+            background: #05070d;
+            padding: 0;
+            text-align: left;
+            box-shadow: 0 8px 22px rgba(0, 0, 0, .28);
+        }
+        .community-reel-card > img,
+        .community-reel-card > video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .community-reel-card::after {
+            position: absolute;
+            inset: auto 0 0;
+            height: 58%;
+            content: "";
+            pointer-events: none;
+            background: linear-gradient(180deg, transparent, rgba(0, 0, 0, .92));
+        }
+        .community-reel-badge,
+        .community-reel-creator {
+            position: absolute;
+            z-index: 1;
+            color: #fff;
+        }
+        .community-reel-badge {
+            top: .5rem;
+            left: .5rem;
+            border-radius: 999px;
+            background: rgba(0, 0, 0, .72);
+            padding: .2rem .4rem;
+            font-size: .65rem;
+            font-weight: 800;
+            backdrop-filter: blur(8px);
+        }
+        .community-reel-creator {
+            right: .55rem;
+            bottom: .6rem;
+            left: .55rem;
+            overflow: hidden;
+            font-size: .7rem;
+            font-weight: 800;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            text-shadow: 0 1px 4px #000;
+        }
+        .community-reel-add {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: .65rem;
+            border: 1px dashed rgba(255, 215, 0, .5);
+            background: linear-gradient(145deg, rgba(255, 215, 0, .14), rgba(255, 255, 255, .03));
+            color: #ffd700;
+            font-size: .72rem;
+            font-weight: 800;
+        }
+        .community-reel-add-icon {
+            display: grid;
+            width: 2.6rem;
+            height: 2.6rem;
+            place-items: center;
+            border-radius: 999px;
+            background: #ffd700;
+            color: #111827;
+            font-size: 1.35rem;
+        }
+        .community-reels-viewer {
+            position: fixed;
+            inset: 0;
+            z-index: 950;
+            overflow: hidden;
+            background: #000;
+            color: #fff;
+        }
+        .community-reels-scroller {
+            height: 100dvh;
+            overflow-y: auto;
+            scroll-snap-type: y mandatory;
+            overscroll-behavior-y: contain;
+            scrollbar-width: none;
+        }
+        .community-reels-scroller::-webkit-scrollbar {
+            display: none;
+        }
+        .community-reels-slide {
+            position: relative;
+            display: flex;
+            width: 100%;
+            height: 100dvh;
+            min-height: 100dvh;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            scroll-snap-align: start;
+            scroll-snap-stop: always;
+            background: #000;
+        }
+        .community-reels-video {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            touch-action: manipulation;
+            background: #000;
+        }
+        .community-reels-topbar {
+            position: absolute;
+            top: max(12px, env(safe-area-inset-top));
+            right: 12px;
+            left: 12px;
+            z-index: 4;
+            display: flex;
+            justify-content: space-between;
+            pointer-events: none;
+        }
+        .community-reels-topbar button {
+            pointer-events: auto;
+        }
+        .community-reels-round-button {
+            display: grid;
+            width: 42px;
+            height: 42px;
+            place-items: center;
+            border: 1px solid rgba(255, 255, 255, .2);
+            border-radius: 999px;
+            background: rgba(0, 0, 0, .58);
+            color: #fff;
+            font-size: 1.05rem;
+            backdrop-filter: blur(10px);
+        }
+        .community-reels-actions {
+            position: absolute;
+            right: 10px;
+            bottom: max(92px, calc(env(safe-area-inset-bottom) + 72px));
+            z-index: 4;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            align-items: center;
+        }
+        .community-reels-action {
+            display: flex;
+            min-width: 48px;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            border: 0;
+            background: transparent;
+            color: #fff;
+            font-size: 1.35rem;
+            text-shadow: 0 2px 8px #000;
+        }
+        .community-reels-action span {
+            font-size: .62rem;
+            font-weight: 800;
+        }
+        .community-reels-action[data-liked="true"] {
+            color: #ff3040;
+        }
+        .community-reels-info {
+            position: absolute;
+            right: 68px;
+            bottom: max(20px, env(safe-area-inset-bottom));
+            left: 16px;
+            z-index: 4;
+            pointer-events: none;
+            text-shadow: 0 2px 8px #000;
+        }
+        .community-reels-avatar {
+            display: grid;
+            width: 38px;
+            height: 38px;
+            flex: 0 0 38px;
+            place-items: center;
+            overflow: hidden;
+            border: 1px solid rgba(255, 215, 0, .75);
+            border-radius: 999px;
+            background: #161922;
+            color: #ffd700;
+            font-size: .8rem;
+            font-weight: 900;
+        }
+        .community-reels-play-flash {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            z-index: 5;
+            display: grid;
+            width: 68px;
+            height: 68px;
+            place-items: center;
+            border-radius: 999px;
+            background: rgba(0, 0, 0, .55);
+            color: #fff;
+            font-size: 1.55rem;
+            opacity: 0;
+            pointer-events: none;
+            transform: translate(-50%, -50%) scale(.75);
+        }
+        .community-reels-play-flash.is-visible {
+            animation: community-reel-flash .52s ease-out;
+        }
+        .community-reels-heart {
+            position: absolute;
+            z-index: 6;
+            color: #ff3040;
+            font-size: 1.8rem;
+            pointer-events: none;
+            animation: community-reel-heart 1s ease-out forwards;
+            filter: drop-shadow(0 4px 5px #000);
+        }
+        .quick-reel-modal {
+            position: fixed;
+            inset: 0;
+            z-index: 120;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            background: rgba(0, 0, 0, .82);
+            padding: 12px;
+        }
+        .quick-reel-dialog {
+            width: min(100%, 430px);
+            max-height: min(92dvh, 760px);
+            overflow-y: auto;
+            border: 1px solid rgba(255, 255, 255, .12);
+            border-radius: 22px;
+            background: #131722;
+            box-shadow: 0 24px 70px rgba(0, 0, 0, .65);
+        }
+        .quick-reel-preview {
+            display: grid;
+            width: 112px;
+            height: 180px;
+            flex: 0 0 112px;
+            place-items: center;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, .12);
+            border-radius: 12px;
+            background: #05070d;
+        }
+        .quick-reel-preview video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        @keyframes community-reel-flash {
+            0% { opacity: 0; transform: translate(-50%, -50%) scale(.65); }
+            25% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -50%) scale(1.2); }
+        }
+        @keyframes community-reel-heart {
+            0% { opacity: 0; transform: translate(-50%, 0) rotate(var(--heart-tilt)) scale(.35); }
+            18% { opacity: 1; }
+            100% { opacity: 0; transform: translate(-50%, -115px) rotate(var(--heart-tilt)) scale(1.35); }
+        }
         .profile-cover-change {
             position: absolute !important;
             top: 1rem;
@@ -1136,6 +1416,20 @@
                 </form>
                 <p id="memberSearchStatus" class="mt-3 hidden text-xs text-gray-300" role="status" aria-live="polite"></p>
                 <div id="memberSearchResults" class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"></div>
+            </section>
+            <section class="mb-6" aria-labelledby="communityReelsHeading">
+                <div class="mb-3 flex items-center justify-between gap-3">
+                    <h3 id="communityReelsHeading" class="flex items-center gap-2 text-sm font-extrabold text-white">
+                        <i class="fa-solid fa-clapperboard text-gold"></i> Reels
+                    </h3>
+                    <span class="text-[10px] font-semibold uppercase tracking-[.18em] text-gray-500">Tap to watch</span>
+                </div>
+                <div id="communityReelsStrip" class="community-reels-strip pb-1" aria-label="Short video reels">
+                    <button type="button" class="community-reel-add" onclick="openQuickReelUploadModal()" aria-label="Post a Reel">
+                        <span class="community-reel-add-icon"><i class="fa-solid fa-plus"></i></span>
+                        <span>+ Post Reel</span>
+                    </button>
+                </div>
             </section>
             <div id="communityPostGrid" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"></div>
             <p id="communityPostEmpty" class="hidden rounded-xl border border-darkBorder bg-darkCard/50 p-6 text-center text-sm text-gray-400">No community posts yet. Share a photo or short video to get started.</p>
@@ -2516,6 +2810,56 @@
         </section>
     </div>
 
+    <div id="quickReelModal" class="quick-reel-modal hidden" role="dialog" aria-modal="true" aria-labelledby="quickReelHeading">
+        <form id="quickReelForm" class="quick-reel-dialog" onsubmit="submitQuickReel(event)">
+            <header class="flex items-center justify-between border-b border-white/10 px-4 py-3">
+                <div>
+                    <h2 id="quickReelHeading" class="text-base font-extrabold text-white">Post Reel</h2>
+                    <p class="text-[10px] text-gray-400">Share one short vertical video.</p>
+                </div>
+                <button type="button" onclick="closeQuickReelUploadModal()" class="grid h-9 w-9 place-items-center rounded-full bg-white/10 text-xl text-white" aria-label="Close Post Reel">×</button>
+            </header>
+            <div class="space-y-4 p-4">
+                <div class="flex items-start gap-3">
+                    <div id="quickReelPreview" class="quick-reel-preview">
+                        <i class="fa-solid fa-video text-2xl text-gray-600"></i>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" onclick="document.getElementById('quickReelVideoInput').click()" class="rounded-lg border border-gold/40 bg-gold/10 px-3 py-2 text-xs font-bold text-gold">Choose video</button>
+                            <button type="button" onclick="document.getElementById('quickReelCameraInput').click()" class="rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-bold text-white">Record video</button>
+                        </div>
+                        <input id="quickReelVideoInput" type="file" accept="video/mp4,video/webm,video/quicktime" class="hidden" onchange="handleQuickReelFileSelection(event)">
+                        <input id="quickReelCameraInput" type="file" accept="video/*" capture="environment" class="hidden" onchange="handleQuickReelFileSelection(event)">
+                        <p id="quickReelFileSummary" class="mt-3 break-words text-[11px] text-gray-400">Choose an MP4, WebM, or MOV up to 90 seconds. <span data-quick-reel-limit></span></p>
+                        <p id="quickReelValidation" class="mt-1 hidden text-[11px] font-semibold text-red-300" role="status" aria-live="polite"></p>
+                    </div>
+                </div>
+                <label class="block text-xs font-bold text-gray-300">
+                    Caption
+                    <textarea id="quickReelCaption" maxlength="1000" rows="3" placeholder="Write a caption…" class="mt-1 w-full resize-none rounded-xl border border-darkBorder bg-darkBg px-3 py-2 text-sm text-white placeholder:text-gray-500 focus:border-gold focus:outline-none"></textarea>
+                </label>
+                <details class="rounded-xl border border-white/10 bg-black/15">
+                    <summary class="cursor-pointer px-3 py-3 text-xs font-bold text-white"><i class="fa-solid fa-music mr-2 text-gold"></i> Add music or sound (optional)</summary>
+                    <div id="quickReelMusicPicker" class="p-3"></div>
+                </details>
+                <div id="quickReelProgressWrap" class="hidden" aria-live="polite">
+                    <div class="mb-1 flex items-center justify-between text-[10px] font-bold text-gray-300">
+                        <span>Uploading Reel…</span><span data-quick-reel-progress-value>0%</span>
+                    </div>
+                    <div class="h-2 overflow-hidden rounded-full bg-white/10">
+                        <div data-quick-reel-progress-bar class="h-full w-0 rounded-full gold-gradient-bg transition-[width] duration-150"></div>
+                    </div>
+                </div>
+                <p id="quickReelStatus" class="hidden text-xs" role="status" aria-live="polite"></p>
+            </div>
+            <footer class="flex gap-2 border-t border-white/10 p-4">
+                <button type="button" onclick="closeQuickReelUploadModal()" class="flex-1 rounded-xl border border-white/15 px-4 py-2.5 text-xs font-bold text-gray-200">Cancel</button>
+                <button id="quickReelSubmit" type="submit" disabled class="flex-1 rounded-xl gold-gradient-bg px-4 py-2.5 text-xs font-black text-black disabled:cursor-not-allowed disabled:opacity-45">Post Reel</button>
+            </footer>
+        </form>
+    </div>
+
     <div id="communityPostModal" class="fixed inset-0 z-[55] hidden bg-transparent" role="dialog" aria-modal="true" aria-label="Create post media options" onclick="if (event.target === this) closeCommunityPostModal()">
         <div id="postSourcePopover" class="absolute w-[min(220px,calc(100vw-24px))] overflow-hidden rounded-xl border border-white/15 bg-[#1b1d20]/95 shadow-2xl">
             <h2 id="communityPostHeading" class="hidden">Create a community post</h2>
@@ -3357,6 +3701,13 @@
         const communityCommentUnsubscribers = new Map();
         const communityCommentDocs = new Map();
         const communityCommentErrors = new Set();
+        let reelsViewerState = null;
+        let quickReelFile = null;
+        let quickReelPreviewUrl = '';
+        let quickReelDuration = 0;
+        let quickReelSubmitting = false;
+        let quickReelUploadTask = null;
+        let quickReelRequestId = 0;
         const openCommunityCommentPostIds = new Set();
         const communityPostLikeUnsubscribers = new Map();
         const communityCommentVoiceStates = new Map();
@@ -8887,6 +9238,706 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 !post.groupId || !blockedGroups.has(post.groupId)
             ), document.getElementById('communityPostGrid'),
                 document.getElementById('communityPostEmpty'));
+            renderCommunityReels(communityPosts.filter(post =>
+                !post.groupId || !blockedGroups.has(post.groupId)
+            ));
+        }
+
+        function getCommunityReelVideoUrl(post) {
+            const videoUrl = typeof post?.videoUrl === 'string'
+                ? post.videoUrl.trim()
+                : '';
+            return /^https?:\/\//i.test(videoUrl) ? videoUrl : '';
+        }
+
+        function getCommunityReelViewCount(post) {
+            const rawCount = post?.viewCount
+                ?? post?.viewsCount
+                ?? post?.playCount
+                ?? post?.plays
+                ?? post?.views
+                ?? 0;
+            const count = Number(rawCount);
+            return Number.isFinite(count) && count >= 0 ? Math.floor(count) : 0;
+        }
+
+        function formatCommunityReelCount(value) {
+            if (value < 1000) return value.toLocaleString();
+            if (typeof Intl === 'object' && typeof Intl.NumberFormat === 'function') {
+                return new Intl.NumberFormat(undefined, {
+                    notation: 'compact',
+                    maximumFractionDigits: 1
+                }).format(value);
+            }
+            return `${Math.round(value / 1000)}K`;
+        }
+
+        function renderCommunityReels(posts) {
+            const strip = document.getElementById('communityReelsStrip');
+            if (!strip) return;
+            const addButton = strip.querySelector('.community-reel-add');
+            const reels = (Array.isArray(posts) ? posts : [])
+                .filter(post => getCommunityReelVideoUrl(post))
+                .slice(0, 20);
+            strip.querySelectorAll('.community-reel-card').forEach(card => card.remove());
+            if (!reels.length) return;
+            const fragment = document.createDocumentFragment();
+            reels.forEach(post => {
+                const videoUrl = getCommunityReelVideoUrl(post);
+                const creator = typeof post.ownerName === 'string' && post.ownerName.trim()
+                    ? post.ownerName.trim()
+                    : 'Marketplace member';
+                const thumbnailUrl = [
+                    post.thumbnailUrl,
+                    post.videoThumbnailUrl,
+                    Array.isArray(post.imageUrls) ? post.imageUrls[0] : ''
+                ].find(value => typeof value === 'string' && /^https?:\/\//i.test(value));
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'community-reel-card';
+                button.dataset.reelId = String(post.id || '');
+                button.setAttribute('aria-label', `Watch Reel by ${creator}`);
+                button.onclick = () => openReelsViewer(button.dataset.reelId);
+                button.innerHTML = `
+                    ${thumbnailUrl
+                        ? `<img src="${escapeHtml(thumbnailUrl)}" loading="lazy" alt="Reel by ${escapeHtml(creator)}">`
+                        : `<video src="${escapeHtml(videoUrl)}" muted playsinline preload="metadata" aria-hidden="true"></video>`}
+                    <span class="community-reel-badge"><i class="fa-solid fa-play mr-1"></i>${escapeHtml(formatCommunityReelCount(getCommunityReelViewCount(post)))}</span>
+                    <span class="community-reel-creator">${escapeHtml(creator)}</span>`;
+                fragment.appendChild(button);
+            });
+            if (addButton) addButton.after(fragment);
+            else strip.appendChild(fragment);
+        }
+
+        function openQuickReelUploadModal() {
+            if (!currentUser || !firebaseAuth.currentUser) {
+                showToast('Sign in before posting a Reel.', 'info');
+                openAuthModal('signin');
+                return;
+            }
+            resetQuickReelUpload();
+            renderMusicPicker('quickReelMusicPicker');
+            const limit = document.querySelector('[data-quick-reel-limit]');
+            if (limit) limit.textContent = `${quickReelMaxBytes() / (1024 * 1024)} MB maximum.`;
+            document.getElementById('quickReelModal').classList.remove('hidden');
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeQuickReelUploadModal() {
+            quickReelRequestId += 1;
+            try { quickReelUploadTask?.cancel(); } catch (error) {}
+            resetQuickReelUpload();
+            document.getElementById('quickReelModal')?.classList.add('hidden');
+            if (!reelsViewerState) document.body.style.overflow = '';
+        }
+
+        function resetQuickReelUpload() {
+            if (quickReelPreviewUrl) {
+                URL.revokeObjectURL(quickReelPreviewUrl);
+                quickReelPreviewUrl = '';
+            }
+            quickReelFile = null;
+            quickReelDuration = 0;
+            quickReelSubmitting = false;
+            quickReelUploadTask = null;
+            document.getElementById('quickReelForm')?.reset();
+            const preview = document.getElementById('quickReelPreview');
+            if (preview) preview.innerHTML =
+                '<i class="fa-solid fa-video text-2xl text-gray-600"></i>';
+            const summary = document.getElementById('quickReelFileSummary');
+            if (summary) summary.innerHTML =
+                'Choose an MP4, WebM, or MOV up to 90 seconds. <span data-quick-reel-limit></span>';
+            document.getElementById('quickReelValidation')?.classList.add('hidden');
+            const status = document.getElementById('quickReelStatus');
+            status?.classList.add('hidden');
+            if (status) status.textContent = '';
+            document.getElementById('quickReelProgressWrap')?.classList.add('hidden');
+            document.querySelector('[data-quick-reel-progress-bar]')?.style.setProperty('width', '0%');
+            const progressValue = document.querySelector('[data-quick-reel-progress-value]');
+            if (progressValue) progressValue.textContent = '0%';
+            const submit = document.getElementById('quickReelSubmit');
+            if (submit) {
+                submit.disabled = true;
+                submit.textContent = 'Post Reel';
+            }
+        }
+
+        function quickReelMaxBytes() {
+            return currentUser?.role === 'Vendor'
+                ? 50 * 1024 * 1024
+                : 500 * 1024 * 1024;
+        }
+
+        async function handleQuickReelFileSelection(event) {
+            const file = event.target.files?.[0];
+            const selectionId = quickReelRequestId;
+            event.target.value = '';
+            if (!file) return;
+            const validation = document.getElementById('quickReelValidation');
+            const submit = document.getElementById('quickReelSubmit');
+            const extension = String(file.name.split('.').pop() || '').toLowerCase();
+            const validType = /^video\/(mp4|webm|quicktime)$/.test(file.type) ||
+                (!file.type && ['mp4', 'webm', 'mov'].includes(extension));
+            const fail = message => {
+                validation.textContent = message;
+                validation.classList.remove('hidden');
+                submit.disabled = true;
+                if (quickReelPreviewUrl) URL.revokeObjectURL(quickReelPreviewUrl);
+                quickReelPreviewUrl = '';
+                quickReelFile = null;
+                quickReelDuration = 0;
+            };
+            if (!validType) {
+                fail('Choose an MP4, WebM, or MOV video.');
+                return;
+            }
+            if (file.size <= 0 || file.size > quickReelMaxBytes()) {
+                fail(`This video is too large. The limit for your account is ${quickReelMaxBytes() / (1024 * 1024)} MB.`);
+                return;
+            }
+            if (quickReelPreviewUrl) URL.revokeObjectURL(quickReelPreviewUrl);
+            quickReelPreviewUrl = URL.createObjectURL(file);
+            const video = document.createElement('video');
+            video.src = quickReelPreviewUrl;
+            video.muted = true;
+            video.playsInline = true;
+            video.preload = 'metadata';
+            let duration = 0;
+            try {
+                duration = await new Promise((resolve, reject) => {
+                    video.onloadedmetadata = () => {
+                        if (Number.isFinite(video.duration) && video.duration > 0) {
+                            resolve(video.duration);
+                            return;
+                        }
+                        const captureDuration = () => {
+                            const resolved = Number(video.duration);
+                            if (Number.isFinite(resolved) && resolved > 0) {
+                                video.removeEventListener('timeupdate', captureDuration);
+                                resolve(resolved);
+                            }
+                        };
+                        video.addEventListener('timeupdate', captureDuration);
+                        try { video.currentTime = Number.MAX_SAFE_INTEGER; } catch (error) {}
+                        window.setTimeout(() => {
+                            video.removeEventListener('timeupdate', captureDuration);
+                            reject(new Error('The video duration could not be read.'));
+                        }, 5000);
+                    };
+                    video.onerror = () => reject(new Error('This video format could not be previewed.'));
+                });
+            } catch (error) {
+                if (selectionId !== quickReelRequestId) return;
+                fail(error.message);
+                return;
+            }
+            if (selectionId !== quickReelRequestId ||
+                video.src !== quickReelPreviewUrl) return;
+            if (duration <= 0 || duration > 90) {
+                fail('Reels must be 90 seconds or shorter.');
+                return;
+            }
+            quickReelFile = file;
+            quickReelDuration = duration;
+            validation.classList.add('hidden');
+            document.getElementById('quickReelPreview').replaceChildren(video);
+            video.currentTime = Math.min(.05, duration / 10);
+            const size = `${(file.size / (1024 * 1024)).toFixed(1)} MB`;
+            document.getElementById('quickReelFileSummary').textContent =
+                `${file.name} · ${size} · ${Math.round(duration)} sec`;
+            submit.disabled = false;
+        }
+
+        function setQuickReelProgress(value) {
+            const progress = Math.max(0, Math.min(100, Math.round(Number(value) || 0)));
+            const valueNode = document.querySelector('[data-quick-reel-progress-value]');
+            const bar = document.querySelector('[data-quick-reel-progress-bar]');
+            if (valueNode) valueNode.textContent = `${progress}%`;
+            if (bar) bar.style.width = `${progress}%`;
+        }
+
+        function uploadQuickReelFile(ref, file, contentType, start, end) {
+            return new Promise((resolve, reject) => {
+                const task = ref.put(file, { contentType });
+                quickReelUploadTask = task;
+                task.on('state_changed', snapshot => {
+                    const ratio = snapshot.totalBytes
+                        ? snapshot.bytesTransferred / snapshot.totalBytes
+                        : 0;
+                    setQuickReelProgress(start + ratio * (end - start));
+                }, reject, () => {
+                    if (quickReelUploadTask === task) quickReelUploadTask = null;
+                    setQuickReelProgress(end);
+                    resolve();
+                });
+            });
+        }
+
+        async function prepareQuickReelMusic() {
+            const picker = document.getElementById('quickReelMusicPicker');
+            if (!picker) return null;
+            const file = picker.querySelector('[data-music-file]').files[0] || null;
+            const sourceType = musicPickerSources.get('quickReelMusicPicker') || 'url';
+            const title = picker.querySelector('[data-music-title]').value.trim().slice(0, 80);
+            const artist = picker.querySelector('[data-music-artist]').value.trim().slice(0, 80);
+            const muteOriginalAudio = picker.querySelector('[data-music-mute]').checked === true;
+            let url = validPostMusicUrl(
+                picker.querySelector('[data-music-url]').value,
+                sourceType
+            );
+            let storageRef = null;
+            let resolvedSource = sourceType;
+            if (file) {
+                if (file.size <= 0 || file.size > 25 * 1024 * 1024) {
+                    throw new Error('Background audio must be 25 MB or smaller.');
+                }
+                if (!/^audio\/(mpeg|mp3|mp4|m4a|x-m4a|aac|wav|x-wav|webm|ogg)$/.test(file.type || '')) {
+                    throw new Error('Choose a supported MP3, M4A, WAV, WebM, or OGG audio clip.');
+                }
+                const extension = String(file.name.split('.').pop() || 'mp3')
+                    .replace(/[^A-Za-z0-9]/g, '').slice(0, 8) || 'mp3';
+                storageRef = firebaseStorage.ref(
+                    `post-music/${currentUser.uid}/${crypto.randomUUID().replace(/-/g, '')}.${extension}`
+                );
+                await uploadQuickReelFile(
+                    storageRef,
+                    file,
+                    extension === 'm4a' ? 'audio/mp4' : file.type || 'audio/mpeg',
+                    85,
+                    96
+                );
+                url = await storageRef.getDownloadURL();
+                resolvedSource = 'upload';
+            } else if (!url && muteOriginalAudio) {
+                resolvedSource = 'none';
+            } else if (!url) {
+                return { musicTrack: null, storageRef: null };
+            }
+            return {
+                musicTrack: {
+                    title: title || (resolvedSource === 'none'
+                        ? 'Original sound muted'
+                        : 'Custom soundtrack'),
+                    artist,
+                    url,
+                    sourceType: resolvedSource,
+                    muteOriginalAudio
+                },
+                storageRef
+            };
+        }
+
+        async function submitQuickReel(event) {
+            event.preventDefault();
+            if (quickReelSubmitting || !quickReelFile) return;
+            if (!currentUser || !firebaseAuth.currentUser) {
+                closeQuickReelUploadModal();
+                showToast('Sign in before posting a Reel.', 'info');
+                openAuthModal('signin');
+                return;
+            }
+            const requestId = ++quickReelRequestId;
+            const file = quickReelFile;
+            const caption = document.getElementById('quickReelCaption').value.trim().slice(0, 1000);
+            const status = document.getElementById('quickReelStatus');
+            const submit = document.getElementById('quickReelSubmit');
+            const uploadedRefs = [];
+            quickReelSubmitting = true;
+            submit.disabled = true;
+            submit.textContent = 'Uploading…';
+            document.getElementById('quickReelProgressWrap').classList.remove('hidden');
+            status.classList.add('hidden');
+            setQuickReelProgress(1);
+            const postRef = firebaseFirestore.collection('communityPosts').doc();
+            try {
+                const extension = String(file.name.split('.').pop() || 'mp4')
+                    .toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8) || 'mp4';
+                const videoRef = firebaseStorage.ref(
+                    `community-media/${currentUser.uid}/${postRef.id}/${crypto.randomUUID().replace(/-/g, '')}.${extension}`
+                );
+                uploadedRefs.push(videoRef);
+                await uploadQuickReelFile(
+                    videoRef,
+                    file,
+                    file.type || (extension === 'mov' ? 'video/quicktime' : `video/${extension}`),
+                    1,
+                    84
+                );
+                if (requestId !== quickReelRequestId) throw new Error('Reel upload cancelled.');
+                const videoUrl = await videoRef.getDownloadURL();
+                const music = await prepareQuickReelMusic();
+                if (music?.storageRef) uploadedRefs.push(music.storageRef);
+                if (requestId !== quickReelRequestId) throw new Error('Reel upload cancelled.');
+                setQuickReelProgress(97);
+                const reelData = {
+                    id: postRef.id,
+                    authorId: currentUser.uid,
+                    ownerUid: currentUser.uid,
+                    ownerName: String(currentUser.name || 'Marketplace member').slice(0, 120),
+                    caption,
+                    imageUrls: [],
+                    videoUrl,
+                    mediaOwnerUid: currentUser.uid,
+                    mediaOwnerName: String(currentUser.name || 'Marketplace member').slice(0, 120),
+                    viewCount: 0,
+                    commentsCount: 0,
+                    ...(music?.musicTrack ? { musicTrack: music.musicTrack } : {}),
+                    createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                };
+                await postRef.set(reelData);
+                if (requestId !== quickReelRequestId) throw new Error('Reel upload cancelled.');
+                communityPosts = [
+                    { ...reelData, createdAt: new Date() },
+                    ...communityPosts.filter(post => post.id !== postRef.id)
+                ];
+                renderCommunityPosts();
+                setQuickReelProgress(100);
+                closeQuickReelUploadModal();
+                showToast('Reel posted successfully.', 'success');
+            } catch (error) {
+                if (requestId !== quickReelRequestId) {
+                    await Promise.all(uploadedRefs.map(ref =>
+                        ref.delete().catch(() => {})));
+                    return;
+                }
+                console.error('Unable to post Reel.', error);
+                await Promise.all(uploadedRefs.map(ref =>
+                    ref.delete().catch(cleanupError =>
+                        console.warn('Unable to remove failed Reel upload.', cleanupError))));
+                status.textContent = error.message ||
+                    'Your Reel could not be uploaded. Check your connection and try again.';
+                status.className = 'text-xs font-semibold text-red-300';
+                status.classList.remove('hidden');
+                showToast('Your Reel could not be posted.', 'error');
+                quickReelSubmitting = false;
+                submit.disabled = false;
+                submit.textContent = 'Post Reel';
+            }
+        }
+
+        function openReelsViewer(reelId) {
+            const reels = communityPosts.filter(post => getCommunityReelVideoUrl(post));
+            const startIndex = reels.findIndex(post => String(post.id) === String(reelId));
+            if (!reels.length || startIndex < 0) {
+                showToast('This Reel is no longer available.', 'info');
+                return;
+            }
+            closeReelsViewer();
+            const viewer = document.createElement('div');
+            viewer.id = 'communityReelsViewer';
+            viewer.className = 'community-reels-viewer';
+            viewer.setAttribute('role', 'dialog');
+            viewer.setAttribute('aria-modal', 'true');
+            viewer.setAttribute('aria-label', 'Reels viewer');
+            viewer.innerHTML = `
+                <div class="community-reels-topbar">
+                    <button type="button" class="community-reels-round-button" data-reels-close aria-label="Close Reels">✕</button>
+                    <button type="button" class="community-reels-round-button" data-reels-mute aria-label="Unmute Reels">🔇</button>
+                </div>
+                <div class="community-reels-scroller" data-reels-scroller>
+                    ${reels.map(renderCommunityReelSlide).join('')}
+                </div>`;
+            document.body.appendChild(viewer);
+            const scroller = viewer.querySelector('[data-reels-scroller]');
+            const ratios = new Map();
+            const state = {
+                viewer,
+                scroller,
+                observer: null,
+                ratios,
+                activeVideo: null,
+                muted: true,
+                tapTimer: 0,
+                bodyOverflow: document.body.style.overflow,
+                onKeydown: event => {
+                    if (event.key === 'Escape') closeReelsViewer();
+                }
+            };
+            reelsViewerState = state;
+            document.body.style.overflow = 'hidden';
+            viewer.querySelector('[data-reels-close]').onclick = closeReelsViewer;
+            viewer.querySelector('[data-reels-mute]').onclick = toggleReelsMute;
+            document.addEventListener('keydown', state.onKeydown);
+            bindCommunityReelInteractions(viewer, reels);
+            state.observer = new IntersectionObserver(entries => {
+                entries.forEach(entry => {
+                    ratios.set(entry.target, entry.intersectionRatio);
+                });
+                activateCenteredReel();
+            }, {
+                root: scroller,
+                threshold: [0, .35, .6, .85, 1]
+            });
+            viewer.querySelectorAll('.community-reels-slide').forEach(slide =>
+                state.observer.observe(slide)
+            );
+            requestAnimationFrame(() => {
+                scroller.scrollTop = startIndex * scroller.clientHeight;
+                requestAnimationFrame(activateCenteredReel);
+            });
+            loadCommunityAuthorPhotos();
+        }
+
+        function renderCommunityReelSlide(post) {
+            const creator = typeof post.ownerName === 'string' && post.ownerName.trim()
+                ? post.ownerName.trim()
+                : 'Marketplace member';
+            const caption = typeof post.caption === 'string' ? post.caption : '';
+            const musicLabel = [post.musicTrack?.title, post.musicTrack?.artist]
+                .filter(Boolean).join(' · ');
+            const subscription = communityPostLikeUnsubscribers.get(String(post.id));
+            const likeCount = Number.isSafeInteger(subscription?.count) ? subscription.count : 0;
+            const liked = subscription?.isLiked === true;
+            return `
+                <section class="community-reels-slide" data-reel-id="${escapeHtml(String(post.id || ''))}">
+                    <video class="community-reels-video" muted playsinline preload="none" data-reel-video-src="${escapeHtml(getCommunityReelVideoUrl(post))}" aria-label="Reel by ${escapeHtml(creator)}"></video>
+                    <div class="community-reels-play-flash" aria-hidden="true"></div>
+                    <div class="community-reels-info">
+                        <div class="mb-2 flex items-center gap-2">
+                            <span class="community-reels-avatar">
+                                ${post.ownerUid ? `<img data-community-author-photo="${escapeHtml(String(post.ownerUid))}" alt="${escapeHtml(creator)} profile photo" class="hidden h-full w-full object-cover">` : ''}
+                                <span>${escapeHtml(creator.charAt(0).toUpperCase())}</span>
+                            </span>
+                            <div class="min-w-0">
+                                <strong class="block truncate text-sm">@${escapeHtml(creator)}</strong>
+                                ${musicLabel ? `<span class="block truncate text-[10px] text-white/80">♫ ${escapeHtml(musicLabel)}</span>` : ''}
+                            </div>
+                        </div>
+                        ${caption ? `<p class="line-clamp-3 whitespace-pre-wrap text-xs leading-5 text-white/95">${escapeHtml(caption)}</p>` : ''}
+                    </div>
+                    <div class="community-reels-actions">
+                        <button type="button" class="community-reels-action" data-reels-action="like" data-community-post-like data-post-id="${escapeHtml(String(post.id || ''))}" data-liked="${liked}" data-like-count="${likeCount}" aria-pressed="${liked}" aria-label="Like Reel">
+                            <b>❤️</b><span data-community-post-like-count>${formatCommunityReelCount(likeCount)}</span>
+                        </button>
+                        <button type="button" class="community-reels-action" data-reels-action="comment" aria-label="Open Reel comments">
+                            <b>💬</b><span>${formatCommunityReelCount(Number(post.commentsCount) || 0)}</span>
+                        </button>
+                        <button type="button" class="community-reels-action" data-reels-action="share" aria-label="Share Reel">
+                            <b>🔗</b><span>Share</span>
+                        </button>
+                        <button type="button" class="community-reels-action" data-reels-action="report" aria-label="Report Reel">
+                            <b>🚩</b><span>Report</span>
+                        </button>
+                    </div>
+                </section>`;
+        }
+
+        function bindCommunityReelInteractions(viewer, reels) {
+            viewer.querySelectorAll('.community-reels-slide').forEach(slide => {
+                const post = reels.find(item => String(item.id) === slide.dataset.reelId);
+                if (!post) return;
+                const video = slide.querySelector('.community-reels-video');
+                let pointerStart = null;
+                video.addEventListener('pointerdown', event => {
+                    pointerStart = { x: event.clientX, y: event.clientY, time: Date.now() };
+                });
+                video.addEventListener('pointerup', event => {
+                    if (!pointerStart ||
+                        Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y) > 12 ||
+                        Date.now() - pointerStart.time > 500) {
+                        pointerStart = null;
+                        return;
+                    }
+                    pointerStart = null;
+                    handleReelVideoTap(video, slide, post, event.clientX, event.clientY);
+                });
+                video.addEventListener('ended', () => {
+                    try {
+                        video.currentTime = 0;
+                        video.play().catch(() => {});
+                    } catch (error) {}
+                });
+                slide.querySelector('[data-reels-action="like"]').onclick = event => {
+                    toggleCommunityPostLike(event.currentTarget);
+                };
+                slide.querySelector('[data-reels-action="comment"]').onclick = () => {
+                    openReelComments(post.id);
+                };
+                slide.querySelector('[data-reels-action="share"]').onclick = () => {
+                    shareCommunityReel(post.id, post.ownerName);
+                };
+                slide.querySelector('[data-reels-action="report"]').onclick = () => {
+                    closeReelsViewer();
+                    openComplaintModal(`Community Reel ${post.id} · ${post.ownerName || 'Member'}`);
+                };
+            });
+        }
+
+        function handleReelVideoTap(video, slide, post, x, y) {
+            const state = reelsViewerState;
+            if (!state) return;
+            if (state.tapTimer) {
+                clearTimeout(state.tapTimer);
+                state.tapTimer = 0;
+                burstReelHearts(slide, x, y);
+                const likeButton = slide.querySelector('[data-reels-action="like"]');
+                if (likeButton?.dataset.liked !== 'true' &&
+                    likeButton?.dataset.requestPending !== 'true') {
+                    toggleCommunityPostLike(likeButton);
+                }
+                return;
+            }
+            state.tapTimer = window.setTimeout(() => {
+                state.tapTimer = 0;
+                toggleReelPlayback(video, post, slide);
+            }, 280);
+        }
+
+        function toggleReelPlayback(video, post, slide) {
+            if (video !== reelsViewerState?.activeVideo) return;
+            if (!video.src) {
+                video.src = video.dataset.reelVideoSrc;
+                bindVideoMusicSync(video, post.musicTrack);
+            }
+            if (video.paused) video.play().catch(() => {});
+            else video.pause();
+            flashReelPlayback(slide, video.paused);
+        }
+
+        function flashReelPlayback(slide, paused) {
+            const flash = slide.querySelector('.community-reels-play-flash');
+            if (!flash) return;
+            flash.textContent = paused ? '▶' : '❚❚';
+            flash.classList.remove('is-visible');
+            void flash.offsetWidth;
+            flash.classList.add('is-visible');
+        }
+
+        function burstReelHearts(slide, x, y) {
+            const rect = slide.getBoundingClientRect();
+            for (let index = 0; index < 6; index += 1) {
+                const heart = document.createElement('span');
+                heart.className = 'community-reels-heart';
+                heart.textContent = '❤️';
+                heart.style.left = `${Math.max(35, Math.min(rect.width - 35, x - rect.left + (index - 2.5) * 12))}px`;
+                heart.style.top = `${Math.max(90, Math.min(rect.height - 90, y - rect.top))}px`;
+                heart.style.setProperty('--heart-tilt', `${(index - 2.5) * 9}deg`);
+                heart.style.animationDelay = `${index * 35}ms`;
+                slide.appendChild(heart);
+                window.setTimeout(() => heart.remove(), 1300);
+            }
+        }
+
+        function activateCenteredReel() {
+            const state = reelsViewerState;
+            if (!state) return;
+            const centered = [...state.ratios.entries()]
+                .filter(([, ratio]) => ratio > .55)
+                .sort((left, right) => right[1] - left[1])[0]?.[0]
+                || [...state.viewer.querySelectorAll('.community-reels-slide')]
+                    .sort((left, right) => Math.abs(left.getBoundingClientRect().top) -
+                        Math.abs(right.getBoundingClientRect().top))[0];
+            state.viewer.querySelectorAll('.community-reels-slide').forEach(slide => {
+                const video = slide.querySelector('.community-reels-video');
+                const post = communityPosts.find(item =>
+                    String(item.id) === slide.dataset.reelId
+                );
+                const active = slide === centered;
+                if (!active) {
+                    video.pause();
+                    musicVideoSync.get(video)?.destroy?.();
+                    try { video.currentTime = 0; } catch (error) {}
+                    video.removeAttribute('src');
+                    video.load();
+                    return;
+                }
+                if (!video.src) video.src = video.dataset.reelVideoSrc;
+                video.muted = state.muted || post?.musicTrack?.muteOriginalAudio === true;
+                const activeChanged = state.activeVideo !== video;
+                if (post?.musicTrack && activeChanged) {
+                    bindVideoMusicSync(video, post.musicTrack);
+                }
+                const syncedAudio = musicVideoSync.get(video)?.audio;
+                if (syncedAudio) syncedAudio.muted = state.muted;
+                state.activeVideo = video;
+                if (video.paused) video.play().catch(() => {});
+            });
+        }
+
+        function toggleReelsMute() {
+            const state = reelsViewerState;
+            if (!state) return;
+            state.muted = !state.muted;
+            const button = state.viewer.querySelector('[data-reels-mute]');
+            if (button) {
+                button.textContent = state.muted ? '🔇' : '🔊';
+                button.setAttribute('aria-label', state.muted ? 'Unmute Reels' : 'Mute Reels');
+            }
+            state.viewer.querySelectorAll('.community-reels-slide').forEach(slide => {
+                const video = slide.querySelector('.community-reels-video');
+                const post = communityPosts.find(item =>
+                    String(item.id) === slide.dataset.reelId
+                );
+                video.muted = state.muted || post?.musicTrack?.muteOriginalAudio === true;
+                const audio = musicVideoSync.get(video)?.audio;
+                if (audio) audio.muted = state.muted;
+            });
+            if (!state.muted && state.activeVideo) {
+                state.activeVideo.play().catch(() => {});
+                musicVideoSync.get(state.activeVideo)?.audio?.play().catch(() => {});
+            }
+        }
+
+        function openReelComments(postId) {
+            closeReelsViewer();
+            requestAnimationFrame(() => {
+                const card = document.querySelector(
+                    `[data-community-post-id="${CSS.escape(postId)}"]`
+                );
+                const button = card?.querySelector('[onclick^="toggleCommunityComments"]');
+                if (!card || !button) {
+                    showToast('Comments for this Reel are no longer available.', 'info');
+                    return;
+                }
+                const panel = card.querySelector('[data-community-comment-panel]');
+                if (panel?.classList.contains('hidden')) {
+                    toggleCommunityComments(button, postId);
+                }
+                card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            });
+        }
+
+        async function shareCommunityReel(postId, ownerName) {
+            const url = new URL(location.href);
+            url.search = '';
+            url.searchParams.set('post', postId);
+            const shareData = {
+                title: `${ownerName || 'Golden Eagle member'} shared a Reel`,
+                text: 'Watch this Reel on Golden Eagle.',
+                url: url.toString()
+            };
+            if (navigator.share) {
+                try {
+                    await navigator.share(shareData);
+                    return;
+                } catch (error) {
+                    if (error.name === 'AbortError') return;
+                }
+            }
+            try {
+                await navigator.clipboard.writeText(shareData.url);
+                showToast('Reel link copied.', 'success');
+            } catch (error) {
+                showToast('Sharing is unavailable.', 'error');
+            }
+        }
+
+        function closeReelsViewer() {
+            const state = reelsViewerState;
+            if (!state) return;
+            reelsViewerState = null;
+            clearTimeout(state.tapTimer);
+            state.observer?.disconnect();
+            document.removeEventListener('keydown', state.onKeydown);
+            state.viewer.querySelectorAll('video').forEach(video => {
+                video.pause();
+                musicVideoSync.get(video)?.destroy?.();
+                video.removeAttribute('src');
+                video.load();
+            });
+            state.viewer.remove();
+            document.body.style.overflow = state.bodyOverflow;
         }
 
         function togglePostMenu(postId, forceOpen = null) {
@@ -20825,11 +21876,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('complaintModal').classList.add('hidden');
         }
 
-        function handleComplaintSubmit(e) {
+        async function handleComplaintSubmit(e) {
             e.preventDefault();
             const category = document.getElementById('complaintCategory').value;
             const target = document.getElementById('complaintTarget').value.trim();
             const details = document.getElementById('complaintDetails').value.trim();
+            const reelMatch = /^Community Reel ([A-Za-z0-9_-]{1,128}) ·/.exec(target);
 
             const complaintRecord = {
                 id: 'cmp-' + Date.now(),
@@ -20840,8 +21892,30 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 timestamp: new Date().toISOString()
             };
 
-            // Persist locally
-            let complaints = JSON.parse(localStorage.getItem('goldenEagle_complaints') || '[]');
+            if (reelMatch) {
+                if (!currentUser || !firebaseAuth.currentUser) {
+                    showToast('Sign in before reporting a Reel.', 'info');
+                    openAuthModal('signin');
+                    return;
+                }
+                try {
+                    const reportRef = firebaseFirestore.collection('communityPosts')
+                        .doc(reelMatch[1]).collection('reports').doc();
+                    await reportRef.set({
+                        reporterUid: currentUser.uid,
+                        reason: category,
+                        details,
+                        status: 'open',
+                        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                    });
+                } catch (error) {
+                    console.error('Unable to submit Reel report.', error);
+                    showToast('Your Reel report could not be submitted. Please try again.', 'error');
+                    return;
+                }
+            }
+
+            const complaints = JSON.parse(localStorage.getItem('goldenEagle_complaints') || '[]');
             complaints.push(complaintRecord);
             localStorage.setItem('goldenEagle_complaints', JSON.stringify(complaints));
 

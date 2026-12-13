@@ -1282,6 +1282,8 @@ service cloud.firestore {
           'repostOf',
           'repostOwnerUid',
           'musicTrack',
+          'viewCount',
+          'commentsCount',
           'createdAt'
         ])
         && data.id == postId
@@ -1300,6 +1302,12 @@ service cloud.firestore {
         && data.mediaOwnerName.size() <= 120
         && (!data.keys().hasAny(['musicTrack'])
           || validMusicTrack(data.musicTrack))
+        && (!data.keys().hasAny(['viewCount'])
+          || (data.viewCount is number
+            && data.viewCount >= 0))
+        && (!data.keys().hasAny(['commentsCount'])
+          || (data.commentsCount is number
+            && data.commentsCount >= 0))
         && (!data.keys().hasAny(['groupId'])
           || (data.groupId is string
             && data.groupId.matches('^group_[a-f0-9]{32}$')
@@ -1336,7 +1344,13 @@ service cloud.firestore {
               == get(/databases/$(database)/documents/communityPosts/$(request.resource.data.repostOf)).data.imageUrls
             && request.resource.data.videoUrl
               == get(/databases/$(database)/documents/communityPosts/$(request.resource.data.repostOf)).data.videoUrl));
-      allow update: if false;
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['viewCount'])
+        && request.resource.data.viewCount is number
+        && request.resource.data.viewCount
+          == (resource.data.keys().hasAny(['viewCount'])
+            ? resource.data.viewCount
+            : 0) + 1;
       allow delete: if signedIn()
         && request.auth.uid == resource.data.authorId;
     }
@@ -1386,7 +1400,32 @@ service cloud.firestore {
 
     match /communityPosts/{postId}/likes/{userId} {
       allow get: if verifiedAccount() && request.auth.uid == userId;
+      // Like toggles are authorized through toggleCommunityPostLike so credits and stats remain atomic.
       allow list, create, update, delete: if false;
+    }
+
+    match /communityPosts/{postId}/reports/{reportId} {
+      allow read: if ownerAdmin();
+      allow create: if signedIn()
+        && exists(/databases/$(database)/documents/communityPosts/$(postId))
+        && reportId.matches('^[A-Za-z0-9_-]{1,128}$')
+        && request.resource.data.keys().hasOnly([
+          'reporterUid',
+          'reason',
+          'details',
+          'status',
+          'createdAt'
+        ])
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() > 0
+        && request.resource.data.reason.size() <= 100
+        && request.resource.data.details is string
+        && request.resource.data.details.size() > 0
+        && request.resource.data.details.size() <= 2000
+        && request.resource.data.status == 'open'
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if ownerAdmin();
     }
 
     match /communityPostStats/{postId} {
