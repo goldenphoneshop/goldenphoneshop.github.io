@@ -903,6 +903,39 @@
             background: linear-gradient(180deg, #0b0f19, #111827 42%, #131b2e);
         }
         @media (max-width: 640px) {
+            body:has(#chatPage:not(.hidden)) {
+                margin: 0;
+                padding: 0;
+                width: 100vw;
+                overflow-x: hidden;
+            }
+            #chatPage {
+                position: relative;
+                inset: auto;
+                width: 100vw !important;
+                max-width: 100vw !important;
+                min-height: 100dvh;
+                margin: 0 !important;
+                padding: 0 !important;
+                border: 0;
+                border-radius: 0;
+            }
+            #chatPage #chatLayoutSection,
+            #chatPage #chatLayoutGrid,
+            #chatPage #chatSidebar,
+            #chatPage #chatConversationSection,
+            #chatPage #chatThreadPane {
+                width: 100% !important;
+                max-width: 100% !important;
+                margin-left: 0 !important;
+                margin-right: 0 !important;
+                border-radius: 0;
+            }
+            #chatPage #chatLayoutSection {
+                min-height: 100dvh;
+                border-left: 0;
+                border-right: 0;
+            }
             #storyViewerDialog {
                 width: 100vw;
                 max-width: none;
@@ -4134,6 +4167,7 @@
         let chatSendRetry = null;
         let pendingChatFiles = [];
         let pendingChatVoiceBlob = null;
+        let pendingChatVoicePreviewUrl = '';
         let chatVoiceRecorder = null;
         let chatVoiceChunks = [];
         let chatVoiceRecordedBytes = 0;
@@ -15904,11 +15938,18 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             resetGoldenChatReply();
             pendingChatFiles.forEach(file => URL.revokeObjectURL(file.url));
             pendingChatFiles = [];
+            revokePendingChatVoicePreview();
             pendingChatVoiceBlob = null;
             document.getElementById('chatMessageInput').value = '';
             document.getElementById('chatMediaInput').value = '';
             document.getElementById('chatVoiceRecordStatus').classList.add('hidden');
             renderPendingChatFiles();
+        }
+
+        function revokePendingChatVoicePreview() {
+            if (!pendingChatVoicePreviewUrl) return;
+            URL.revokeObjectURL(pendingChatVoicePreviewUrl);
+            pendingChatVoicePreviewUrl = '';
         }
 
         async function renderGoldenChatList(snapshot) {
@@ -16323,6 +16364,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 empty.className = 'my-6 text-center text-xs text-gray-500';
                 empty.textContent = 'Ask whether the listed product is still available, or send a message to begin.';
                 container.appendChild(empty);
+                scrollGoldenChatToBottom(container);
                 return;
             }
             const entries = [
@@ -16463,7 +16505,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 row.appendChild(bubble);
                 container.appendChild(row);
             }
-            container.scrollTop = container.scrollHeight;
+            scrollGoldenChatToBottom(container);
             activeGoldenChatLatestMessageId = snapshot.docs[0]?.id || null;
             if (activeGoldenChatLatestMessageId) acknowledgeGoldenChatRead(chatId, activeGoldenChatLatestMessageId);
         }
@@ -16808,13 +16850,32 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     url = URL.createObjectURL(blob);
                     goldenChatMediaUrls.set(path, url);
                 }
-                if (activeGoldenChatId === chatId && element.isConnected) element.src = url;
+                if (activeGoldenChatId === chatId && element.isConnected) {
+                    element.src = url;
+                    element.addEventListener('loadedmetadata', () =>
+                        scrollGoldenChatToBottom(document.getElementById('chatMessages')),
+                    { once: true });
+                    scrollGoldenChatToBottom(document.getElementById('chatMessages'));
+                }
             } catch (error) {
                 console.error('Unable to load private Golden Chat media.', error);
                 if (element.isConnected) {
                     element.replaceWith(document.createTextNode('Private media could not be loaded. Check Storage rules and CORS.'));
                 }
             }
+        }
+
+        function scrollGoldenChatToBottom(container = document.getElementById('chatMessages')) {
+            if (!container || !container.isConnected) return;
+            const bottom = () => {
+                if (!container.isConnected || activeGoldenChatId === null) return;
+                container.scrollTop = container.scrollHeight;
+            };
+            bottom();
+            requestAnimationFrame(() => {
+                bottom();
+                requestAnimationFrame(bottom);
+            });
         }
 
         async function sendGoldenChatMessage(event) {
@@ -16912,6 +16973,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 input.value = '';
                 pendingChatFiles.forEach(file => URL.revokeObjectURL(file.url));
                 pendingChatFiles = [];
+                revokePendingChatVoicePreview();
                 pendingChatVoiceBlob = null;
                 document.getElementById('chatMediaInput').value = '';
                 document.getElementById('chatVoiceRecordStatus').classList.add('hidden');
@@ -17029,6 +17091,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 showToast('Voice-note recording is not supported by this browser.', 'error');
                 return;
             }
+            revokePendingChatVoicePreview();
             try {
                 const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
                 const mimeType = typeof MediaRecorder.isTypeSupported === 'function'
@@ -17063,6 +17126,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         chatVoiceRecorder = null;
                         chatVoiceChunks = [];
                         chatVoiceRecordedBytes = 0;
+                        revokePendingChatVoicePreview();
                         pendingChatVoiceBlob = null;
                         return;
                     }
@@ -17079,6 +17143,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         return;
                     }
                     pendingChatVoiceBlob = blob;
+                    revokePendingChatVoicePreview();
+                    pendingChatVoicePreviewUrl = URL.createObjectURL(blob);
                     const status = document.getElementById('chatVoiceRecordStatus');
                     status.textContent = `Voice note ready · ${Math.ceil(blob.size / 1024)} KB · 3 coins`;
                     status.classList.remove('hidden');
@@ -17112,6 +17178,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             pending.forEach(item => {
                 const row = document.createElement('div');
                 row.className = 'mb-2 flex items-center justify-between gap-2 rounded-lg border border-darkBorder bg-darkBg px-3 py-2 text-[10px] text-gray-300';
+                if (item.kind === 'voice') {
+                    row.className = 'mb-2 rounded-lg border border-darkBorder bg-darkBg p-2 text-[10px] text-gray-300';
+                    row.style.display = 'grid';
+                    row.style.gridTemplateColumns = 'minmax(0,1fr) auto';
+                    row.style.gap = '.5rem';
+                }
                 const label = document.createElement('span');
                 label.className = 'truncate';
                 label.textContent = item.kind === 'voice'
@@ -17124,6 +17196,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 remove.innerHTML = '<i class="fa-solid fa-xmark"></i>';
                 remove.addEventListener('click', () => {
                     if (item.kind === 'voice') {
+                        revokePendingChatVoicePreview();
                         pendingChatVoiceBlob = null;
                         document.getElementById('chatVoiceRecordStatus').classList.add('hidden');
                     } else {
@@ -17133,7 +17206,20 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     }
                     renderPendingChatFiles();
                 });
-                row.append(label, remove);
+                row.append(label);
+                if (item.kind === 'voice') {
+                    const player = document.createElement('audio');
+                    player.controls = true;
+                    player.preload = 'metadata';
+                    player.className = 'h-9 w-full min-w-0';
+                    player.style.gridColumn = '1 / -1';
+                    if (!pendingChatVoicePreviewUrl && pendingChatVoiceBlob) {
+                        pendingChatVoicePreviewUrl = URL.createObjectURL(pendingChatVoiceBlob);
+                    }
+                    player.src = pendingChatVoicePreviewUrl;
+                    row.append(player);
+                }
+                row.append(remove);
                 container.appendChild(row);
             });
             updateChatSendButtonCost();

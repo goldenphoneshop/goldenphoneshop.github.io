@@ -963,7 +963,7 @@ service cloud.firestore {
 
     match /liveStreams/{streamId} {
       allow read: if signedIn();
-      allow create: if isVendor()
+      allow create: if verifiedAccount()
         && streamId.matches('^live_[A-Za-z0-9_-]{20,64}$')
         && request.resource.data.keys().hasOnly([
           'streamId',
@@ -1010,7 +1010,7 @@ service cloud.firestore {
         && request.resource.data.lastHeartbeatAt == request.time
         && request.resource.data.updatedAt == request.time;
       allow update: if (
-        isVendor()
+        verifiedAccount()
         && request.auth.uid == resource.data.hostUid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'status',
