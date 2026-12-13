@@ -3912,6 +3912,8 @@
         let profilePhotoPreviewUrl = null;
         let profileCoverPreviewUrl = null;
         const profilePhotoObjectUrls = new Map();
+        const userAvatarProfileCache = new Map();
+        const userAvatarProfileLoads = new Map();
         const activeStoryByUid = new Map();
         let activeStoriesUnsubscribe = null;
         let storyPreviewUrl = null;
@@ -5732,9 +5734,103 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             }
         }
 
+        function avatarUrlFromRecord(record = {}) {
+            return [
+                record.photoURL,
+                record.photoUrl,
+                record.avatarUrl,
+                record.avatar,
+                record.profilePhoto,
+                record.profilePic,
+                record.picture,
+                record.imageUrl,
+                record.image,
+                record.userAvatar,
+                record.authorAvatar
+            ].map(value => String(value || '').trim())
+                .find(value => /^https:\/\//i.test(value)) || '';
+        }
+
+        async function resolveUserAvatarProfile(uid, embeddedProfile = {}, forceRefresh = false) {
+            if (!uid) {
+                return {
+                    profile: embeddedProfile,
+                    url: avatarUrlFromRecord(embeddedProfile)
+                };
+            }
+            const cached = userAvatarProfileCache.get(uid);
+            if (!forceRefresh && cached &&
+                Date.now() - cached.loadedAt < 60000) {
+                return cached;
+            }
+            if (userAvatarProfileLoads.has(uid)) {
+                return userAvatarProfileLoads.get(uid);
+            }
+            const request = (async () => {
+                let profile = { ...embeddedProfile };
+                try {
+                    const snapshot = await firebaseFirestore.collection('users').doc(uid).get();
+                    if (snapshot.exists) profile = { ...embeddedProfile, ...snapshot.data() };
+                } catch (error) {
+                    console.warn('Unable to refresh user avatar profile.', error);
+                }
+                let url = avatarUrlFromRecord(profile);
+                const photoPath = [
+                    profile.profilePhotoPath,
+                    profile.photoPath,
+                    profile.photoURL,
+                    profile.photoUrl,
+                    profile.avatarUrl,
+                    profile.avatar,
+                    profile.profilePhoto,
+                    profile.profilePic,
+                    profile.picture,
+                    profile.imageUrl,
+                    profile.image
+                ].map(value => safeProfilePhotoPath(value, uid)).find(Boolean) || '';
+                if (photoPath) {
+                    try {
+                        url = await firebaseStorage.ref(photoPath).getDownloadURL();
+                    } catch (error) {
+                        console.warn('Unable to resolve stored profile photo URL.', error);
+                    }
+                }
+                const resolved = { profile, url, loadedAt: Date.now() };
+                userAvatarProfileCache.set(uid, resolved);
+                return resolved;
+            })();
+            userAvatarProfileLoads.set(uid, request);
+            try {
+                return await request;
+            } finally {
+                userAvatarProfileLoads.delete(uid);
+            }
+        }
+
+        async function preloadUserAvatarProfiles(uids, embeddedProfiles = {}, forceRefresh = true) {
+            const uniqueUids = [...new Set((uids || []).filter(Boolean))];
+            await Promise.all(uniqueUids.map(uid =>
+                resolveUserAvatarProfile(uid, embeddedProfiles[uid] || {}, forceRefresh)
+            ));
+        }
+
+        function cachedUserAvatarUrl(uid, embeddedProfile = {}) {
+            const cached = userAvatarProfileCache.get(uid);
+            return cached?.url || avatarUrlFromRecord(embeddedProfile);
+        }
+
+        function openAvatarUserProfile(event, uid) {
+            event.stopPropagation();
+            event.preventDefault();
+            if (!uid) return;
+            openCommunityAuthorProfile(uid);
+        }
+
         function clearProfilePhotoCache() {
             profilePhotoObjectUrls.forEach(objectUrl => URL.revokeObjectURL(objectUrl));
             profilePhotoObjectUrls.clear();
+            userAvatarProfileCache.clear();
+            userAvatarProfileLoads.clear();
         }
 
         function getAccountProfileFields(profile = {}) {
@@ -8319,6 +8415,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     .doc(selectedCommunityGroup.id).collection('members').get();
                 const approved = snapshot.docs.filter(doc => doc.data().status === 'approved');
                 const pending = snapshot.docs.filter(doc => doc.data().status === 'pending');
+                const memberDocs = [...approved, ...pending];
+                await preloadUserAvatarProfiles(
+                    memberDocs.map(doc => doc.id),
+                    Object.fromEntries(memberDocs.map(doc => [doc.id, doc.data()])),
+                    true
+                );
                 target.innerHTML = [
                     ...pending.map(doc => {
                         const member = doc.data();
@@ -8340,7 +8442,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         function renderCommunityGroupMemberAvatar(uid, name) {
             const initial = String(name || 'M').trim().charAt(0).toUpperCase() || 'M';
-            return `<span class="relative flex h-[38px] w-[38px] flex-shrink-0 items-center justify-center overflow-hidden rounded-full border border-gold/40 bg-darkBg" style="width:38px;height:38px;border-radius:50%;"><img data-community-group-member-avatar="${escapeHtml(uid)}" alt="${escapeHtml(name || 'Member')} profile photo" class="hidden h-full w-full flex-shrink-0 object-cover" style="width:38px;height:38px;object-fit:cover;"><span data-community-group-member-initial class="flex h-full w-full items-center justify-center gold-gradient-bg text-xs font-black text-black">${escapeHtml(initial)}</span></span>`;
+            const url = cachedUserAvatarUrl(uid, { name });
+            return `<span data-avatar-profile-target="${escapeHtml(uid)}" onclick="openAvatarUserProfile(event, this.dataset.avatarProfileTarget)" class="relative flex h-[38px] w-[38px] flex-shrink-0 items-center justify-center overflow-hidden rounded-full border border-gold/40 bg-darkBg" style="width:38px;height:38px;border-radius:50%;"><img data-community-group-member-avatar="${escapeHtml(uid)}" alt="${escapeHtml(name || 'Member')} profile photo" ${url ? `src="${escapeHtml(url)}"` : ''} style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:${url ? 'block' : 'none'};" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><span data-community-group-member-initial class="${url ? 'hidden' : 'flex'} h-full w-full items-center justify-center gold-gradient-bg text-xs font-black text-black">${escapeHtml(initial)}</span></span>`;
         }
 
         async function loadCommunityGroupMemberAvatar(uid, name = '') {
@@ -8358,20 +8461,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 fallback.textContent = String(name || 'M').trim().charAt(0).toUpperCase() || 'M';
             });
             try {
-                const snapshot = await firebaseFirestore.collection('users').doc(uid).get();
-                if (!snapshot.exists) return;
-                const profile = snapshot.data() || {};
-                const photoPath = safeProfilePhotoPath(profile.profilePhotoPath, uid);
-                const directUrl = [
-                    profile.photoURL,
-                    profile.avatarUrl,
-                    profile.profilePhoto,
-                    profile.profilePicture,
-                    profile.profilePhotoUrl,
-                    profile.profilePhotoURL,
-                    profile.imageUrl
-                ].map(value => String(value || '').trim())
-                    .find(value => /^https:\/\//i.test(value));
+                const resolved = await resolveUserAvatarProfile(uid, { name });
+                const directUrl = resolved.url;
                 await Promise.all(images.map(async image => {
                     const fallback = image.parentElement.querySelector(
                         '[data-community-group-member-initial]'
@@ -8381,16 +8472,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         image.removeAttribute('src');
                         fallback?.classList.remove('hidden');
                     };
-                    if (photoPath) {
-                        await loadProfilePhotoInto(image, photoPath, uid, true);
-                        if (!image.classList.contains('hidden')) {
-                            fallback?.classList.add('hidden');
-                            return;
-                        }
-                    }
                     if (!directUrl) return;
                     image.onload = () => {
                         image.classList.remove('hidden');
+                        image.style.display = 'block';
                         fallback?.classList.add('hidden');
                     };
                     image.src = directUrl;
@@ -13703,6 +13788,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             element.setAttribute('title', active ? 'View active story' : '');
             if (!element.dataset.storyClickBound) {
                 element.addEventListener('click', event => {
+                    if (event.target.closest('[data-avatar-profile-target]')) return;
                     if (!activeStoryByUid.has(element.dataset.storyUid)) return;
                     event.preventDefault();
                     event.stopPropagation();
@@ -14276,11 +14362,20 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 goldenChatContacts.following.some(contact => contact.uid === uid) ||
                 goldenChatContacts.followers.some(contact => contact.uid === uid)
             );
-            target.innerHTML = entries.map(([uid, story]) =>
-                `<button type="button" data-story-profile-uid="${escapeHtml(uid)}" class="story-tray-avatar relative flex h-12 w-12 flex-shrink-0 items-center justify-center overflow-hidden rounded-full gold-gradient-bg text-xs font-extrabold text-black" aria-label="View ${escapeHtml(story.ownerName || 'member')} story"><img data-community-author-photo="${escapeHtml(uid)}" alt="${escapeHtml(story.ownerName || 'Member')} profile photo" class="hidden h-full w-full object-cover"><span class="flex h-full w-full items-center justify-center">${escapeHtml(String(story.ownerName || 'S').charAt(0).toUpperCase())}</span></button>`
-            ).join('') || '<p class="text-xs text-gray-500">No active stories right now.</p>';
-            applyActiveStoryRings(target);
-            loadCommunityAuthorPhotos();
+            const draw = () => {
+                target.innerHTML = entries.map(([uid, story]) => {
+                    const url = cachedUserAvatarUrl(uid, story);
+                    const name = story.ownerName || 'Member';
+                    return `<button type="button" data-story-profile-uid="${escapeHtml(uid)}" class="story-tray-avatar relative flex h-12 w-12 flex-shrink-0 items-center justify-center overflow-hidden rounded-full gold-gradient-bg text-xs font-extrabold text-black" aria-label="View ${escapeHtml(name)} story"><span data-avatar-profile-target="${escapeHtml(uid)}" onclick="openAvatarUserProfile(event, this.dataset.avatarProfileTarget)" class="absolute inset-0 flex h-full w-full items-center justify-center">${url ? `<img src="${escapeHtml(url)}" alt="${escapeHtml(name)} profile photo" style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">` : ''}<span class="${url ? 'hidden' : 'flex'} h-full w-full items-center justify-center" data-story-avatar-fallback>${escapeHtml(String(name).charAt(0).toUpperCase())}</span></span></button>`;
+                }).join('') || '<p class="text-xs text-gray-500">No active stories right now.</p>';
+                applyActiveStoryRings(target);
+            };
+            draw();
+            preloadUserAvatarProfiles(
+                entries.map(([uid]) => uid),
+                Object.fromEntries(entries),
+                true
+            ).then(draw);
         }
 
         async function openMemberProfile(profileUid) {
@@ -15640,16 +15735,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             fallback.classList.remove('hidden');
             image.classList.add('hidden');
             image.removeAttribute('src');
-            const directProfileUrl = [
-                embeddedProfile.photoURL,
-                embeddedProfile.avatarUrl,
-                embeddedProfile.profilePhoto,
-                embeddedProfile.profilePicture,
-                embeddedProfile.profilePhotoUrl,
-                embeddedProfile.profilePhotoURL,
-                embeddedProfile.imageUrl
-            ].map(value => String(value || '').trim())
-                .find(value => /^https:\/\//i.test(value));
+            const directProfileUrl = cachedUserAvatarUrl(uid, embeddedProfile);
             const showDirectUrl = url => {
                 if (!url || !image.isConnected) return false;
                 image.onerror = () => {
@@ -15668,28 +15754,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (directProfileUrl) showDirectUrl(directProfileUrl);
             if (!uid) return;
             try {
-                const snapshot = await firebaseFirestore.collection('users').doc(uid).get();
-                if (!snapshot.exists || !image.isConnected) return;
-                const profile = snapshot.data() || {};
-                const photoPath = safeProfilePhotoPath(profile.profilePhotoPath, uid);
-                if (photoPath) {
-                    await loadProfilePhotoInto(image, photoPath, uid, true);
-                    if (image.isConnected && !image.classList.contains('hidden')) {
-                        fallback.classList.add('hidden');
-                        return;
-                    }
-                }
-                const profileUrl = [
-                    profile.photoURL,
-                    profile.avatarUrl,
-                    profile.profilePhoto,
-                    profile.profilePicture,
-                    profile.profilePhotoUrl,
-                    profile.profilePhotoURL,
-                    profile.imageUrl
-                ].map(value => String(value || '').trim())
-                    .find(value => /^https:\/\//i.test(value));
-                if (profileUrl && showDirectUrl(profileUrl)) return;
+                const resolved = await resolveUserAvatarProfile(uid, embeddedProfile);
+                if (!image.isConnected) return;
+                if (resolved.url && showDirectUrl(resolved.url)) return;
                 image.classList.add('hidden');
                 fallback.classList.remove('hidden');
             } catch (error) {
@@ -15844,7 +15911,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             renderPendingChatFiles();
         }
 
-        function renderGoldenChatList(snapshot) {
+        async function renderGoldenChatList(snapshot) {
             const list = document.getElementById('chatConversationList');
             const previousScrollTop = list.scrollTop;
             list.replaceChildren();
@@ -15874,6 +15941,17 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 list.scrollTop = previousScrollTop;
                 return;
             }
+            const embeddedProfiles = Object.fromEntries(chats.map(chat => {
+                const uid = chat.participantIds?.find(participantUid =>
+                    participantUid !== currentUser?.uid
+                );
+                return [uid, chat.participants?.[uid] || {}];
+            }).filter(([uid]) => uid));
+            await preloadUserAvatarProfiles(
+                Object.keys(embeddedProfiles),
+                embeddedProfiles,
+                true
+            );
             chats.forEach(chat => {
                 const otherUid = chat.participantIds.find(uid => uid !== currentUser?.uid);
                 const other = chat.participants?.[otherUid] || {};
@@ -15885,17 +15963,33 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 avatar.style.width = '44px';
                 avatar.style.height = '44px';
                 avatar.style.borderRadius = '50%';
+                avatar.dataset.avatarProfileTarget = otherUid || '';
+                avatar.addEventListener('click', event =>
+                    openAvatarUserProfile(event, otherUid)
+                );
                 if (typeof markStoryAvatar === 'function') markStoryAvatar(avatar, otherUid);
                 const avatarImage = document.createElement('img');
-                avatarImage.className = 'hidden h-full w-full flex-shrink-0 object-cover';
-                avatarImage.style.width = '44px';
-                avatarImage.style.height = '44px';
-                avatarImage.style.objectFit = 'cover';
+                const avatarUrl = cachedUserAvatarUrl(otherUid, other);
+                avatarImage.className = `${avatarUrl ? '' : 'hidden '}h-full w-full flex-shrink-0 object-cover`;
+                avatarImage.style.cssText =
+                    'width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;';
                 avatarImage.alt = `${other.name || 'Marketplace member'} profile photo`;
                 avatarImage.dataset.goldenChatConversationAvatar = otherUid || '';
                 const avatarInitial = document.createElement('span');
                 avatarInitial.className = 'flex h-full w-full items-center justify-center gold-gradient-bg text-sm font-black text-black';
                 avatarInitial.textContent = String(other.name || 'M').trim().charAt(0).toUpperCase() || 'M';
+                if (avatarUrl) avatarInitial.classList.add('hidden');
+                avatarImage.onerror = () => {
+                    avatarImage.classList.add('hidden');
+                    avatarImage.style.display = 'none';
+                    avatarInitial.classList.remove('hidden');
+                };
+                avatarImage.onload = () => {
+                    avatarImage.classList.remove('hidden');
+                    avatarImage.style.display = 'block';
+                    avatarInitial.classList.add('hidden');
+                };
+                if (avatarUrl) avatarImage.src = avatarUrl;
                 avatar.append(avatarImage, avatarInitial);
                 const content = document.createElement('span');
                 content.className = 'min-w-0 flex-1';
@@ -15925,7 +16019,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 button.append(avatar, content);
                 button.addEventListener('click', () => selectGoldenChat(chat.id, chat));
                 list.appendChild(button);
-                loadGoldenChatConversationAvatar(
+                void loadGoldenChatConversationAvatar(
                     avatarImage,
                     avatarInitial,
                     otherUid,

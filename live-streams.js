@@ -186,6 +186,8 @@
     const pendingHostIce = new Map();
     const pendingViewerIceByUser = new Map();
     const giftRequestKeys = new Map();
+    const liveVendorAvatarCache = new Map();
+    const liveVendorAvatarLoads = new Map();
 
     const mount = document.querySelector(mountSelector);
     if (!mount) return;
@@ -198,11 +200,39 @@
         (auth.currentUser?.emailVerified === true || Boolean(auth.currentUser?.phoneNumber));
     }
 
-    function avatarHtml(url, name) {
+    function livePhotoUrl(record = {}) {
+      return [
+        record?.photoURL,
+        record?.photoUrl,
+        record?.avatarUrl,
+        record?.avatar,
+        record?.profilePhoto,
+        record?.profilePic,
+        record?.picture,
+        record?.imageUrl,
+        record?.image,
+        record?.userAvatar,
+        record?.authorAvatar,
+        record?.hostAvatarUrl,
+        record?.hostPhotoUrl,
+        record?.hostPhoto,
+        record?.vendorAvatarUrl
+      ].map(value => String(value || "").trim()).find(value =>
+        /^https:\/\//i.test(value)
+      ) || "";
+    }
+
+    function avatarHtml(url, name, options = {}) {
       const safe = /^https:\/\//i.test(String(url || ""));
+      const uid = String(options.uid || "");
+      const streamId = String(options.streamId || "");
+      const attributes = [
+        uid ? `data-ge-live-avatar-uid="${escapeHtml(uid)}"` : "",
+        streamId ? `data-ge-live-avatar-stream="${escapeHtml(streamId)}"` : ""
+      ].filter(Boolean).join(" ");
       return safe
-        ? `<img src="${escapeHtml(url)}" alt="${escapeHtml(name)}" onerror="this.replaceWith(document.createTextNode('${escapeHtml(String(name || "V").charAt(0).toUpperCase())}'))">`
-        : escapeHtml(String(name || "V").charAt(0).toUpperCase());
+        ? `<img ${attributes} src="${escapeHtml(url)}" alt="${escapeHtml(name)} profile photo" style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'"><span data-ge-live-avatar-fallback style="display:none">${escapeHtml(String(name || "V").charAt(0).toUpperCase())}</span>`
+        : `<span data-ge-live-avatar-fallback ${attributes}>${escapeHtml(String(name || "V").charAt(0).toUpperCase())}</span>`;
     }
 
     function liveTimestampMs(value) {
@@ -218,7 +248,7 @@
           <div class="ge-live-list">
             ${liveDocs.length ? liveDocs.map(stream => `
               <div role="button" tabindex="0" class="ge-live-item" data-ge-live-watch="${escapeHtml(stream.id)}">
-                <span class="ge-live-avatar">${avatarHtml(stream.hostAvatarUrl, stream.hostName)}</span>
+                <span class="ge-live-avatar">${avatarHtml(livePhotoUrl(stream), stream.hostName, { uid: stream.hostUid || stream.hostId || stream.vendorId || stream.uid, streamId: stream.id })}</span>
                 <span class="ge-live-copy"><strong>${escapeHtml(stream.hostName || "Vendor live")}</strong><span><b style="color:#f87171">LIVE</b> · ${Number(stream.viewerCount) || 0} watching</span></span>
                 <button type="button" class="ge-live-join" data-ge-live-join="${escapeHtml(stream.id)}">Join Live</button>
               </div>`).join("") : `<span style="color:#94a3b8;font-size:.67rem;white-space:nowrap">No vendors are live right now.</span>`}
@@ -243,6 +273,93 @@
           event.stopPropagation();
           watchStream(button.dataset.geLiveJoin);
         }));
+      hydrateLiveVendorAvatars();
+    }
+
+    async function resolveLiveVendorAvatar(stream) {
+      const uid = String(
+        stream?.hostUid ||
+        stream?.hostId ||
+        stream?.vendorId ||
+        stream?.uid ||
+        ""
+      );
+      const embeddedUrl = livePhotoUrl(stream);
+      if (!uid) return { uid, url: embeddedUrl };
+      const cached = liveVendorAvatarCache.get(uid);
+      if (cached && Date.now() - cached.loadedAt < 60000) return cached;
+      if (liveVendorAvatarLoads.has(uid)) return liveVendorAvatarLoads.get(uid);
+      const request = (async () => {
+        let url = embeddedUrl;
+        let record = stream || {};
+        try {
+          const snapshot = await db.collection("users").doc(uid).get();
+          if (snapshot.exists) record = { ...record, ...snapshot.data() };
+        } catch (error) {
+          console.warn("Unable to load live vendor avatar profile.", error);
+        }
+        url = livePhotoUrl(record) || url;
+        const photoPath = [
+          record.profilePhotoPath,
+          record.photoPath
+        ].find(value =>
+          typeof value === "string" &&
+          /^profile-photos\/[^/]+\/[A-Za-z0-9_-]+$/.test(value) &&
+          value.split("/")[1] === uid
+        );
+        if (photoPath && storage?.ref) {
+          try { url = await storage.ref(photoPath).getDownloadURL(); }
+          catch (error) {
+            console.warn("Unable to resolve stored live vendor avatar.", error);
+          }
+        }
+        const resolved = { uid, url, loadedAt: Date.now() };
+        liveVendorAvatarCache.set(uid, resolved);
+        return resolved;
+      })();
+      liveVendorAvatarLoads.set(uid, request);
+      try {
+        return await request;
+      } finally {
+        liveVendorAvatarLoads.delete(uid);
+      }
+    }
+
+    function hydrateLiveVendorAvatars() {
+      liveDocs.forEach(stream => {
+        const streamId = String(stream.id || "");
+        const uid = String(
+          stream.hostUid || stream.hostId || stream.vendorId || stream.uid || ""
+        );
+        resolveLiveVendorAvatar(stream).then(({ url }) => {
+          if (!url || !streamId) return;
+          mount.querySelectorAll(
+            `[data-ge-live-avatar-stream="${CSS.escape(streamId)}"]`
+          ).forEach(target => {
+            const avatar = target.closest(".ge-live-avatar") || target;
+            let image = avatar.querySelector("img");
+            let fallback = avatar.querySelector("[data-ge-live-avatar-fallback]");
+            if (!image) {
+              image = document.createElement("img");
+              image.alt = `${stream.hostName || "Vendor"} profile photo`;
+              image.style.cssText =
+                "width:100%;height:100%;object-fit:cover;border-radius:50%;display:block";
+              avatar.prepend(image);
+            }
+            image.onload = () => {
+              image.style.display = "block";
+              if (fallback) fallback.style.display = "none";
+            };
+            image.onerror = () => {
+              image.style.display = "none";
+              if (fallback) fallback.style.display = "grid";
+            };
+            image.src = url;
+          });
+        }).catch(error =>
+          console.warn("Unable to render live vendor avatar.", error)
+        );
+      });
     }
 
     async function endPreviousHostStreams() {
@@ -274,8 +391,7 @@
     }
 
     function profilePhoto() {
-      return String(profile?.photoURL || profile?.avatarUrl ||
-        profile?.profilePicture || user?.photoURL || "");
+      return livePhotoUrl(profile) || livePhotoUrl(user);
     }
 
     async function acquireCamera() {
