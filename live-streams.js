@@ -49,7 +49,8 @@
       .ge-live-top{position:absolute;left:0;right:0;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:max(.75rem,env(safe-area-inset-top)) .85rem 1.5rem;background:linear-gradient(#000d,transparent)}
       .ge-live-top-badge{display:inline-flex;align-items:center;gap:.35rem;border-radius:999px;background:#dc2626;padding:.32rem .55rem;font-size:.66rem;font-weight:1000}
       .ge-live-viewers{border-radius:999px;background:#0008;padding:.32rem .55rem;font-size:.68rem;font-weight:800}
-      .ge-live-end{border:1px solid #ef444480;border-radius:.7rem;background:#2a080dcc;padding:.48rem .7rem;color:#fecaca;font-size:.72rem;font-weight:900}
+      .ge-live-end,.ge-live-share{border:1px solid #ef444480;border-radius:.7rem;background:#2a080dcc;padding:.48rem .7rem;color:#fecaca;font-size:.72rem;font-weight:900}
+      .ge-live-share{border-color:#ffffff3d;background:#0009;color:#fff}
       .ge-live-close{border:0;border-radius:50%;background:#0009;width:2.25rem;height:2.25rem;color:#fff;font-size:1.1rem}
       .ge-live-controls{position:relative;z-index:6;border-top:1px solid #ffffff1c;background:#080d16f2;padding:.65rem max(.75rem,env(safe-area-inset-right)) calc(.7rem + env(safe-area-inset-bottom)) max(.75rem,env(safe-area-inset-left))}
       .ge-live-control-row{display:flex;align-items:center;justify-content:center;gap:.55rem;overflow-x:auto}
@@ -500,6 +501,7 @@
       try { cohostAudioSource?.disconnect(); } catch (error) {}
       cohostAudioSource = audioContext.createMediaStreamSource(cohostStream);
       cohostAudioSource.connect(mixedAudioDestination);
+      cohostAudioSource.connect(audioContext.destination);
     }
 
     function drawCoHostVideo(context, x, width, height) {
@@ -526,7 +528,7 @@
           <div class="ge-live-stage" id="geLiveStage">
             <video id="geLiveHostVideo"></video><video id="geLiveCohostVideo" class="ge-live-cohost-video" autoplay playsinline></video><div class="ge-live-backdrop"></div><div class="ge-live-countdown" data-ge-live-countdown></div>
             <div class="ge-live-camera-off" id="geLiveCameraOff"><span>${avatarHtml(profilePhoto(), profile?.name || user?.displayName || "V")}</span></div>
-            <div class="ge-live-top"><div style="display:flex;gap:.45rem;align-items:center"><span class="ge-live-top-badge" data-ge-live-status-badge><i class="fa-solid fa-circle"></i> PREVIEW</span><span class="ge-live-viewers" data-ge-live-count>0 watching</span></div><button type="button" class="ge-live-end" data-ge-live-end>Cancel</button></div>
+            <div class="ge-live-top"><div style="display:flex;gap:.45rem;align-items:center"><span class="ge-live-top-badge" data-ge-live-status-badge><i class="fa-solid fa-circle"></i> PREVIEW</span><span class="ge-live-viewers" data-ge-live-count>0 watching</span></div><div style="display:flex;gap:.4rem"><button type="button" class="ge-live-share" data-ge-share-live aria-label="Share live stream">Share</button><button type="button" class="ge-live-end" data-ge-live-end>Cancel</button></div></div>
             <div class="ge-live-chat" style="bottom:.7rem"><div class="ge-live-comments" data-ge-live-comments></div></div>
             <div class="ge-live-reaction-tools" style="bottom:.7rem"><span class="ge-live-heart-counter" data-ge-live-hearts>❤️ 0</span></div>
             <div class="ge-live-request-panel" data-ge-live-request-panel>
@@ -784,7 +786,11 @@
               }).catch(() => {});
             };
             peer.onconnectionstatechange = () => {
-              if (["failed", "closed"].includes(peer.connectionState)) {
+              if (peer.connectionState === "failed") {
+                peer.close();
+                hostPeers.delete(doc.id);
+                pendingHostIce.delete(data.peerUid);
+              } else if (peer.connectionState === "closed") {
                 peer.close();
                 hostPeers.delete(doc.id);
               }
@@ -893,7 +899,7 @@
               }
               const streamId = streamRef.id;
               closeViewer();
-              setTimeout(() => watchStream(streamId, false), 500);
+              setTimeout(() => watchStream(streamId, true, true), 250);
             }
           }, error => console.warn("Your live request could not load.", error));
     }
@@ -1251,6 +1257,8 @@
         renderPinnedProduct(studio.querySelector("#geLivePinnedProduct"), pinned, true);
       };
       studio.querySelector("[data-ge-live-end]").onclick = () => endHost(true);
+      studio.querySelector("[data-ge-share-live]").onclick = () =>
+        shareLiveStream(streamRef.id);
       let lastHostTap = 0;
       let hostTapX = 0;
       let hostTapY = 0;
@@ -1477,11 +1485,38 @@
       }
     }
 
+    async function shareLiveStream(streamId) {
+      if (!streamId) return;
+      const url = new URL(location.href);
+      url.search = "";
+      url.hash = "";
+      url.searchParams.set("liveStreamId", streamId);
+      const shareData = {
+        title: "Join my Golden Eagle live stream",
+        text: "Watch and chat with me live on Golden Eagle.",
+        url: url.toString()
+      };
+      if (navigator.share) {
+        try {
+          await navigator.share(shareData);
+          return;
+        } catch (error) {
+          if (error.name === "AbortError") return;
+        }
+      }
+      try {
+        await navigator.clipboard.writeText(shareData.url);
+        alert("Live stream link copied. Share it with your friends.");
+      } catch (error) {
+        window.prompt("Copy this live stream link:", shareData.url);
+      }
+    }
+
     function viewerProfileName() {
       return profile?.name || user?.displayName || user?.email?.split("@")[0] || "Viewer";
     }
 
-    async function watchStream(id, forceViewer = false) {
+    async function watchStream(id, forceViewer = false, forceCohost = false) {
       if (!user) {
         openAuth?.();
         return;
@@ -1500,9 +1535,12 @@
           alert("This live has ended.");
           return;
         }
-        invited = !forceViewer && streamSnapshot.data().cohostInviteUid === user.uid;
+        invited = forceCohost ||
+          (!forceViewer && streamSnapshot.data().cohostInviteUid === user.uid);
         liveStreamHostUid = streamSnapshot.data().hostUid || "";
-        if (invited) {
+        if (forceCohost) {
+          activeLiveRole = "cohost";
+        } else if (invited) {
           const accepts = window.confirm("The host invited you as a Match Co-Host. Join the split-screen live?");
           if (accepts) activeLiveRole = "cohost";
         }
@@ -1514,7 +1552,7 @@
         <div class="ge-live-viewer" id="geLiveViewer" role="dialog" aria-modal="true" aria-label="Live stream">
           <div class="ge-live-stage" id="geLiveViewerStage">
             <video id="geLiveViewerVideo" autoplay playsinline></video><div class="ge-live-backdrop"></div>
-            <div class="ge-live-top"><div><span class="ge-live-top-badge"><i class="fa-solid fa-circle"></i> LIVE</span><span class="ge-live-viewers" data-ge-live-viewer-host></span></div><div style="display:flex;gap:.4rem"><button type="button" class="ge-live-end" data-ge-leave-match style="display:none">Leave Match</button><button type="button" class="ge-live-close" aria-label="Close live stream">&times;</button></div></div>
+            <div class="ge-live-top"><div><span class="ge-live-top-badge"><i class="fa-solid fa-circle"></i> LIVE</span><span class="ge-live-viewers" data-ge-live-viewer-host></span></div><div style="display:flex;gap:.4rem"><button type="button" class="ge-live-share" data-ge-share-live>Share</button><button type="button" class="ge-live-end" data-ge-leave-match style="display:none">Leave Match</button><button type="button" class="ge-live-close" aria-label="Close live stream">&times;</button></div></div>
             <div id="geLiveViewerPinned"></div>
             <div class="ge-live-gift-tray" data-ge-live-gift-tray>
               <div class="ge-live-gift-head"><strong style="font-size:.7rem;color:#ffd700">Send a Golden Gift</strong><button type="button" data-ge-close-gift-tray style="border:0;background:transparent;color:#fff">×</button></div>
@@ -1542,6 +1580,7 @@
         </div>`);
       const viewer = document.getElementById("geLiveViewer");
       viewer.querySelector(".ge-live-close").onclick = closeViewer;
+      viewer.querySelector("[data-ge-share-live]").onclick = () => shareLiveStream(id);
       viewer.querySelector("[data-ge-leave-match]").onclick = async () => {
         const returningStreamId = id;
         await currentStreamRef?.collection("joinRequests").doc(user.uid).delete().catch(() => {});
