@@ -51,6 +51,26 @@
       .ge-live-viewers{border-radius:999px;background:#0008;padding:.32rem .55rem;font-size:.68rem;font-weight:800}
       .ge-live-end,.ge-live-share{border:1px solid #ef444480;border-radius:.7rem;background:#2a080dcc;padding:.48rem .7rem;color:#fecaca;font-size:.72rem;font-weight:900}
       .ge-live-share{border-color:#ffffff3d;background:#0009;color:#fff}
+      .ge-live-share-sheet{position:fixed;inset:0;z-index:980;display:flex;align-items:flex-end;justify-content:center;background:#000b;padding:.75rem;backdrop-filter:blur(8px)}
+      .ge-live-share-card{width:min(100%,430px);max-height:min(86dvh,650px);overflow:auto;border:1px solid #ffd70055;border-radius:1rem;background:#080d16f7;box-shadow:0 20px 60px #000c;color:#fff}
+      .ge-live-share-head{display:flex;align-items:center;justify-content:space-between;gap:.6rem;border-bottom:1px solid #ffffff18;padding:.8rem 1rem}
+      .ge-live-share-head strong{font-size:.82rem;color:#ffd700}
+      .ge-live-share-head button{border:0;background:transparent;color:#fff;font-size:1.1rem}
+      .ge-live-share-body{padding:.85rem}
+      .ge-live-share-label{margin:0 0 .6rem;color:#94a3b8;font-size:.62rem;font-weight:800;text-transform:uppercase;letter-spacing:.08em}
+      .ge-live-share-friend{display:flex;align-items:center;gap:.65rem;border:1px solid #ffffff14;border-radius:.75rem;background:#111827;padding:.55rem}
+      .ge-live-share-friend+.ge-live-share-friend{margin-top:.45rem}
+      .ge-live-share-friend-avatar{display:grid;width:38px;height:38px;flex:0 0 38px;place-items:center;overflow:hidden;border:1px solid #ffd70066;border-radius:50%;background:#1f2937;color:#ffd700;font-size:.72rem;font-weight:900}
+      .ge-live-share-friend-avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+      .ge-live-share-friend-copy{min-width:0;flex:1}
+      .ge-live-share-friend-copy strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.72rem}
+      .ge-live-share-friend-copy span{color:#94a3b8;font-size:.58rem}
+      .ge-live-share-send,.ge-live-share-copy,.ge-live-share-external{border:0;border-radius:.65rem;padding:.5rem .7rem;font-size:.66rem;font-weight:900}
+      .ge-live-share-send,.ge-live-share-external{background:#ffd700;color:#111827}
+      .ge-live-share-copy{border:1px solid #ffd70066;background:#ffd70012;color:#ffd700}
+      .ge-live-share-actions{display:flex;gap:.5rem;border-top:1px solid #ffffff18;padding:.75rem 1rem}
+      .ge-live-share-actions button{flex:1}
+      .ge-live-share-empty{border:1px solid #ffffff14;border-radius:.75rem;padding:.8rem;color:#94a3b8;font-size:.67rem;text-align:center}
       .ge-live-close{border:0;border-radius:50%;background:#0009;width:2.25rem;height:2.25rem;color:#fff;font-size:1.1rem}
       .ge-live-controls{position:relative;z-index:6;border-top:1px solid #ffffff1c;background:#080d16f2;padding:.65rem max(.75rem,env(safe-area-inset-right)) calc(.7rem + env(safe-area-inset-bottom)) max(.75rem,env(safe-area-inset-left))}
       .ge-live-control-row{display:flex;align-items:center;justify-content:center;gap:.55rem;overflow-x:auto}
@@ -124,7 +144,8 @@
   }
 
   function init(options) {
-    const { auth, db, firestore, storage, functions, mountSelector, getUser, getProfile, getProducts, openProduct, openAuth } = options;
+    const { auth, db, firestore, storage, functions, mountSelector, getUser, getProfile, getProducts, openProduct, openAuth,
+      getLiveShareFriends, sendLiveShareToFriend } = options;
     if (!mountSelector || !auth || !db) return;
     if (document.getElementById(`ge-live-style-${mountSelector.replace(/\W/g, "")}`)) return;
     const style = document.createElement("style");
@@ -1496,19 +1517,125 @@
         text: "Watch and chat with me live on Golden Eagle.",
         url: url.toString()
       };
-      if (navigator.share) {
+      const vendorName = String(
+        liveDocs.find(stream => stream.id === streamId)?.hostName ||
+        profile?.name ||
+        user?.displayName ||
+        "Golden Eagle Vendor"
+      );
+      document.getElementById("geLiveShareSheet")?.remove();
+      const sheet = document.createElement("div");
+      sheet.id = "geLiveShareSheet";
+      sheet.className = "ge-live-share-sheet";
+      sheet.setAttribute("role", "dialog");
+      sheet.setAttribute("aria-modal", "true");
+      sheet.setAttribute("aria-label", "Share live stream");
+      sheet.innerHTML = `
+        <section class="ge-live-share-card">
+          <header class="ge-live-share-head"><strong>Share Live Stream</strong><button type="button" data-ge-live-share-close aria-label="Close share sheet">×</button></header>
+          <div class="ge-live-share-body">
+            <p class="ge-live-share-label">Send to Golden Chat Friends</p>
+            <div data-ge-live-share-friends><p class="ge-live-share-empty">Loading recent friends…</p></div>
+          </div>
+          <footer class="ge-live-share-actions">
+            <button type="button" class="ge-live-share-copy" data-ge-live-share-copy>Copy Link</button>
+            <button type="button" class="ge-live-share-external" data-ge-live-share-external>External Share</button>
+          </footer>
+        </section>`;
+      document.body.appendChild(sheet);
+      const close = () => sheet.remove();
+      sheet.querySelector("[data-ge-live-share-close]").onclick = close;
+      sheet.onclick = event => { if (event.target === sheet) close(); };
+      sheet.querySelector("[data-ge-live-share-copy]").onclick = async () => {
         try {
-          await navigator.share(shareData);
-          return;
+          await navigator.clipboard.writeText(shareData.url);
+          close();
+          alert("Live stream link copied.");
         } catch (error) {
-          if (error.name === "AbortError") return;
+          window.prompt("Copy this live stream link:", shareData.url);
         }
+      };
+      sheet.querySelector("[data-ge-live-share-external]").onclick = async () => {
+        if (navigator.share) {
+          try {
+            await navigator.share(shareData);
+            close();
+            return;
+          } catch (error) {
+            if (error.name === "AbortError") return;
+          }
+        }
+        try {
+          await navigator.clipboard.writeText(shareData.url);
+          close();
+          alert("Live stream link copied.");
+        } catch (error) {
+          window.prompt("Copy this live stream link:", shareData.url);
+        }
+      };
+      const list = sheet.querySelector("[data-ge-live-share-friends]");
+      if (typeof getLiveShareFriends !== "function" ||
+          typeof sendLiveShareToFriend !== "function") {
+        list.innerHTML = '<p class="ge-live-share-empty">Open this stream in Golden Eagle Marketplace to send it to a Golden Chat friend.</p>';
+        return;
       }
       try {
-        await navigator.clipboard.writeText(shareData.url);
-        alert("Live stream link copied. Share it with your friends.");
+        const friends = await getLiveShareFriends();
+        if (!sheet.isConnected) return;
+        if (!Array.isArray(friends) || !friends.length) {
+          list.innerHTML = '<p class="ge-live-share-empty">No recent Golden Chat friends yet.</p>';
+          return;
+        }
+        list.replaceChildren();
+        friends.forEach(friend => {
+          const row = document.createElement("div");
+          row.className = "ge-live-share-friend";
+          const avatar = document.createElement("span");
+          avatar.className = "ge-live-share-friend-avatar";
+          const initial = String(friend.name || "M").trim().charAt(0).toUpperCase() || "M";
+          avatar.textContent = initial;
+          if (/^https:\/\//i.test(String(friend.photoUrl || ""))) {
+            const image = document.createElement("img");
+            image.src = friend.photoUrl;
+            image.alt = `${friend.name || "Friend"} profile photo`;
+            image.onerror = () => {
+              image.remove();
+              avatar.textContent = initial;
+            };
+            avatar.replaceChildren(image);
+          }
+          const copy = document.createElement("span");
+          copy.className = "ge-live-share-friend-copy";
+          copy.innerHTML = `<strong>${escapeHtml(friend.name || "Marketplace member")}</strong><span>${escapeHtml(friend.role || "Golden Chat friend")}</span>`;
+          const send = document.createElement("button");
+          send.type = "button";
+          send.className = "ge-live-share-send";
+          send.textContent = "Send";
+          send.onclick = async () => {
+            send.disabled = true;
+            send.textContent = "Sending…";
+            try {
+              await sendLiveShareToFriend({
+                chatId: friend.chatId,
+                otherUid: friend.uid,
+                streamId,
+                vendorName,
+                url: shareData.url
+              });
+              send.textContent = "Sent";
+              setTimeout(close, 450);
+            } catch (error) {
+              console.error("Unable to share live stream to friend.", error);
+              send.disabled = false;
+              send.textContent = "Retry";
+            }
+          };
+          row.append(avatar, copy, send);
+          list.appendChild(row);
+        });
       } catch (error) {
-        window.prompt("Copy this live stream link:", shareData.url);
+        console.error("Unable to load live share friends.", error);
+        list.innerHTML = '<p class="ge-live-share-empty">Golden Chat friends could not load. Use Copy Link instead.</p>';
       }
     }
 

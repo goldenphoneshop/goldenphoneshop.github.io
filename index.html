@@ -16370,6 +16370,20 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     text.className = 'whitespace-pre-wrap break-words';
                     text.textContent = message.text;
                     bubble.appendChild(text);
+                    const liveMatch = String(message.text).match(
+                        /(?:[?&]|^)liveStreamId=([A-Za-z0-9_-]{20,64})/
+                    );
+                    if (liveMatch) {
+                        const joinLive = document.createElement('button');
+                        joinLive.type = 'button';
+                        joinLive.className = 'mt-2 flex w-full items-center justify-center gap-2 rounded-lg gold-gradient-bg px-3 py-2 text-xs font-black text-black';
+                        joinLive.innerHTML = '<i class="fa-solid fa-circle text-red-600"></i><span>Join Live</span>';
+                        joinLive.addEventListener('click', event => {
+                            event.stopPropagation();
+                            GoldenEagleLive.open(liveMatch[1]);
+                        });
+                        bubble.appendChild(joinLive);
+                    }
                 }
                 if (message.story && typeof message.story === 'object') {
                     const storyCard = document.createElement('button');
@@ -23520,6 +23534,64 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 .replace(/"/g, "&quot;")
                 .replace(/'/g, "&#039;");
         }
+
+        async function getGoldenChatLiveShareFriends() {
+            if (!currentUser?.uid) return [];
+            const snapshot = await firebaseFirestore.collection('goldenChats')
+                .where('participantIds', 'array-contains', currentUser.uid)
+                .limit(30)
+                .get();
+            const chats = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
+                .sort((left, right) =>
+                    (right.lastMessageAt?.toMillis?.() || 0) -
+                    (left.lastMessageAt?.toMillis?.() || 0)
+                );
+            const friends = chats.map(chat => {
+                const uid = chat.participantIds?.find(participantUid =>
+                    participantUid !== currentUser.uid
+                );
+                const participant = chat.participants?.[uid] || {};
+                return {
+                    uid: uid || '',
+                    chatId: chat.id,
+                    name: participant.name || 'Marketplace member',
+                    role: participant.role || 'Member',
+                    profile: participant
+                };
+            }).filter(friend => friend.uid);
+            await preloadUserAvatarProfiles(
+                friends.map(friend => friend.uid),
+                Object.fromEntries(friends.map(friend => [friend.uid, friend.profile])),
+                true
+            );
+            return friends.map(friend => ({
+                ...friend,
+                photoUrl: cachedUserAvatarUrl(friend.uid, friend.profile)
+            }));
+        }
+
+        async function sendLiveStreamToGoldenChatFriend(invite) {
+            if (!currentUser?.uid || !invite?.chatId || !invite?.streamId) {
+                throw new Error('Sign in before sharing this live stream.');
+            }
+            const messageId = firebaseFirestore.collection('goldenChats')
+                .doc(invite.chatId).collection('messages').doc().id;
+            const text = `🔴 Watch Live with ${invite.vendorName || 'Golden Eagle Vendor'} — Tap to Join\n${invite.url}`;
+            const result = await firebaseFunctions.httpsCallable('sendGoldenChatMessage')({
+                chatId: invite.chatId,
+                messageId,
+                type: 'text',
+                text
+            });
+            if (Number.isSafeInteger(result.data?.coinsRemaining)) {
+                quizWallet.coins = result.data.coinsRemaining;
+                quizWalletLoaded = true;
+                renderQuizWallet();
+            }
+            showToast('Live stream invite sent.', 'success');
+            return result.data;
+        }
+
         GoldenEagleLive.init({
             auth: firebaseAuth,
             db: firebaseFirestore,
@@ -23534,7 +23606,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 showMarketplacePage();
                 openDetailModal(productId);
             },
-            openAuth: () => openAuthModal('signin')
+            openAuth: () => openAuthModal('signin'),
+            getLiveShareFriends: getGoldenChatLiveShareFriends,
+            sendLiveShareToFriend: sendLiveStreamToGoldenChatFriend
         });
     </script>
 </body>
