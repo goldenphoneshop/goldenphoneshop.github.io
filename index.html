@@ -8899,7 +8899,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         function openReelPostSourceMenu(anchor = null) {
             composeMode = 'reel';
-            openPostSourceMenu('community', anchor || document.activeElement);
+            postSourceKind = 'community';
+            closePostSourceMenu();
+            const input = document.getElementById('communityPostFiles');
+            input.removeAttribute('capture');
+            input.value = '';
+            input.click();
         }
 
         function closePostSourceMenu() {
@@ -9533,16 +9538,19 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         async function captureEditedReelState() {
             return {
                 cropMode: document.querySelector('#postEditorStage [data-cropped="true"]') ? 1 : 0,
-                overlays: postEditorFiles.map((_, index) =>
-                    (productMediaOverlays.get(index) || []).map(overlay => ({
+                overlays: postEditorFiles.reduce((serialized, _, index) => {
+                    serialized[String(index)] = JSON.stringify(
+                        (productMediaOverlays.get(index) || []).map(overlay => ({
                         type: overlay.type,
                         value: String(overlay.value || '').slice(0, 80),
                         x: Number(overlay.x) || 50,
                         y: Number(overlay.y) || 50,
                         rotation: Number(overlay.rotation) || 0,
                         scale: Number(overlay.scale) || 1
-                    }))
-                ),
+                        }))
+                    );
+                    return serialized;
+                }, {}),
                 videoTrim: {
                     videoStartSec: Math.max(0, Number(editorVideoTrimState.videoStartSec) || 0),
                     videoEndSec: Math.max(0, Number(editorVideoTrimState.videoEndSec) || 0)
@@ -9592,12 +9600,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         contentType: file.type,
                         size: file.size,
                         name: String(file.name || '').slice(0, 200),
-                        edits: edits.overlays[index] || []
+                        edits: edits.overlays[String(index)] || '[]'
                     });
                 }
                 const imageUrls = media.filter(item => item.type === 'image').map(item => item.url);
                 const videoUrl = media.find(item => item.type === 'video')?.url || '';
-                const reelData = {
+                const reelData = sanitizeFirestoreValue({
                     id: reelRef.id,
                     authorId: currentUser.uid,
                     ownerUid: currentUser.uid,
@@ -9612,7 +9620,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     viewCount: 0,
                     commentsCount: 0,
                     createdAt: firebase.firestore.FieldValue.serverTimestamp()
-                };
+                });
                 await reelRef.set(reelData);
                 remoteFirestoreReels = [
                     { ...reelData, createdAt: new Date() },
@@ -9630,6 +9638,30 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 status.textContent = error.message || 'Your Reel could not be published.';
                 throw error;
             }
+        }
+
+        function sanitizeFirestoreValue(value) {
+            if (value === undefined) return null;
+            if (value === null || typeof value !== 'object' ||
+                value instanceof firebase.firestore.FieldValue) return value;
+            if (Array.isArray(value)) {
+                return value.map(item => {
+                    if (Array.isArray(item)) return JSON.stringify(item);
+                    return sanitizeFirestoreValue(item);
+                });
+            }
+            return Object.fromEntries(
+                Object.entries(value)
+                    .filter(([, item]) => item !== undefined)
+                    .map(([key, item]) => [
+                        key,
+                        Array.isArray(item) && item.some(Array.isArray)
+                            ? JSON.stringify(item.map(nested =>
+                                Array.isArray(nested) ? nested : sanitizeFirestoreValue(nested)
+                            ))
+                            : sanitizeFirestoreValue(item)
+                    ])
+            );
         }
 
         async function publishCommunityGroupPost() {
@@ -11213,8 +11245,13 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const actionCount = curated
                 ? `<span>${post.category || 'Online'}</span>`
                 : `<span data-community-post-like-count>${formatCommunityReelCount(likeCount)}</span>`;
-            const editedOverlays = Array.isArray(post.edits?.overlays?.[0])
-                ? post.edits.overlays[0].map(overlay =>
+            let firstOverlays = [];
+            try {
+                const value = post.edits?.overlays?.['0'] || post.edits?.overlays?.[0];
+                firstOverlays = typeof value === 'string' ? JSON.parse(value) : value || [];
+            } catch (error) {}
+            const editedOverlays = Array.isArray(firstOverlays)
+                ? firstOverlays.map(overlay =>
                     `<span class="pointer-events-none absolute z-[3] -translate-x-1/2 -translate-y-1/2 text-4xl drop-shadow-lg" style="left:${Math.max(5, Math.min(95, Number(overlay.x) || 50))}%;top:${Math.max(5, Math.min(95, Number(overlay.y) || 50))}%;transform:translate(-50%,-50%) rotate(${Number(overlay.rotation) || 0}deg) scale(${Number(overlay.scale) || 1})">${escapeHtml(overlay.value || '')}</span>`
                 ).join('')
                 : '';
