@@ -2597,6 +2597,7 @@
             <nav id="accountPageNavigation" class="flex flex-wrap gap-2 border-b border-darkBorder p-4" aria-label="Account sections">
                 <button type="button" data-account-section="profile" onclick="openAccountPage('profile')" class="rounded-lg border px-4 py-2 text-xs font-bold">My profile</button>
                 <button type="button" data-account-section="stories" onclick="showAccountSection('stories')" class="rounded-lg border px-4 py-2 text-xs font-bold">Stories</button>
+                <button type="button" data-account-section="watchLater" onclick="showAccountSection('watchLater')" class="rounded-lg border px-4 py-2 text-xs font-bold">Watch Later</button>
                 <button type="button" data-account-section="followers" onclick="showAccountSection('followers')" class="rounded-lg border px-4 py-2 text-xs font-bold">Followers <span data-connection-count="followers">—</span></button>
                 <button type="button" data-account-section="following" onclick="showAccountSection('following')" class="rounded-lg border px-4 py-2 text-xs font-bold">Following <span data-connection-count="following">—</span></button>
                 <button type="button" id="escrowOrdersNav" data-account-section="escrow" onclick="openAccountPage('escrow')" class="hidden rounded-lg border px-4 py-2 text-xs font-bold">Escrow orders</button>
@@ -2635,6 +2636,14 @@
                     <button id="postStoryFromArchiveButton" type="button" onclick="openStoryComposer()" class="hidden rounded-lg gold-gradient-bg px-4 py-2 text-xs font-bold text-black"><i class="fa-solid fa-plus mr-1"></i>Post Story</button>
                 </div>
                 <div id="profileStoriesArchive" class="story-grid mt-4" aria-live="polite"></div>
+            </section>
+
+            <section id="profileWatchLaterSection" class="hidden p-4 sm:p-6">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div><h2 class="text-base font-bold text-white">Watch Later</h2><p class="mt-1 text-xs text-gray-400">Saved Reels are private to this account.</p></div>
+                    <button type="button" onclick="loadProfileWatchLater()" class="rounded-lg border border-gold/40 px-3 py-2 text-xs font-bold text-gold">Refresh</button>
+                </div>
+                <div id="profileWatchLaterList" class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" aria-live="polite"></div>
             </section>
 
             <section id="escrowOrdersSection" class="hidden p-4 sm:p-6">
@@ -9713,6 +9722,19 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     createdAt: firebase.firestore.FieldValue.serverTimestamp()
                 });
                 await reelRef.set(reelData);
+                firebaseFirestore.collection('users').doc(currentUser.uid)
+                    .collection('watchLaterReels').doc(reelRef.id).set({
+                        reelId: reelRef.id,
+                        ownerUid: currentUser.uid,
+                        ownerName: String(currentUser.name || 'Marketplace member').slice(0, 120),
+                        caption: caption.slice(0, 2000),
+                        mediaType: primaryMedia?.type || 'image',
+                        mediaUrl: String(primaryMedia?.url || ''),
+                        thumbnailUrl: reelData.thumbnailUrl,
+                        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                    }).catch(error =>
+                        console.warn('Reel published, but automatic Watch Later save failed.', error)
+                    );
                 remoteFirestoreReels = [
                     { ...reelData, createdAt: new Date() },
                     ...remoteFirestoreReels.filter(item => item.id !== reelRef.id)
@@ -11178,6 +11200,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 ratios,
                 activeVideo: null,
                 activeFrame: null,
+                activeReelId: '',
                 muted: true,
                 category: selectedCategory,
                 searchQuery: normalizedSearch,
@@ -11415,7 +11438,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                                 <span>${escapeHtml(creator.charAt(0).toUpperCase())}</span>
                             </span>
                             <div class="min-w-0">
-                                <strong class="block truncate text-sm">@${escapeHtml(creator)}</strong>
+                                <button type="button" onclick="openReelCreatorProfile(event, this.dataset.creatorUid)" data-creator-uid="${escapeHtml(String(post.ownerUid || ''))}" class="pointer-events-auto block max-w-full truncate text-sm font-bold text-white hover:text-gold">@${escapeHtml(creator)}</button>
                                 ${musicLabel ? `<span class="block truncate text-[10px] text-white/80">♫ ${escapeHtml(musicLabel)}</span>` : ''}
                             </div>
                         </div>
@@ -11430,6 +11453,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         </button>
                         <button type="button" class="community-reels-action" data-reels-action="share" aria-label="Share Reel">
                             <b>🔗</b><span>Share</span>
+                        </button>
+                        <button type="button" class="community-reels-action" data-reels-action="watch-later" aria-label="Add Reel to Watch Later">
+                            <b>🔖</b><span data-reel-watch-later-label>Save</span>
                         </button>
                         <button type="button" class="community-reels-action ${curated ? 'hidden' : ''}" data-reels-action="report" aria-label="Report Reel">
                             <b>🚩</b><span>Report</span>
@@ -11497,6 +11523,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 slide.querySelector('[data-reels-action="share"]').onclick = () => {
                     shareCommunityReel(post.id, post.ownerName, post);
                 };
+                slide.querySelector('[data-reels-action="watch-later"]').onclick = event => {
+                    toggleReelWatchLater(post, event.currentTarget);
+                };
+                syncReelWatchLaterButton(post.id, slide);
                 slide.querySelector('[data-reels-action="report"]').onclick = () => {
                     closeReelsViewer();
                     openComplaintModal(`Community Reel ${post.id} · ${post.ownerName || 'Member'}`);
@@ -11588,6 +11618,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 || [...state.viewer.querySelectorAll('.community-reels-slide')]
                     .sort((left, right) => Math.abs(left.getBoundingClientRect().top) -
                         Math.abs(right.getBoundingClientRect().top))[0];
+            state.activeReelId = centered?.dataset.reelId || '';
+            stopInactiveReelMedia(state, state.activeReelId);
             state.viewer.querySelectorAll('.community-reels-slide').forEach(slide => {
                 const video = slide.querySelector('.community-reels-video');
                 const image = slide.querySelector('.community-reels-viewer-image');
@@ -11613,22 +11645,6 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     return;
                 }
                 if (!active) {
-                    if (slide.__reelMusicAudio) {
-                        slide.__reelMusicAudio.pause();
-                        slide.__reelMusicAudio.currentTime = 0;
-                        slide.__reelMusicAudio = null;
-                    }
-                    if (video) {
-                        video.pause();
-                        musicVideoSync.get(video)?.destroy?.();
-                        try { video.currentTime = 0; } catch (error) {}
-                        video.removeAttribute('src');
-                        video.load();
-                    }
-                    if (frame) {
-                        frame.removeAttribute('src');
-                        frame.dataset.playing = 'false';
-                    }
                     return;
                 }
                 if (frame) {
@@ -11676,6 +11692,38 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             });
         }
 
+        function stopInactiveReelMedia(state, activeReelId = '') {
+            if (!state?.viewer) return;
+            state.viewer.querySelectorAll('.community-reels-slide').forEach(slide => {
+                if (slide.dataset.reelId === activeReelId) return;
+                slide.querySelectorAll('video').forEach(video => {
+                    video.pause();
+                    try { video.currentTime = 0; } catch (error) {}
+                    musicVideoSync.get(video)?.destroy?.();
+                    musicVideoSync.delete(video);
+                    video.muted = true;
+                    video.removeAttribute('src');
+                    video.load();
+                });
+                slide.querySelectorAll('audio').forEach(audio => {
+                    audio.pause();
+                    try { audio.currentTime = 0; } catch (error) {}
+                    audio.muted = true;
+                });
+                if (slide.__reelMusicAudio) {
+                    slide.__reelMusicAudio.pause();
+                    try { slide.__reelMusicAudio.currentTime = 0; } catch (error) {}
+                    slide.__reelMusicAudio.muted = true;
+                    slide.__reelMusicAudio = null;
+                }
+                slide.querySelectorAll('iframe').forEach(frame => {
+                    sendYouTubeCommand(frame, 'pauseVideo');
+                    frame.removeAttribute('src');
+                    frame.dataset.playing = 'false';
+                });
+            });
+        }
+
         function toggleReelsMute() {
             const state = reelsViewerState;
             if (!state) return;
@@ -11690,11 +11738,16 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 const frame = slide.querySelector('.community-reels-frame');
                 const post = communityPosts.find(item =>
                     String(item.id) === slide.dataset.reelId
+                ) || state.reels.find(item =>
+                    String(item.id) === slide.dataset.reelId
                 );
                 if (video) {
                     video.muted = state.muted || post?.musicTrack?.muteOriginalAudio === true;
                     const audio = musicVideoSync.get(video)?.audio;
                     if (audio) audio.muted = state.muted;
+                }
+                if (slide.__reelMusicAudio) {
+                    slide.__reelMusicAudio.muted = state.muted;
                 }
                 if (frame === state.activeFrame) {
                     sendYouTubeCommand(frame, state.muted ? 'mute' : 'unMute');
@@ -11703,6 +11756,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (!state.muted && state.activeVideo) {
                 state.activeVideo.play().catch(() => {});
                 musicVideoSync.get(state.activeVideo)?.audio?.play().catch(() => {});
+            }
+            if (!state.muted && state.activeReelId) {
+                const activeSlide = state.viewer.querySelector(
+                    `[data-reel-id="${CSS.escape(state.activeReelId)}"]`
+                );
+                activeSlide?.__reelMusicAudio?.play().catch(() => {});
             }
         }
 
@@ -11736,6 +11795,146 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     console.error('Unable to load Reel comments.', error);
                     list.innerHTML = '<p class="py-6 text-center text-xs text-red-300">Comments could not load.</p>';
                 });
+        }
+
+        function openReelCreatorProfile(event, uid) {
+            event?.stopPropagation();
+            event?.preventDefault();
+            if (!uid) {
+                showToast('This Reel creator profile is unavailable.', 'info');
+                return;
+            }
+            closeReelsViewer();
+            openAccountPage('profile');
+            openMemberProfile(uid);
+            requestAnimationFrame(() => {
+                viewedProfileUid = uid;
+                loadProfileCreatorReels(uid);
+            });
+        }
+
+        async function loadProfileCreatorReels(uid) {
+            const content = document.getElementById('memberProfileContent');
+            const existing = document.getElementById('profileCreatorReelsPanel');
+            existing?.remove();
+            if (!content) return;
+            const panel = document.createElement('section');
+            panel.id = 'profileCreatorReelsPanel';
+            panel.className = 'rounded-2xl border border-darkBorder bg-darkCard p-3';
+            panel.innerHTML = '<h3 class="mb-3 text-sm font-bold text-white">Reels by this creator</h3><p class="text-xs text-gray-400">Loading Reels…</p>';
+            content.appendChild(panel);
+            try {
+                const snapshot = await firebaseFirestore.collection('reels')
+                    .where('ownerUid', '==', uid)
+                    .orderBy('createdAt', 'desc')
+                    .limit(50).get();
+                const reels = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                renderWatchLaterReelCards(reels, panel, 'No Reels posted yet.');
+            } catch (error) {
+                panel.querySelector('p')?.replaceWith(
+                    Object.assign(document.createElement('p'), {
+                        className: 'text-xs text-red-300',
+                        textContent: 'Creator Reels could not load.'
+                    })
+                );
+            }
+        }
+
+        async function toggleReelWatchLater(post, button) {
+            if (!currentUser) {
+                showToast('Sign in to save Reels.', 'info');
+                openAuthModal('signin');
+                return;
+            }
+            const ref = firebaseFirestore.collection('users').doc(currentUser.uid)
+                .collection('watchLaterReels').doc(String(post.id));
+            button.disabled = true;
+            try {
+                const snapshot = await ref.get();
+                if (snapshot.exists) {
+                    await ref.delete();
+                    showToast('Removed from Watch Later.', 'info');
+                } else {
+                    await ref.set({
+                        reelId: String(post.id),
+                        ownerUid: String(post.ownerUid || ''),
+                        ownerName: String(post.ownerName || 'Marketplace member').slice(0, 120),
+                        caption: String(post.caption || '').slice(0, 2000),
+                        mediaType: post.mediaType || (post.videoUrl ? 'video' : 'image'),
+                        mediaUrl: String(post.mediaUrl || post.videoUrl || post.imageUrl || ''),
+                        thumbnailUrl: String(getReelThumbnailUrl(post) || ''),
+                        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                    });
+                    showToast('Saved to Watch Later.', 'success');
+                }
+                await syncReelWatchLaterButton(post.id, button.closest('.community-reels-slide'));
+            } catch (error) {
+                console.error('Unable to update Watch Later.', error);
+                showToast(error.message || 'Watch Later could not be updated.', 'error');
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        async function syncReelWatchLaterButton(reelId, slide) {
+            const button = slide?.querySelector('[data-reels-action="watch-later"]');
+            const label = button?.querySelector('[data-reel-watch-later-label]');
+            if (!button || !label || !currentUser) return;
+            try {
+                const snapshot = await firebaseFirestore.collection('users').doc(currentUser.uid)
+                    .collection('watchLaterReels').doc(String(reelId)).get();
+                button.classList.toggle('text-gold', snapshot.exists);
+                label.textContent = snapshot.exists ? 'Saved' : 'Save';
+                button.setAttribute('aria-label', snapshot.exists
+                    ? 'Remove Reel from Watch Later'
+                    : 'Add Reel to Watch Later');
+            } catch (error) {
+                console.warn('Unable to load Watch Later state.', error);
+            }
+        }
+
+        async function loadProfileWatchLater() {
+            if (!currentUser) return;
+            const list = document.getElementById('profileWatchLaterList');
+            list.textContent = 'Loading saved Reels…';
+            try {
+                const snapshot = await firebaseFirestore.collection('users')
+                    .doc(currentUser.uid).collection('watchLaterReels')
+                    .orderBy('createdAt', 'desc').limit(100).get();
+                const saved = snapshot.docs.map(doc => ({
+                    id: doc.data().reelId || doc.id,
+                    ...doc.data()
+                }));
+                renderWatchLaterReelCards(saved, list, 'No Reels saved yet.');
+            } catch (error) {
+                console.error('Unable to load Watch Later Reels.', error);
+                list.textContent = 'Watch Later could not load.';
+            }
+        }
+
+        function renderWatchLaterReelCards(reels, container, emptyMessage) {
+            container.replaceChildren();
+            if (!reels.length) {
+                container.innerHTML = `<p class="col-span-full text-xs text-gray-400">${escapeHtml(emptyMessage)}</p>`;
+                return;
+            }
+            reels.forEach(reel => {
+                const card = document.createElement('article');
+                card.className = 'relative overflow-hidden rounded-xl border border-darkBorder bg-darkBg';
+                const thumbnail = getReelThumbnailUrl(reel) || reel.mediaUrl || '';
+                card.innerHTML = `${thumbnail ? `<img src="${escapeHtml(thumbnail)}" alt="${escapeHtml(reel.caption || 'Saved Reel')}" class="aspect-[9/16] w-full object-cover">` : '<div class="aspect-[9/16] bg-black"></div>'}<button type="button" class="absolute inset-0" aria-label="Watch ${escapeHtml(reel.caption || 'saved Reel')}"><span class="absolute bottom-2 left-2 rounded-full bg-black/75 px-2 py-1 text-[10px] font-bold text-white"><i class="fa-solid fa-play mr-1"></i>Watch</span></button>`;
+                card.querySelector('button').onclick = async () => {
+                    const snapshot = await firebaseFirestore.collection('reels').doc(reel.id).get();
+                    if (snapshot.exists) {
+                        remoteFirestoreReels = [
+                            { id: snapshot.id, ...snapshot.data() },
+                            ...remoteFirestoreReels.filter(item => item.id !== snapshot.id)
+                        ];
+                    }
+                    openReelsViewer(reel.id);
+                };
+                container.appendChild(card);
+            });
         }
 
         function closeReelComments() {
@@ -11861,9 +12060,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             state.commentsUnsubscribe?.();
             state.observer?.disconnect();
             document.removeEventListener('keydown', state.onKeydown);
+            stopInactiveReelMedia(state);
             state.viewer.querySelectorAll('video').forEach(video => {
                 video.pause();
+                try { video.currentTime = 0; } catch (error) {}
                 musicVideoSync.get(video)?.destroy?.();
+                musicVideoSync.delete(video);
                 video.removeAttribute('src');
                 video.load();
             });
@@ -12871,7 +13073,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 openAccountPage('edit');
                 return;
             }
-            const sections = ['profile', 'stories', 'followers', 'following', 'edit', 'app', 'escrow'];
+            const sections = ['profile', 'stories', 'watchLater', 'followers', 'following', 'edit', 'app', 'escrow'];
             activeAccountSection = sections.includes(section) ? section : 'profile';
             document.querySelectorAll('[data-account-section]').forEach(button => {
                 const isActive = button.dataset.accountSection === activeAccountSection;
@@ -12886,6 +13088,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const isConnectionList = activeAccountSection === 'followers' || activeAccountSection === 'following';
             const isProfile = activeAccountSection === 'profile';
             const isStories = activeAccountSection === 'stories';
+            const isWatchLater = activeAccountSection === 'watchLater';
             const isEdit = activeAccountSection === 'edit';
             const isAppSettings = activeAccountSection === 'app';
             const isEscrow = activeAccountSection === 'escrow';
@@ -12898,6 +13101,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('accountConnectionsSection').classList.toggle('hidden', !isConnectionList);
             document.getElementById('memberProfileSection').classList.toggle('hidden', !isProfile);
             document.getElementById('profileStoriesSection').classList.toggle('hidden', !isStories);
+            document.getElementById('profileWatchLaterSection').classList.toggle('hidden', !isWatchLater);
             document.getElementById('postStoryFromArchiveButton').classList.toggle(
                 'hidden',
                 !isStories || (viewedProfileUid && viewedProfileUid !== currentUser.uid)
@@ -12923,6 +13127,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 if (accountConnectionsUnsubscribe) accountConnectionsUnsubscribe();
                 accountConnectionsUnsubscribe = null;
                 loadProfileStories(viewedProfileUid || currentUser.uid);
+                return;
+            }
+            if (isWatchLater) {
+                if (accountConnectionsUnsubscribe) accountConnectionsUnsubscribe();
+                accountConnectionsUnsubscribe = null;
+                loadProfileWatchLater();
                 return;
             }
             if (isEdit) {

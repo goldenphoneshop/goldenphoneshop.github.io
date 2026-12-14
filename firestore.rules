@@ -804,6 +804,30 @@ service cloud.firestore {
         }
       }
 
+      match /watchLaterReels/{reelId} {
+        allow read: if signedIn() && request.auth.uid == userId;
+        allow create, update: if signedIn()
+          && request.auth.uid == userId
+          && reelId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && request.resource.data.keys().hasOnly([
+            'reelId', 'ownerUid', 'ownerName', 'caption', 'mediaType',
+            'mediaUrl', 'thumbnailUrl', 'createdAt'
+          ])
+          && request.resource.data.reelId == reelId
+          && request.resource.data.ownerUid is string
+          && request.resource.data.ownerName is string
+          && request.resource.data.ownerName.size() <= 120
+          && request.resource.data.caption is string
+          && request.resource.data.caption.size() <= 2000
+          && request.resource.data.mediaType in ['image', 'video']
+          && request.resource.data.mediaUrl is string
+          && request.resource.data.mediaUrl.size() <= 4096
+          && request.resource.data.thumbnailUrl is string
+          && request.resource.data.thumbnailUrl.size() <= 4096
+          && request.resource.data.createdAt == request.time;
+        allow delete: if signedIn() && request.auth.uid == userId;
+      }
+
       match /pinnedMatches/{matchId} {
         allow read, write: if verifiedAccount() && request.auth.uid == userId
           && (request.method == 'delete'
