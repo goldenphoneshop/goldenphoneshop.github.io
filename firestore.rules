@@ -1434,16 +1434,18 @@ service cloud.firestore {
     }
 
     match /reels/{reelId} {
-      allow read: if true;
-      allow create: if verifiedAccount()
+      allow read: if signedIn();
+      allow create: if signedIn()
         && reelId.matches('^[A-Za-z0-9_-]{1,128}$')
         && request.resource.data.keys().hasOnly([
-          'id', 'authorId', 'ownerUid', 'ownerName', 'caption',
+          'id', 'authorId', 'uid', 'userId', 'ownerUid', 'ownerName', 'caption',
           'imageUrls', 'videoUrl', 'thumbnailUrl', 'media', 'edits',
           'musicTrack', 'viewCount', 'commentsCount', 'createdAt'
         ])
         && request.resource.data.id == reelId
         && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.userId == request.auth.uid
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.ownerName is string
         && request.resource.data.ownerName.size() > 0
@@ -1464,9 +1466,25 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && (request.resource.data.imageUrls.size() > 0
           || request.resource.data.videoUrl.size() > 0);
-      allow update: if false;
-      allow delete: if verifiedAccount()
-        && request.auth.uid == resource.data.authorId;
+      allow update: if signedIn()
+        && (
+          (resource.data.authorId == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'caption', 'thumbnailUrl', 'edits', 'musicTrack'
+            ]))
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'viewCount', 'commentsCount'
+            ])
+            && request.resource.data.viewCount is number
+            && request.resource.data.viewCount >= 0
+            && request.resource.data.commentsCount is number
+            && request.resource.data.commentsCount >= 0)
+        );
+      allow delete: if signedIn()
+        && (request.auth.uid == resource.data.authorId
+          || request.auth.uid == resource.data.uid
+          || request.auth.uid == resource.data.userId
+          || request.auth.uid == resource.data.ownerUid);
     }
 
     match /productDiscussionStats/{productId} {

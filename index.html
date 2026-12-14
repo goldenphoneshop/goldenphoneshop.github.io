@@ -9608,6 +9608,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 const reelData = sanitizeFirestoreValue({
                     id: reelRef.id,
                     authorId: currentUser.uid,
+                    uid: currentUser.uid,
+                    userId: currentUser.uid,
                     ownerUid: currentUser.uid,
                     ownerName: String(currentUser.name || 'Marketplace member').slice(0, 120),
                     caption: caption.slice(0, 2000),
