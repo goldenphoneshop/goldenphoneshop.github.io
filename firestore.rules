@@ -1433,6 +1433,42 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    match /reels/{reelId} {
+      allow read: if true;
+      allow create: if verifiedAccount()
+        && reelId.matches('^[A-Za-z0-9_-]{1,128}$')
+        && request.resource.data.keys().hasOnly([
+          'id', 'authorId', 'ownerUid', 'ownerName', 'caption',
+          'imageUrls', 'videoUrl', 'thumbnailUrl', 'media', 'edits',
+          'musicTrack', 'viewCount', 'commentsCount', 'createdAt'
+        ])
+        && request.resource.data.id == reelId
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerName is string
+        && request.resource.data.ownerName.size() > 0
+        && request.resource.data.ownerName.size() <= 120
+        && request.resource.data.caption is string
+        && request.resource.data.caption.size() <= 2000
+        && request.resource.data.imageUrls is list
+        && request.resource.data.videoUrl is string
+        && request.resource.data.videoUrl.size() <= 4096
+        && request.resource.data.thumbnailUrl is string
+        && request.resource.data.thumbnailUrl.size() <= 4096
+        && request.resource.data.media is list
+        && request.resource.data.edits is map
+        && (!request.resource.data.keys().hasAny(['musicTrack'])
+          || validMusicTrack(request.resource.data.musicTrack))
+        && request.resource.data.viewCount == 0
+        && request.resource.data.commentsCount == 0
+        && request.resource.data.createdAt == request.time
+        && (request.resource.data.imageUrls.size() > 0
+          || request.resource.data.videoUrl.size() > 0);
+      allow update: if false;
+      allow delete: if verifiedAccount()
+        && request.auth.uid == resource.data.authorId;
+    }
+
     match /productDiscussionStats/{productId} {
       allow read: if true;
       allow write: if false;

@@ -1814,7 +1814,7 @@
                     <button type="button" onclick="openMemberSearch()" class="rounded-xl border border-gold/40 bg-gold/10 px-4 py-2.5 text-xs font-bold text-gold hover:bg-gold/20">
                         <i class="fa-solid fa-users mr-1"></i> Find members
                     </button>
-                    <button type="button" onclick="openCommunityPostLibrary()" class="rounded-xl gold-gradient-bg px-4 py-2.5 text-xs font-bold text-black">
+                    <button type="button" onclick="composeMode='post';openPostSourceMenu('community', this)" class="rounded-xl gold-gradient-bg px-4 py-2.5 text-xs font-bold text-black">
                         <i class="fa-solid fa-circle-plus mr-1"></i> Create post
                     </button>
                 </div>
@@ -1842,7 +1842,7 @@
                     <button type="button" onclick="openReelsViewer()" class="rounded-full border border-gold/40 bg-gold/10 px-3 py-1.5 text-[10px] font-extrabold text-gold hover:bg-gold/20">🎬 Watch Reels</button>
                 </div>
                 <div id="communityReelsStrip" class="community-reels-strip pb-1" aria-label="Short video reels">
-                    <button type="button" class="community-reel-add" onclick="openQuickReelUploadModal()" aria-label="Post a Reel">
+                    <button type="button" class="community-reel-add" onclick="openReelPostSourceMenu(this)" aria-label="Post a Reel">
                         <span class="community-reel-add-icon"><i class="fa-solid fa-plus"></i></span>
                         <span>+ Post Reel</span>
                     </button>
@@ -4345,6 +4345,7 @@
         const communityGroupApprovalCache = new Map();
         let postEditorKind = '';
         let postSourceKind = 'community';
+        let composeMode = 'post';
         let postSourceAnchor = null;
         let postEditorFiles = [];
         let postEditorIndex = 0;
@@ -8850,6 +8851,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 : kind === 'group'
                     ? document.getElementById('communityGroupPostText').value
                     : document.getElementById('storyCaptionInput').value;
+            document.getElementById('postEditorCaption').setAttribute(
+                'placeholder',
+                composeMode === 'reel' ? 'Add Reel caption' : 'Add caption'
+            );
         }
 
         function openPostSourceMenu(kind = 'community', anchor = null) {
@@ -8864,6 +8869,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 return;
             }
             postSourceKind = kind;
+            if (kind === 'community' && composeMode !== 'reel') composeMode = 'post';
             postSourceAnchor = anchor || document.activeElement;
             const modal = document.getElementById('communityPostModal');
             modal.classList.remove('hidden');
@@ -8886,8 +8892,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function openCommunityPostTrigger(anchor = null) {
+            composeMode = 'post';
             postSourceKind = 'community';
             openPostSourcePicker('library');
+        }
+
+        function openReelPostSourceMenu(anchor = null) {
+            composeMode = 'reel';
+            openPostSourceMenu('community', anchor || document.activeElement);
         }
 
         function closePostSourceMenu() {
@@ -8913,6 +8925,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function openCommunityPostLibrary() {
+            composeMode = 'post';
             postSourceKind = 'community';
             openPostSourcePicker('library');
         }
@@ -8952,6 +8965,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 return;
             }
             const exitingKind = postEditorKind;
+            const exitingComposeMode = composeMode;
             editorMusicPreviewTrack = null;
             postEditorMusicTrack = null;
             postEditorFiles = [];
@@ -8992,6 +9006,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             restoreProductEditorDraft();
             revokeAllEditorObjectUrls();
             postEditorKind = '';
+            if (exitingKind !== 'community' || exitingComposeMode === 'post') {
+                composeMode = 'post';
+            }
             const { x, y } = postEditorReturnScroll;
             requestAnimationFrame(() => window.scrollTo(x, y));
         }
@@ -9464,6 +9481,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             try {
                 const caption = document.getElementById('postEditorCaption').value.trim();
                 const files = postEditorFiles.slice();
+                if (postEditorKind === 'community' && composeMode === 'reel') {
+                    document.getElementById('postEditorStatus').textContent = '';
+                    await publishEditedReel(caption, files);
+                    return;
+                }
                 if (!activePublishJob) {
                     await enqueuePublishJob(postEditorKind, files, caption, postEditorKind === 'group'
                         ? {
@@ -9505,6 +9527,108 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 cancelPublishProgress();
                 stopAllEditorMusic();
                 revokeAllEditorObjectUrls();
+            }
+        }
+
+        async function captureEditedReelState() {
+            return {
+                cropMode: document.querySelector('#postEditorStage [data-cropped="true"]') ? 1 : 0,
+                overlays: postEditorFiles.map((_, index) =>
+                    (productMediaOverlays.get(index) || []).map(overlay => ({
+                        type: overlay.type,
+                        value: String(overlay.value || '').slice(0, 80),
+                        x: Number(overlay.x) || 50,
+                        y: Number(overlay.y) || 50,
+                        rotation: Number(overlay.rotation) || 0,
+                        scale: Number(overlay.scale) || 1
+                    }))
+                ),
+                videoTrim: {
+                    videoStartSec: Math.max(0, Number(editorVideoTrimState.videoStartSec) || 0),
+                    videoEndSec: Math.max(0, Number(editorVideoTrimState.videoEndSec) || 0)
+                },
+                sticker: (() => {
+                    const sticker = document.querySelector('#postEditorStage [data-post-sticker]');
+                    return sticker ? {
+                        text: String(sticker.textContent || '').slice(0, 80),
+                        x: 50,
+                        y: 50
+                    } : null;
+                })()
+            };
+        }
+
+        async function publishEditedReel(caption, files) {
+            if (!currentUser || !firebaseAuth.currentUser) {
+                throw new Error('Sign in before publishing a Reel.');
+            }
+            if (!files.length) throw new Error('Choose at least one photo or video.');
+            const uploadedRefs = [];
+            const reelRef = firebaseFirestore.collection('reels').doc();
+            const edits = await captureEditedReelState();
+            const status = document.getElementById('postEditorStatus');
+            startPublishProgress(1);
+            try {
+                const music = await preparePostMusicTrack('communityMusicPicker');
+                if (music?.storageRef) uploadedRefs.push(music.storageRef);
+                const media = [];
+                for (let index = 0; index < files.length; index += 1) {
+                    const file = files[index];
+                    if ((!file.type.startsWith('image/') && !file.type.startsWith('video/')) ||
+                        file.size <= 0) {
+                        throw new Error('Choose a valid photo or video.');
+                    }
+                    const extension = String(file.name.split('.').pop() || 'media')
+                        .toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8) || 'media';
+                    const storageRef = firebaseStorage.ref(
+                        `community-media/${currentUser.uid}/${reelRef.id}/${crypto.randomUUID().replace(/-/g, '')}.${extension}`
+                    );
+                    uploadedRefs.push(storageRef);
+                    await storageRef.put(file, { contentType: file.type });
+                    holdPublishProgress(8 + ((index + 1) / files.length) * 80);
+                    media.push({
+                        url: await storageRef.getDownloadURL(),
+                        type: file.type.startsWith('video/') ? 'video' : 'image',
+                        contentType: file.type,
+                        size: file.size,
+                        name: String(file.name || '').slice(0, 200),
+                        edits: edits.overlays[index] || []
+                    });
+                }
+                const imageUrls = media.filter(item => item.type === 'image').map(item => item.url);
+                const videoUrl = media.find(item => item.type === 'video')?.url || '';
+                const reelData = {
+                    id: reelRef.id,
+                    authorId: currentUser.uid,
+                    ownerUid: currentUser.uid,
+                    ownerName: String(currentUser.name || 'Marketplace member').slice(0, 120),
+                    caption: caption.slice(0, 2000),
+                    imageUrls,
+                    videoUrl,
+                    thumbnailUrl: imageUrls[0] || '',
+                    media,
+                    edits,
+                    ...(music?.musicTrack ? { musicTrack: music.musicTrack } : {}),
+                    viewCount: 0,
+                    commentsCount: 0,
+                    createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                };
+                await reelRef.set(reelData);
+                remoteFirestoreReels = [
+                    { ...reelData, createdAt: new Date() },
+                    ...remoteFirestoreReels.filter(item => item.id !== reelRef.id)
+                ];
+                renderCommunityReels(remoteFirestoreReels);
+                holdPublishProgress(100);
+                await finishPublishProgress();
+                exitMediaEditor();
+                showToast('Reel published successfully.', 'success');
+            } catch (error) {
+                await Promise.all(uploadedRefs.map(ref =>
+                    ref.delete().catch(() => {})));
+                cancelPublishProgress();
+                status.textContent = error.message || 'Your Reel could not be published.';
+                throw error;
             }
         }
 
@@ -10527,6 +10651,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function openQuickReelUploadModal() {
+            return openReelPostSourceMenu(document.activeElement);
+        }
+
+        function openLegacyQuickReelUploadModal() {
             if (!currentUser || !firebaseAuth.currentUser) {
                 showToast('Sign in before posting a Reel.', 'info');
                 openAuthModal('signin');
@@ -11076,15 +11204,24 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const liked = subscription?.isLiked === true;
             const youtubeId = post.youtubeId || getYouTubeVideoId(post.videoUrl || '');
             const curated = post.sourceType === 'youtube' || post.curated === true;
+            const imageUrl = getReelThumbnailUrl(post);
             const media = youtubeId
                 ? `<iframe class="community-reels-frame" title="${escapeHtml(caption || creator)}" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen playsinline data-reel-youtube-id="${escapeHtml(youtubeId)}"></iframe><button type="button" class="community-reels-tap-layer" data-reel-tap-layer aria-label="Play or pause Reel"></button>`
-                : `<video class="community-reels-video" muted playsinline preload="metadata" poster="${escapeHtml(getReelThumbnailUrl(post))}" data-reel-video-src="${escapeHtml(getCommunityReelVideoUrl(post))}" aria-label="Reel by ${escapeHtml(creator)}"></video>`;
+                : post.videoUrl
+                    ? `<video class="community-reels-video" muted playsinline preload="metadata" poster="${escapeHtml(imageUrl)}" data-reel-video-src="${escapeHtml(getCommunityReelVideoUrl(post))}" aria-label="Reel by ${escapeHtml(creator)}"></video>`
+                    : `<img class="community-reels-video" src="${escapeHtml(imageUrl)}" alt="Reel by ${escapeHtml(creator)}" style="object-fit:cover">`;
             const actionCount = curated
                 ? `<span>${post.category || 'Online'}</span>`
                 : `<span data-community-post-like-count>${formatCommunityReelCount(likeCount)}</span>`;
+            const editedOverlays = Array.isArray(post.edits?.overlays?.[0])
+                ? post.edits.overlays[0].map(overlay =>
+                    `<span class="pointer-events-none absolute z-[3] -translate-x-1/2 -translate-y-1/2 text-4xl drop-shadow-lg" style="left:${Math.max(5, Math.min(95, Number(overlay.x) || 50))}%;top:${Math.max(5, Math.min(95, Number(overlay.y) || 50))}%;transform:translate(-50%,-50%) rotate(${Number(overlay.rotation) || 0}deg) scale(${Number(overlay.scale) || 1})">${escapeHtml(overlay.value || '')}</span>`
+                ).join('')
+                : '';
             return `
                 <section class="community-reels-slide" data-reel-id="${escapeHtml(String(post.id || ''))}">
                     ${media}
+                    ${editedOverlays}
                     <div class="community-reels-play-flash" aria-hidden="true"></div>
                     <div class="community-reels-retry" data-reels-retry><button type="button">Tap to retry</button></div>
                     <div class="community-reels-info">
