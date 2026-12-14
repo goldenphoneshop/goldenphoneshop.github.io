@@ -1439,7 +1439,8 @@ service cloud.firestore {
         && reelId.matches('^[A-Za-z0-9_-]{1,128}$')
         && request.resource.data.keys().hasOnly([
           'id', 'authorId', 'uid', 'userId', 'ownerUid', 'ownerName', 'caption',
-          'imageUrls', 'videoUrl', 'thumbnailUrl', 'media', 'edits',
+          'mediaType', 'mediaUrl', 'imageUrl', 'imageUrls', 'videoUrl',
+          'thumbnailUrl', 'media', 'edits',
           'musicTrack', 'viewCount', 'commentsCount', 'createdAt'
         ])
         && request.resource.data.id == reelId
@@ -1452,6 +1453,11 @@ service cloud.firestore {
         && request.resource.data.ownerName.size() <= 120
         && request.resource.data.caption is string
         && request.resource.data.caption.size() <= 2000
+        && request.resource.data.mediaType in ['image', 'video']
+        && request.resource.data.mediaUrl is string
+        && request.resource.data.mediaUrl.matches('^https://.*$')
+        && request.resource.data.imageUrl is string
+        && request.resource.data.imageUrl.size() <= 4096
         && request.resource.data.imageUrls is list
         && request.resource.data.videoUrl is string
         && request.resource.data.videoUrl.size() <= 4096
@@ -1470,7 +1476,8 @@ service cloud.firestore {
         && (
           (resource.data.authorId == request.auth.uid
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-              'caption', 'thumbnailUrl', 'edits', 'musicTrack'
+              'caption', 'thumbnailUrl', 'edits', 'musicTrack',
+              'mediaUrl', 'mediaType', 'imageUrl'
             ]))
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'viewCount', 'commentsCount'
@@ -1485,6 +1492,26 @@ service cloud.firestore {
           || request.auth.uid == resource.data.uid
           || request.auth.uid == resource.data.userId
           || request.auth.uid == resource.data.ownerUid);
+
+      match /comments/{commentId} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && commentId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && request.resource.data.keys().hasOnly([
+            'authorUid', 'authorName', 'text', 'createdAt'
+          ])
+          && request.resource.data.authorUid == request.auth.uid
+          && request.resource.data.authorName is string
+          && request.resource.data.authorName.size() > 0
+          && request.resource.data.authorName.size() <= 120
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 1000
+          && request.resource.data.createdAt == request.time;
+        allow update: if false;
+        allow delete: if signedIn()
+          && request.auth.uid == resource.data.authorUid;
+      }
     }
 
     match /productDiscussionStats/{productId} {
