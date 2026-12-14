@@ -872,6 +872,31 @@
             background: transparent;
             touch-action: pan-y;
         }
+        .community-reels-retry {
+            position: absolute;
+            inset: 0;
+            z-index: 4;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 0, .34);
+            color: #fff;
+            pointer-events: none;
+        }
+        .community-reels-retry.is-visible {
+            display: flex;
+        }
+        .community-reels-retry button {
+            border: 1px solid rgba(255, 255, 255, .25);
+            border-radius: 999px;
+            background: rgba(0, 0, 0, .72);
+            padding: .65rem 1rem;
+            color: #fff;
+            font-size: .75rem;
+            font-weight: 900;
+            pointer-events: auto;
+            backdrop-filter: blur(8px);
+        }
         @keyframes community-reel-flash {
             0% { opacity: 0; transform: translate(-50%, -50%) scale(.65); }
             25% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
@@ -4104,6 +4129,8 @@
         const communityCommentDocs = new Map();
         const communityCommentErrors = new Set();
         let reelsViewerState = null;
+        let remoteFirestoreReels = [];
+        let reelsReturnState = null;
         const REEL_CATEGORIES = Object.freeze([
             'All',
             'Funny & Viral',
@@ -10410,11 +10437,25 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const users = category === 'All'
                 ? userReels
                 : userReels.filter(reel => reel.category === category);
-            const localReels = [...users, ...curated];
+            const firestoreReels = remoteFirestoreReels
+                .filter(post => getCommunityReelVideoUrl(post))
+                .map(post => ({
+                    ...post,
+                    sourceType: getYouTubeVideoId(post.videoUrl) ? 'youtube' : 'video',
+                    category: post.reelCategory || post.category || 'All',
+                    curated: false
+                }));
+            const remoteForCategory = category === 'All'
+                ? firestoreReels
+                : firestoreReels.filter(reel => reel.category === category);
+            const mergedReels = [...users, ...remoteForCategory, ...curated]
+                .filter((reel, index, all) =>
+                    all.findIndex(item => String(item.id) === String(reel.id)) === index
+                );
             const normalizedQuery = String(query || '').trim().toLowerCase();
-            if (!normalizedQuery) return localReels;
+            if (!normalizedQuery) return mergedReels;
             const terms = normalizedQuery.split(/\s+/).filter(Boolean);
-            const matches = localReels.filter(reel => {
+            return mergedReels.filter(reel => {
                 const searchable = [
                     reel.title,
                     reel.caption,
@@ -10426,21 +10467,6 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 ].filter(Boolean).join(' ').toLowerCase();
                 return terms.every(term => searchable.includes(term));
             });
-            const resultAction = matches.length < 3 ? [{
-                    id: `youtube-search-more-${encodeURIComponent(normalizedQuery)}`,
-                    sourceType: 'search-more',
-                    searchMoreQuery: String(query || '').trim(),
-                    category: 'Online Search',
-                    caption: `Find more results for “${String(query || '').trim()}” on YouTube`,
-                    ownerName: 'More on YouTube',
-                    ownerUid: '',
-                    videoUrl: '',
-                    thumbnailUrl: '',
-                    viewCount: 0,
-                    commentsCount: 0,
-                    curated: true
-                }] : [];
-            return [...matches, ...resultAction];
         }
 
         function getCommunityReelViewCount(post) {
@@ -10807,6 +10833,20 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function openReelsViewer(reelId = '', category = 'All', searchQuery = '') {
+            if (!reelsViewerState) {
+                reelsReturnState = {
+                    scrollX: window.scrollX,
+                    scrollY: window.scrollY,
+                    visibleSections: [
+                        'marketplaceMain',
+                        'communityPostsPage',
+                        'recentlyViewedPage',
+                        'accountPage',
+                        'chatPage',
+                        'communityGroupsPage'
+                    ].map(id => ({ id, hidden: document.getElementById(id)?.classList.contains('hidden') }))
+                };
+            }
             const selectedCategory = REEL_CATEGORIES.includes(category) ? category : 'All';
             const normalizedSearch = String(searchQuery || '').trim();
             const reels = getAvailableCommunityReels(selectedCategory, normalizedSearch);
@@ -10908,7 +10948,32 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 scroller.scrollTop = startIndex * scroller.clientHeight;
                 requestAnimationFrame(activateCenteredReel);
             });
+            loadFirestoreReels();
             loadCommunityAuthorPhotos();
+        }
+
+        async function loadFirestoreReels() {
+            const viewerGeneration = reelsViewerState?.viewer;
+            try {
+                const snapshot = await firebaseFirestore.collection('reels')
+                    .orderBy('createdAt', 'desc')
+                    .limit(30)
+                    .get();
+                if (!reelsViewerState || reelsViewerState.viewer !== viewerGeneration) return;
+                remoteFirestoreReels = snapshot.docs.map(doc => ({
+                    id: doc.id,
+                    ...doc.data()
+                }));
+                const refreshed = getAvailableCommunityReels(
+                    reelsViewerState.category,
+                    reelsViewerState.searchQuery
+                );
+                rebuildReelsViewerSlides(refreshed, reelsViewerState.searchQuery);
+            } catch (error) {
+                if (error?.code && error.code !== 'permission-denied') {
+                    console.warn('Optional Firestore Reels could not load.', error);
+                }
+            }
         }
 
         function updateReelsViewerCategory(category) {
@@ -10959,6 +11024,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 frame.dataset.playing = 'false';
             });
             state.reels = reels;
+            if (!reels.length) {
+                state.scroller.innerHTML = `<section class="community-reels-slide"><div class="px-8 text-center"><span class="block text-5xl">🔎</span><h3 class="mt-4 text-base font-extrabold text-white">No matching Reels found</h3><p class="mt-2 text-xs text-gray-400">Try another phrase or return to all Reels.</p><button type="button" onclick="clearReelsViewerSearch()" class="mt-4 rounded-full gold-gradient-bg px-5 py-3 text-xs font-black text-black">Clear search</button></div></section>`;
+                requestAnimationFrame(activateCenteredReel);
+                return;
+            }
             state.scroller.innerHTML = reels.map(renderCommunityReelSlide).join('');
             bindCommunityReelInteractions(state.viewer, reels);
             state.observer = new IntersectionObserver(entries => {
@@ -10980,6 +11050,20 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             loadCommunityAuthorPhotos();
         }
 
+        function clearReelsViewerSearch() {
+            const state = reelsViewerState;
+            if (!state) return;
+            const input = state.viewer.querySelector('[name="reelsSearch"]');
+            if (input) input.value = '';
+            state.searchQuery = '';
+            state.category = 'All';
+            state.viewer.querySelector('[data-reels-search-clear]')?.classList.remove('is-visible');
+            state.viewer.querySelectorAll('[data-reels-category]').forEach(button =>
+                button.dataset.active = String(button.dataset.reelsCategory === 'All')
+            );
+            rebuildReelsViewerSlides(getAvailableCommunityReels('All'));
+        }
+
         function renderCommunityReelSlide(post) {
             const creator = typeof post.ownerName === 'string' && post.ownerName.trim()
                 ? post.ownerName.trim()
@@ -10991,23 +11075,18 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const likeCount = Number.isSafeInteger(subscription?.count) ? subscription.count : 0;
             const liked = subscription?.isLiked === true;
             const youtubeId = post.youtubeId || getYouTubeVideoId(post.videoUrl || '');
-            const isSearchMore = post.sourceType === 'search-more' &&
-                typeof post.searchMoreQuery === 'string';
             const curated = post.sourceType === 'youtube' || post.curated === true;
-            const media = isSearchMore
-                ? `<div class="absolute inset-0 flex items-center justify-center bg-gradient-to-b from-neutral-950 to-neutral-900 px-8 text-center"><div class="max-w-sm"><span class="mb-4 block text-5xl">🔎</span><h3 class="text-lg font-extrabold text-white">Find more “${escapeHtml(post.searchMoreQuery)}” videos</h3><p class="mt-2 text-xs text-gray-400">Continue this exact search on YouTube in a new tab.</p><a href="https://m.youtube.com/results?search_query=${encodeURIComponent(post.searchMoreQuery)}" target="_blank" rel="noopener noreferrer" class="mt-5 inline-flex items-center rounded-full bg-gold px-5 py-3 text-sm font-black text-black">Search More on YouTube ↗</a></div></div>`
-                : youtubeId
+            const media = youtubeId
                 ? `<iframe class="community-reels-frame" title="${escapeHtml(caption || creator)}" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen playsinline data-reel-youtube-id="${escapeHtml(youtubeId)}"></iframe><button type="button" class="community-reels-tap-layer" data-reel-tap-layer aria-label="Play or pause Reel"></button>`
-                : `<video class="community-reels-video" muted playsinline preload="none" poster="${escapeHtml(getReelThumbnailUrl(post))}" data-reel-video-src="${escapeHtml(getCommunityReelVideoUrl(post))}" aria-label="Reel by ${escapeHtml(creator)}"></video>`;
-            const actionCount = isSearchMore
-                ? '<span>Search More</span>'
-                : curated
+                : `<video class="community-reels-video" muted playsinline preload="metadata" poster="${escapeHtml(getReelThumbnailUrl(post))}" data-reel-video-src="${escapeHtml(getCommunityReelVideoUrl(post))}" aria-label="Reel by ${escapeHtml(creator)}"></video>`;
+            const actionCount = curated
                 ? `<span>${post.category || 'Online'}</span>`
                 : `<span data-community-post-like-count>${formatCommunityReelCount(likeCount)}</span>`;
             return `
                 <section class="community-reels-slide" data-reel-id="${escapeHtml(String(post.id || ''))}">
                     ${media}
                     <div class="community-reels-play-flash" aria-hidden="true"></div>
+                    <div class="community-reels-retry" data-reels-retry><button type="button">Tap to retry</button></div>
                     <div class="community-reels-info">
                         <div class="mb-2 flex items-center gap-2">
                             <span class="community-reels-avatar">
@@ -11065,6 +11144,28 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         video.play().catch(() => {});
                     } catch (error) {}
                 });
+                const retry = slide.querySelector('[data-reels-retry]');
+                const showRetry = () => retry?.classList.add('is-visible');
+                const hideRetry = () => retry?.classList.remove('is-visible');
+                video?.addEventListener('stalled', showRetry);
+                video?.addEventListener('waiting', showRetry);
+                video?.addEventListener('error', showRetry);
+                video?.addEventListener('playing', hideRetry);
+                retry?.querySelector('button')?.addEventListener('click', () => {
+                    retry.classList.remove('is-visible');
+                    if (video) {
+                        video.removeAttribute('src');
+                        video.src = video.dataset.reelVideoSrc;
+                        video.load();
+                        if (video === reelsViewerState?.activeVideo) {
+                            video.play().catch(showRetry);
+                        }
+                    } else {
+                        const frame = slide.querySelector('.community-reels-frame');
+                        frame?.removeAttribute('src');
+                        activateCenteredReel();
+                    }
+                });
                 slide.querySelector('[data-reels-action="like"]').onclick = event => {
                     if (!event.currentTarget.hasAttribute('data-community-post-like')) return;
                     toggleCommunityPostLike(event.currentTarget);
@@ -11118,7 +11219,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 video.src = video.dataset.reelVideoSrc;
                 bindVideoMusicSync(video, post.musicTrack);
             }
-            if (video.paused) video.play().catch(() => {});
+            if (video.paused) video.play().catch(() =>
+                slide.querySelector('[data-reels-retry]')?.classList.add('is-visible')
+            );
             else video.pause();
             flashReelPlayback(slide, video.paused);
         }
@@ -11218,7 +11321,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     }
                     return;
                 }
-                if (!video.src) video.src = video.dataset.reelVideoSrc;
+                    if (!video.src) video.src = video.dataset.reelVideoSrc;
                 video.muted = state.muted || post?.musicTrack?.muteOriginalAudio === true;
                 const activeChanged = state.activeVideo !== video;
                 if (post?.musicTrack && activeChanged) {
@@ -11228,7 +11331,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 if (syncedAudio) syncedAudio.muted = state.muted;
                 state.activeVideo = video;
                 state.activeFrame = null;
-                if (video.paused) video.play().catch(() => {});
+                if (video.paused) video.play().catch(() =>
+                    slide.querySelector('[data-reels-retry]')?.classList.add('is-visible')
+                );
             });
         }
 
@@ -11288,9 +11393,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const shareData = {
                 title: `${ownerName || 'Golden Eagle member'} shared a Reel`,
                 text: 'Watch this Reel on Golden Eagle.',
-                url: post?.sourceType === 'search-more' && post.searchMoreQuery
-                    ? `https://m.youtube.com/results?search_query=${encodeURIComponent(post.searchMoreQuery)}`
-                    : post?.youtubeId
+                url: post?.youtubeId
                         ? `https://www.youtube.com/shorts/${post.youtubeId}`
                         : url.toString()
             };
@@ -11330,6 +11433,19 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             });
             state.viewer.remove();
             document.body.style.overflow = state.bodyOverflow;
+            const returnState = reelsReturnState;
+            reelsReturnState = null;
+            if (returnState) {
+                returnState.visibleSections.forEach(({ id, hidden }) =>
+                    document.getElementById(id)?.classList.toggle('hidden', hidden)
+                );
+                requestAnimationFrame(() => {
+                    window.scrollTo(returnState.scrollX, returnState.scrollY);
+                    requestAnimationFrame(() =>
+                        window.scrollTo(returnState.scrollX, returnState.scrollY)
+                    );
+                });
+            }
         }
 
         function togglePostMenu(postId, forceOpen = null) {
