@@ -1999,6 +1999,113 @@
         ::-webkit-scrollbar-thumb:hover {
             background: #dfa835;
         }
+        :is(
+            body:has(#recentlyViewedPage:not(.hidden)),
+            body:has(#communityPostsPage:not(.hidden)),
+            body:has(#chatPage:not(.hidden))
+        ) > header {
+            border-bottom-width: 0;
+        }
+        :is(
+            body:has(#recentlyViewedPage:not(.hidden)),
+            body:has(#communityPostsPage:not(.hidden)),
+            body:has(#chatPage:not(.hidden))
+        ) > main:is(#recentlyViewedPage, #communityPostsPage, #chatPage) {
+            margin-top: 0 !important;
+            padding-top: 0 !important;
+            border-top-width: 0 !important;
+        }
+        :is(
+            body:has(#recentlyViewedPage:not(.hidden)),
+            body:has(#communityPostsPage:not(.hidden)),
+            body:has(#chatPage:not(.hidden))
+        ) > main:is(#recentlyViewedPage, #communityPostsPage, #chatPage) > :first-child {
+            margin-top: 0 !important;
+            border-top-width: 0 !important;
+        }
+        :is(
+            body:has(#recentlyViewedPage:not(.hidden)),
+            body:has(#communityPostsPage:not(.hidden)),
+            body:has(#chatPage:not(.hidden))
+        ) > header > div {
+            display: grid !important;
+            grid-template-columns: repeat(8, minmax(0, 1fr));
+            grid-template-rows: auto auto;
+            row-gap: 6px !important;
+            padding: 8px 12px !important;
+        }
+        :is(
+            body:has(#recentlyViewedPage:not(.hidden)),
+            body:has(#communityPostsPage:not(.hidden)),
+            body:has(#chatPage:not(.hidden))
+        ) > header #marketplaceSearchForm {
+            display: none !important;
+        }
+        :is(
+            body:has(#recentlyViewedPage:not(.hidden)),
+            body:has(#communityPostsPage:not(.hidden)),
+            body:has(#chatPage:not(.hidden))
+        ) > header > div > div:first-child {
+            grid-column: 1 / 6;
+            grid-row: 1;
+            min-width: 0;
+        }
+        :is(
+            body:has(#recentlyViewedPage:not(.hidden)),
+            body:has(#communityPostsPage:not(.hidden)),
+            body:has(#chatPage:not(.hidden))
+        ) > header > div > div:last-child {
+            display: contents !important;
+        }
+        :is(
+            body:has(#recentlyViewedPage:not(.hidden)),
+            body:has(#communityPostsPage:not(.hidden)),
+            body:has(#chatPage:not(.hidden))
+        ) > header #authNavSection {
+            grid-column: 6 / 9;
+            grid-row: 1;
+            justify-self: end;
+            min-width: 0;
+        }
+        :is(
+            body:has(#recentlyViewedPage:not(.hidden)),
+            body:has(#communityPostsPage:not(.hidden)),
+            body:has(#chatPage:not(.hidden))
+        ) > header #headerCartButton {
+            grid-column: 1 / 3;
+            grid-row: 2;
+            justify-self: start;
+        }
+        :is(
+            body:has(#recentlyViewedPage:not(.hidden)),
+            body:has(#communityPostsPage:not(.hidden)),
+            body:has(#chatPage:not(.hidden))
+        ) > header > div > div:last-child > a[href="./football.html"] {
+            grid-column: 3 / 7;
+            grid-row: 2;
+            justify-self: center;
+        }
+        :is(
+            body:has(#recentlyViewedPage:not(.hidden)),
+            body:has(#communityPostsPage:not(.hidden)),
+            body:has(#chatPage:not(.hidden))
+        ) > header > div > div:last-child > button[aria-label="App Settings"] {
+            grid-column: 7 / 9;
+            grid-row: 2;
+            justify-self: end;
+        }
+        :is(
+            body:has(#recentlyViewedPage:not(.hidden)),
+            body:has(#communityPostsPage:not(.hidden)),
+            body:has(#chatPage:not(.hidden))
+        ) > header > div > div:last-child > button[onclick="handlePostProductClick()"],
+        :is(
+            body:has(#recentlyViewedPage:not(.hidden)),
+            body:has(#communityPostsPage:not(.hidden)),
+            body:has(#chatPage:not(.hidden))
+        ) > header > div > div:last-child > button[onclick="openGuidanceModal()"] {
+            display: none !important;
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col justify-between antialiased">
@@ -2018,7 +2125,6 @@
             <div class="flex min-w-0 items-center gap-2 sm:gap-3">
                 <button type="button" onclick="toggleSideMenu(true)" aria-label="Open navigation menu" class="flex h-10 flex-shrink-0 items-center gap-2 rounded-lg border border-gold/50 bg-gold/10 px-3 text-xs font-bold text-gold hover:bg-gold/20 transition">
                     <i class="fa-solid fa-bars text-sm"></i>
-                    <span>Menu</span>
                 </button>
                 <div class="flex min-w-0 items-center gap-2 sm:gap-3 cursor-pointer" onclick="showMarketplacePage()">
                     <img src="Image/app-logo.jpg" alt="Golden Eagle Marketplace logo" class="w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0 rounded-full object-cover border border-gold/50 shadow-lg gold-glow">
