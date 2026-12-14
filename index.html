@@ -62,6 +62,74 @@
             }
         }
 
+        async function loadReelCommentImage(comment, image) {
+            if (!image || !comment.imagePath) return;
+            try {
+                image.src = await firebaseStorage.ref(comment.imagePath).getDownloadURL();
+            } catch (error) {
+                console.warn('Unable to load Reel comment image.', error);
+            }
+        }
+
+        function syncReelCommentAttachmentPreview() {
+            const state = reelsViewerState;
+            if (!state) return;
+            const preview = document.querySelector('[data-reel-comment-preview]');
+            const audio = preview?.querySelector('audio');
+            const image = preview?.querySelector('[data-reel-comment-image-preview]');
+            const sticker = preview?.querySelector('[data-reel-comment-sticker-preview]');
+            const hasVoice = Boolean(state.commentVoiceBlob);
+            const hasImage = Boolean(state.commentImageFile);
+            const hasSticker = Boolean(state.commentSticker);
+            audio?.classList.toggle('hidden', !hasVoice);
+            image?.classList.toggle('hidden', !hasImage);
+            sticker?.classList.toggle('hidden', !hasSticker);
+            if (sticker) sticker.textContent = state.commentSticker || '';
+            preview?.classList.toggle('is-visible', hasVoice || hasImage || hasSticker);
+        }
+
+        function selectReelCommentSticker(sticker) {
+            const state = reelsViewerState;
+            if (!state) return;
+            state.commentSticker = String(sticker || '');
+            document.querySelector('[data-reel-comment-sticker-picker]')
+                ?.classList.remove('is-visible');
+            syncReelCommentAttachmentPreview();
+        }
+
+        function previewReelCommentImage(file) {
+            const state = reelsViewerState;
+            if (!state || !file) return;
+            if (!file.type.startsWith('image/')) {
+                showToast('Choose an image for this comment.', 'info');
+                return;
+            }
+            if (file.size > 10 * 1024 * 1024) {
+                showToast('Comment images must be 10 MB or smaller.', 'info');
+                return;
+            }
+            if (state.commentImagePreviewUrl) URL.revokeObjectURL(state.commentImagePreviewUrl);
+            state.commentImageFile = file;
+            state.commentImagePreviewUrl = URL.createObjectURL(file);
+            const preview = document.querySelector('[data-reel-comment-image-preview]');
+            if (preview) preview.src = state.commentImagePreviewUrl;
+            syncReelCommentAttachmentPreview();
+        }
+
+        function discardReelCommentAttachment() {
+            const state = reelsViewerState;
+            if (!state) return;
+            const image = document.querySelector('[data-reel-comment-image-preview]');
+            image?.removeAttribute('src');
+            if (state.commentImagePreviewUrl) URL.revokeObjectURL(state.commentImagePreviewUrl);
+            state.commentImagePreviewUrl = '';
+            state.commentImageFile = null;
+            state.commentSticker = '';
+            const input = document.querySelector('[data-reel-comment-image-input]');
+            if (input) input.value = '';
+            syncReelCommentAttachmentPreview();
+        }
+
         async function toggleReelCommentRecording() {
             const state = reelsViewerState;
             if (!state) return;
@@ -103,9 +171,9 @@
                     if (!state.commentVoiceBlob.size) return;
                     state.commentVoicePreviewUrl = URL.createObjectURL(state.commentVoiceBlob);
                     const preview = document.querySelector('[data-reel-comment-preview]');
-                    preview?.classList.add('is-visible');
                     const audio = preview?.querySelector('audio');
                     if (audio) audio.src = state.commentVoicePreviewUrl;
+                    syncReelCommentAttachmentPreview();
                 };
                 state.commentVoiceDiscarded = false;
                 state.commentVoiceRecorder.start();
@@ -156,7 +224,7 @@
             state.commentVoicePreviewUrl = '';
             state.commentVoiceBlob = null;
             state.commentVoiceChunks = [];
-            preview?.classList.remove('is-visible');
+            syncReelCommentAttachmentPreview();
         }
 
         async function loadGoldenChatStoryContacts() {
@@ -874,8 +942,31 @@
             font-size: .62rem;
             font-weight: 800;
         }
-        .community-reels-action[data-liked="true"] {
-            color: #ff3040;
+        .community-reels-love-icon {
+            display: grid;
+            width: 28px;
+            height: 28px;
+            place-items: center;
+        }
+        .community-reels-love-icon svg {
+            width: 27px;
+            height: 27px;
+            overflow: visible;
+            filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .8));
+        }
+        .community-reels-love-icon path {
+            fill: transparent;
+            stroke: #fff;
+            stroke-width: 2.2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+        .community-reels-action[data-liked="true"] .community-reels-love-icon path {
+            fill: #ef334f;
+            stroke: #ef334f;
+        }
+        .community-reels-action[data-liked="true"] [data-reel-love-count] {
+            color: #fff;
         }
         .community-reels-info {
             position: absolute;
@@ -1105,6 +1196,20 @@
             height: 34px;
             margin-top: .4rem;
         }
+        .community-reel-comment-image {
+            display: block;
+            width: min(220px, 100%);
+            max-height: 220px;
+            margin-top: .45rem;
+            border-radius: .75rem;
+            object-fit: cover;
+        }
+        .community-reel-comment-sticker {
+            display: block;
+            margin-top: .3rem;
+            font-size: 2.5rem;
+            line-height: 1.1;
+        }
         .community-reels-comments-form {
             display: flex;
             flex: 0 0 auto;
@@ -1139,6 +1244,37 @@
             min-width: 0;
             height: 32px;
             flex: 1;
+        }
+        .community-reels-comment-preview img {
+            width: 62px;
+            height: 48px;
+            flex: 0 0 62px;
+            border-radius: .6rem;
+            object-fit: cover;
+        }
+        .community-reels-comment-preview [data-reel-comment-sticker-preview] {
+            font-size: 2rem;
+            line-height: 1;
+        }
+        .community-reels-sticker-picker {
+            display: none;
+            flex: 0 0 auto;
+            gap: .4rem;
+            overflow-x: auto;
+            border-top: 1px solid rgba(255, 255, 255, .1);
+            background: #0b111d;
+            padding: .5rem .75rem;
+            scrollbar-width: none;
+        }
+        .community-reels-sticker-picker.is-visible {
+            display: flex;
+        }
+        .community-reels-sticker-picker button {
+            flex: 0 0 38px;
+            border-radius: .7rem;
+            background: rgba(255, 255, 255, .07);
+            padding: .35rem;
+            font-size: 1.35rem;
         }
         @keyframes community-reel-flash {
             0% { opacity: 0; transform: translate(-50%, -50%) scale(.65); }
@@ -10951,14 +11087,23 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function formatCommunityReelCount(value) {
-            if (value < 1000) return value.toLocaleString();
+            const count = Math.max(0, Number(value) || 0);
+            if (count < 1000) return count.toLocaleString();
             if (typeof Intl === 'object' && typeof Intl.NumberFormat === 'function') {
                 return new Intl.NumberFormat(undefined, {
                     notation: 'compact',
                     maximumFractionDigits: 1
-                }).format(value);
+                }).format(count);
             }
-            return `${Math.round(value / 1000)}K`;
+            const units = [
+                [1e12, 'T'],
+                [1e9, 'B'],
+                [1e6, 'M'],
+                [1e3, 'K']
+            ];
+            const [divisor, suffix] = units.find(([threshold]) => count >= threshold);
+            const compact = (count / divisor).toFixed(1).replace(/\.0$/, '');
+            return `${compact}${suffix}`;
         }
 
         function renderCommunityReels(posts) {
@@ -11468,6 +11613,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             state.commentVoiceBlob = null;
             state.commentVoicePreviewUrl = '';
             state.commentVoiceChunks = [];
+            state.commentImageFile = null;
+            state.commentImagePreviewUrl = '';
+            state.commentSticker = '';
             document.body.style.overflow = 'hidden';
             state.onReelScroll = () => {
                 stopAllReelsMedia(state);
@@ -11487,13 +11635,23 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     <button type="button" class="grid h-8 w-8 place-items-center rounded-full bg-white/10 text-white" data-reel-comments-close aria-label="Close comments">✕</button>
                 </header>
                 <div class="community-reels-comments-list" data-reel-comments-list aria-live="polite"></div>
+                <div class="community-reels-sticker-picker" data-reel-comment-sticker-picker aria-label="Choose a sticker">
+                    ${['❤️', '😂', '🔥', '👏', '😍', '👍', '🎉', '🙏', '💯', '✨'].map(sticker =>
+                        `<button type="button" data-reel-comment-sticker="${sticker}" aria-label="Attach ${sticker} sticker">${sticker}</button>`
+                    ).join('')}
+                </div>
                 <div class="community-reels-comment-preview" data-reel-comment-preview>
                     <audio controls preload="metadata" aria-label="Voice note preview"></audio>
+                    <img alt="Comment image preview" class="hidden" data-reel-comment-image-preview>
+                    <span class="hidden" data-reel-comment-sticker-preview></span>
                     <button type="button" data-reel-comment-voice-discard class="text-lg text-gray-300" aria-label="Discard voice note">×</button>
                     <button type="button" data-reel-comment-voice-send class="rounded-full gold-gradient-bg px-3 py-2 text-[10px] font-black text-black">Send</button>
                 </div>
                 <form class="community-reels-comments-form" data-reel-comments-form>
                     <button type="button" data-reel-comment-record class="grid h-10 w-10 flex-shrink-0 place-items-center rounded-full border border-gold/30 text-gold" aria-label="Record voice comment">🎙</button>
+                    <button type="button" data-reel-comment-open-stickers class="grid h-10 w-10 flex-shrink-0 place-items-center rounded-full border border-gold/30 text-gold" aria-label="Choose sticker">☺</button>
+                    <button type="button" data-reel-comment-pick-image class="grid h-10 w-10 flex-shrink-0 place-items-center rounded-full border border-gold/30 text-gold" aria-label="Attach image"><i class="fa-regular fa-image"></i></button>
+                    <input type="file" accept="image/*" class="hidden" data-reel-comment-image-input>
                     <input name="comment" maxlength="1000" placeholder="Add a comment..." aria-label="Add a Reel comment">
                     <button type="submit" class="rounded-full gold-gradient-bg px-4 py-2 text-xs font-black text-black">Post</button>
                 </form>`;
@@ -11501,8 +11659,21 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             commentsDrawer.querySelector('[data-reel-comments-close]').onclick = closeReelComments;
             commentsDrawer.querySelector('[data-reel-comment-record]').onclick =
                 toggleReelCommentRecording;
+            commentsDrawer.querySelector('[data-reel-comment-open-stickers]').onclick = () =>
+                commentsDrawer.querySelector('[data-reel-comment-sticker-picker]')
+                    ?.classList.toggle('is-visible');
+            commentsDrawer.querySelectorAll('[data-reel-comment-sticker]').forEach(button => {
+                button.onclick = () => selectReelCommentSticker(button.dataset.reelCommentSticker);
+            });
+            const imageInput = commentsDrawer.querySelector('[data-reel-comment-image-input]');
+            commentsDrawer.querySelector('[data-reel-comment-pick-image]').onclick =
+                () => imageInput.click();
+            imageInput.onchange = () => previewReelCommentImage(imageInput.files?.[0]);
             commentsDrawer.querySelector('[data-reel-comment-voice-discard]').onclick =
-                discardReelCommentVoice;
+                () => {
+                    discardReelCommentVoice();
+                    discardReelCommentAttachment();
+                };
             commentsDrawer.querySelector('[data-reel-comment-voice-send]').onclick =
                 () => postReelComment(
                     { preventDefault() {}, currentTarget: commentsDrawer.querySelector('[data-reel-comments-form]') },
@@ -11679,11 +11850,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 : reelMedia.type === 'video'
                     ? `<video class="community-reels-video" muted playsinline preload="metadata" poster="${escapeHtml(imageUrl)}" data-reel-video-src="${escapeHtml(reelMedia.url)}" aria-label="Reel by ${escapeHtml(creator)}"></video>`
                     : `<img class="community-reels-viewer-image community-reels-video" src="${escapeHtml(reelMedia.url || imageUrl)}" alt="Reel by ${escapeHtml(creator)}" style="object-fit:${post.edits?.cropMode ? 'cover' : 'contain'}">`;
-            const actionCount = curated
-                ? `<span>${post.category || 'Online'}</span>`
-                : `<span data-reel-love-count>${formatCommunityReelCount(
-                    Number(post.likesCount ?? post.lovesCount ?? likeCount) || 0
-                )}</span>`;
+            const displayedLoveCount = Math.max(
+                0,
+                Number(post.likesCount ?? post.lovesCount ?? likeCount) || 0
+            );
+            const actionCount = `<span data-reel-love-count title="${displayedLoveCount.toLocaleString()} loves">${formatCommunityReelCount(displayedLoveCount)}</span>`;
             let firstOverlays = [];
             try {
                 const value = post.edits?.overlays?.['0'] || post.edits?.overlays?.[0];
@@ -11714,8 +11885,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         ${caption ? `<p class="line-clamp-3 whitespace-pre-wrap text-xs leading-5 text-white/95">${escapeHtml(caption)}</p>` : ''}
                     </div>
                     <div class="community-reels-actions">
-                        <button type="button" class="community-reels-action" data-reels-action="like" ${curated ? '' : `data-community-post-like data-post-id="${escapeHtml(String(post.id || ''))}"`} data-liked="${liked}" data-like-count="${likeCount}" aria-pressed="${liked}" aria-label="${curated ? 'Online Reel category' : 'Like Reel'}">
-                            <b data-reel-love-icon>${liked ? '❤️' : '♡'}</b>${actionCount}
+                        <button type="button" class="community-reels-action" data-reels-action="like" ${curated ? '' : `data-community-post-like data-post-id="${escapeHtml(String(post.id || ''))}"`} data-liked="${liked}" data-like-count="${displayedLoveCount}" aria-pressed="${liked}" aria-label="${curated ? 'Online Reel love count' : 'Like Reel'}">
+                            <b class="community-reels-love-icon" data-reel-love-icon>${reelLoveIconMarkup(liked)}</b>${actionCount}
                         </button>
                         <button type="button" class="community-reels-action ${curated ? 'hidden' : ''}" data-reels-action="comment" aria-label="Open Reel comments">
                             <b>💬</b><span>${formatCommunityReelCount(Number(post.commentsCount) || 0)}</span>
@@ -11751,6 +11922,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         return;
                     }
                     pointerStart = null;
+                    if (document.getElementById('communityReelsComments')?.classList.contains('is-open')) {
+                        closeReelComments();
+                        return;
+                    }
                     handleReelVideoTap(video || slide.querySelector('.community-reels-frame'),
                         slide, post, event.clientX, event.clientY);
                 });
@@ -11836,12 +12011,17 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             button.setAttribute('aria-pressed', String(Boolean(liked)));
             button.setAttribute('aria-label', liked ? 'Unlike Reel' : 'Love Reel');
             const icon = button.querySelector('[data-reel-love-icon]');
-            if (icon) icon.textContent = liked ? '❤️' : '♡';
+            if (icon) icon.innerHTML = reelLoveIconMarkup(Boolean(liked));
             const countLabel = button.querySelector('[data-reel-love-count]');
-            if (countLabel) countLabel.textContent = formatCommunityReelCount(
-                Math.max(0, Number(count) || 0)
-            );
-            button.classList.toggle('text-gold', Boolean(liked));
+            const exactCount = Math.max(0, Number(count) || 0);
+            if (countLabel) {
+                countLabel.textContent = formatCommunityReelCount(exactCount);
+                countLabel.title = `${exactCount.toLocaleString()} loves`;
+            }
+        }
+
+        function reelLoveIconMarkup(liked) {
+            return `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21.2l7.8-7.7 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"></path></svg>`;
         }
 
         function syncReelLoveState(post, button) {
@@ -12153,6 +12333,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             state.commentsUnsubscribe?.();
             state.commentReplyUnsubscribes?.forEach(unsubscribe => unsubscribe());
             discardReelCommentVoice();
+            discardReelCommentAttachment();
             state.commentReplyUnsubscribes = [];
             state.commentReelId = String(postId);
             const drawer = document.getElementById('communityReelsComments');
@@ -12328,6 +12509,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             state?.commentsUnsubscribe?.();
             state?.commentReplyUnsubscribes?.forEach(unsubscribe => unsubscribe());
             discardReelCommentVoice();
+            discardReelCommentAttachment();
             if (state) {
                 state.commentsUnsubscribe = null;
                 state.commentReplyUnsubscribes = [];
@@ -12360,12 +12542,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         <span class="flex-shrink-0 text-[9px] text-gray-500">${escapeHtml(formatCommunityPostDate(comment.createdAt))}</span>
                     </div>
                     <p class="mt-1 whitespace-pre-wrap break-words text-xs leading-5 text-gray-200">${escapeHtml(comment.text || '')}</p>
+                    ${comment.sticker ? `<span class="community-reel-comment-sticker">${escapeHtml(comment.sticker)}</span>` : ''}
+                    ${comment.imagePath ? '<img class="community-reel-comment-image" data-reel-comment-image alt="Comment attachment">' : ''}
                     ${comment.voicePath ? '<audio controls preload="metadata" class="community-reel-comment-audio" data-reel-comment-audio></audio>' : ''}
                     <div class="community-reel-comment-actions" data-reel-comment-actions>
                         <button type="button" data-reel-comment-like>♡ 0</button>
                         <button type="button" data-reel-comment-reply>Reply</button>
-                        ${comment.authorUid === currentUser?.uid && isReelCommentEditable(comment)
-                            ? '<button type="button" data-reel-comment-edit>Edit</button>'
+                        ${comment.authorUid === currentUser?.uid
+                            ? '<button type="button" data-reel-comment-edit>Edit</button><button type="button" data-reel-comment-delete>Delete</button>'
                             : ''}
                     </div>
                     <div class="community-reel-reply-form hidden" data-reel-reply-form-wrap></div>
@@ -12375,6 +12559,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 const commentRef = firebaseFirestore.collection('reels')
                     .doc(String(state?.commentReelId || '')).collection('comments').doc(doc.id);
                 bindReelCommentActions(commentRef, comment, row);
+                loadReelCommentImage(comment, row.querySelector('[data-reel-comment-image]'));
                 loadReelCommentVoice(comment, row.querySelector('[data-reel-comment-audio]'));
                 subscribeReelCommentLikes(commentRef, row.querySelector('[data-reel-comment-like]'));
                 subscribeReelCommentReplies(commentRef, row.querySelector('[data-reel-comment-replies]'));
@@ -12461,6 +12646,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         function bindReelCommentActions(commentRef, comment, row) {
             const replyButton = row.querySelector('[data-reel-comment-reply]');
             const editButton = row.querySelector('[data-reel-comment-edit]');
+            const deleteButton = row.querySelector('[data-reel-comment-delete]');
             const replyWrap = row.querySelector('[data-reel-reply-form-wrap]');
             replyButton.onclick = () => {
                 replyWrap.classList.toggle('hidden');
@@ -12481,10 +12667,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 replyWrap.querySelector('input')?.focus();
             };
             if (editButton) {
-                window.setTimeout(() => {
-                    if (Date.now() - (Number(comment.createdAtMs) || 0) > 30000) editButton.remove();
-                }, Math.max(0, 30000 - (Date.now() - (Number(comment.createdAtMs) || 0))));
                 editButton.onclick = () => editReelComment(commentRef, comment, row, editButton);
+            }
+            if (deleteButton) {
+                deleteButton.onclick = () => deleteReelComment(commentRef, comment, row);
             }
         }
 
@@ -12543,27 +12729,69 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         async function editReelComment(commentRef, comment, row, button) {
-            if (!isReelCommentEditable(comment) || comment.authorUid !== currentUser?.uid) {
-                button.remove();
+            if (comment.authorUid !== currentUser?.uid) return;
+            const paragraph = row.querySelector('p');
+            const existing = row.querySelector('[data-reel-comment-edit-form]');
+            if (existing) {
+                existing.remove();
+                paragraph?.classList.remove('hidden');
                 return;
             }
-            const current = row.querySelector('p');
-            const nextText = window.prompt('Edit your comment', comment.text || '');
-            if (nextText === null) return;
-            const text = nextText.trim();
-            if (!text || text.length > 1000) return;
+            paragraph?.classList.add('hidden');
+            const editForm = document.createElement('form');
+            editForm.className = 'mt-1 flex gap-2';
+            editForm.dataset.reelCommentEditForm = '';
+            editForm.innerHTML = `<input maxlength="1000" value="${escapeHtml(comment.text || '')}" class="min-w-0 flex-1 rounded-full border border-white/15 bg-darkBg px-3 py-1.5 text-xs text-white" aria-label="Edit comment"><button type="submit" class="rounded-full gold-gradient-bg px-3 py-1.5 text-[10px] font-black text-black">Save</button>`;
+            paragraph?.after(editForm);
+            editForm.onsubmit = async event => {
+                event.preventDefault();
+                const text = editForm.querySelector('input').value.trim();
+                if (!text || text.length > 1000) return;
+                const submit = editForm.querySelector('button');
+                submit.disabled = true;
+                try {
+                    await commentRef.update({
+                        text,
+                        editedAt: firebase.firestore.FieldValue.serverTimestamp()
+                    });
+                } catch (error) {
+                    console.error('Unable to edit Reel comment.', error);
+                    showToast('The comment could not be edited.', 'error');
+                } finally {
+                    submit.disabled = false;
+                }
+            };
+            editForm.querySelector('input').focus();
+        }
+
+        async function deleteReelComment(commentRef, comment, row) {
+            if (comment.authorUid !== currentUser?.uid ||
+                !window.confirm('Delete this comment?')) return;
             try {
-                await commentRef.update({
-                    text,
-                    editedAt: firebase.firestore.FieldValue.serverTimestamp()
+                const reelRef = firebaseFirestore.collection('reels')
+                    .doc(String(reelsViewerState?.commentReelId || ''));
+                await firebaseFirestore.runTransaction(async transaction => {
+                    const reelSnapshot = await transaction.get(reelRef);
+                    const currentCount = Number(reelSnapshot.data()?.commentsCount) || 0;
+                    transaction.delete(commentRef);
+                    transaction.update(reelRef, {
+                        commentsCount: Math.max(0, currentCount - 1)
+                    });
                 });
+                row.remove();
+                if (comment.voicePath) {
+                    firebaseStorage.ref(comment.voicePath).delete().catch(() => {});
+                }
+                if (comment.imagePath) {
+                    firebaseStorage.ref(comment.imagePath).delete().catch(() => {});
+                }
             } catch (error) {
-                console.error('Unable to edit Reel comment.', error);
-                showToast('The comment could not be edited.', 'error');
+                console.error('Unable to delete Reel comment.', error);
+                showToast('The comment could not be deleted.', 'error');
             }
         }
 
-        async function postReelComment(event, postId, voiceOnly = false) {
+        async function postReelComment(event, postId, attachmentOnly = false) {
             event.preventDefault();
             if (!currentUser || !firebaseAuth.currentUser) {
                 showToast('Sign in before commenting on a Reel.', 'info');
@@ -12574,18 +12802,30 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const input = form.elements.comment;
             const text = input.value.trim();
             const state = reelsViewerState;
-            if ((!text && !state?.commentVoiceBlob) || text.length > 1000) return;
-            if (voiceOnly && !state?.commentVoiceBlob) return;
+            const hasAttachment = Boolean(
+                state?.commentVoiceBlob || state?.commentImageFile || state?.commentSticker
+            );
+            if ((!text && !hasAttachment) || text.length > 1000) return;
+            if (attachmentOnly && !hasAttachment) return;
             const submit = form.querySelector('button[type="submit"]');
             submit.disabled = true;
             try {
                 const reelRef = firebaseFirestore.collection('reels').doc(String(postId));
                 const commentRef = reelRef.collection('comments').doc();
                 let voicePath = '';
+                let imagePath = '';
                 if (state?.commentVoiceBlob) {
                     voicePath = `reel-comment-voice/${postId}/${commentRef.id}/${currentUser.uid}/voice`;
                     await firebaseStorage.ref(voicePath).put(state.commentVoiceBlob, {
                         contentType: state.commentVoiceBlob.type || 'audio/webm'
+                    });
+                }
+                if (state?.commentImageFile) {
+                        const extension = state.commentImageFile.name.split('.').pop()
+                            ?.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8) || 'jpg';
+                    imagePath = `reel-comment-images/${postId}/${commentRef.id}/${currentUser.uid}/image.${extension}`;
+                    await firebaseStorage.ref(imagePath).put(state.commentImageFile, {
+                        contentType: state.commentImageFile.type || 'image/jpeg'
                     });
                 }
                 await commentRef.set({
@@ -12593,12 +12833,15 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     authorName: String(currentUser.name || 'Marketplace member').slice(0, 120),
                     text,
                     voicePath,
+                    imagePath,
+                    sticker: state?.commentSticker || '',
                     likesCount: 0,
                     createdAt: firebase.firestore.FieldValue.serverTimestamp(),
                     createdAtMs: Date.now()
                 });
                 input.value = '';
                 discardReelCommentVoice();
+                discardReelCommentAttachment();
                 await reelRef.update({
                     commentsCount: firebase.firestore.FieldValue.increment(1)
                 });
@@ -12654,6 +12897,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (!state) return;
             stopAllReelsMedia(state);
             discardReelCommentVoice();
+            discardReelCommentAttachment();
             state.commentReplyUnsubscribes?.forEach(unsubscribe => unsubscribe());
             reelsViewerState = null;
             clearTimeout(state.searchTimer);

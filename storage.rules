@@ -169,6 +169,20 @@ service firebase.storage {
       allow delete: if verifiedAccount() && request.auth.uid == userId;
     }
 
+    match /reel-comment-images/{reelId}/{commentId}/{userId}/{fileName} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+        && request.auth.uid == userId
+        && reelId.matches('^[A-Za-z0-9_-]{1,128}$')
+        && commentId.matches('^[A-Za-z0-9_-]{1,128}$')
+        && fileName.matches('^image\\.(jpg|jpeg|png|webp|gif|heic|heif)$')
+        && request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType.matches('^image/(jpeg|png|webp|gif|heic|heif)$');
+      allow update: if false;
+      allow delete: if request.auth != null && request.auth.uid == userId;
+    }
+
     match /match_voice_notes/{matchId}/{fileName} {
       allow read: if true;
       allow create: if verifiedAccount()

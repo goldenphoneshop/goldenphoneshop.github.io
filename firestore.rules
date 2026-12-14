@@ -1548,8 +1548,8 @@ service cloud.firestore {
         allow create: if signedIn()
           && commentId.matches('^[A-Za-z0-9_-]{1,128}$')
           && request.resource.data.keys().hasOnly([
-            'authorUid', 'authorName', 'text', 'voicePath',
-            'likesCount', 'createdAt', 'createdAtMs'
+            'authorUid', 'authorName', 'text', 'voicePath', 'imagePath',
+            'sticker', 'likesCount', 'createdAt', 'createdAtMs'
           ])
           && request.resource.data.authorUid == request.auth.uid
           && request.resource.data.authorName is string
@@ -1558,16 +1558,21 @@ service cloud.firestore {
           && request.resource.data.text is string
           && request.resource.data.text.size() <= 1000
           && (request.resource.data.text.size() > 0
-            || request.resource.data.voicePath.size() > 0)
+            || request.resource.data.voicePath.size() > 0
+            || request.resource.data.imagePath.size() > 0
+            || request.resource.data.sticker.size() > 0)
           && request.resource.data.voicePath is string
           && request.resource.data.voicePath.size() <= 512
+          && request.resource.data.imagePath is string
+          && request.resource.data.imagePath.size() <= 512
+          && request.resource.data.sticker is string
+          && request.resource.data.sticker.size() <= 16
           && request.resource.data.likesCount == 0
           && request.resource.data.createdAt == request.time
           && request.resource.data.createdAtMs is int;
         allow update: if signedIn()
           && (
             (request.auth.uid == resource.data.authorUid
-              && request.time < resource.data.createdAt + duration.value(30, 's')
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                 'text', 'editedAt'
               ])
