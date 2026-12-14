@@ -53,6 +53,112 @@
             }
         }
 
+        async function loadReelCommentVoice(comment, audio) {
+            if (!audio || !comment.voicePath) return;
+            try {
+                audio.src = await firebaseStorage.ref(comment.voicePath).getDownloadURL();
+            } catch (error) {
+                console.warn('Unable to load Reel comment voice note.', error);
+            }
+        }
+
+        async function toggleReelCommentRecording() {
+            const state = reelsViewerState;
+            if (!state) return;
+            if (state.commentVoiceRecorder?.state === 'recording') {
+                state.commentVoiceRecorder.stop();
+                return;
+            }
+            if (!currentUser) {
+                openAuthModal('signin');
+                return;
+            }
+            if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+                showToast('Voice recording is unavailable on this device.', 'info');
+                return;
+            }
+            discardReelCommentVoice();
+            try {
+                state.commentVoiceStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                const supported = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm']
+                    .find(type => MediaRecorder.isTypeSupported?.(type));
+                state.commentVoiceRecorder = supported
+                    ? new MediaRecorder(state.commentVoiceStream, { mimeType: supported })
+                    : new MediaRecorder(state.commentVoiceStream);
+                state.commentVoiceChunks = [];
+                state.commentVoiceRecorder.ondataavailable = event => {
+                    if (event.data?.size) state.commentVoiceChunks.push(event.data);
+                };
+                state.commentVoiceRecorder.onstop = () => {
+                    if (state.commentVoiceDiscarded) {
+                        state.commentVoiceStream?.getTracks().forEach(track => track.stop());
+                        state.commentVoiceStream = null;
+                        state.commentVoiceRecorder = null;
+                        return;
+                    }
+                    state.commentVoiceBlob = new Blob(state.commentVoiceChunks, {
+                        type: state.commentVoiceRecorder?.mimeType || 'audio/webm'
+                    });
+                    stopReelCommentRecording();
+                    if (!state.commentVoiceBlob.size) return;
+                    state.commentVoicePreviewUrl = URL.createObjectURL(state.commentVoiceBlob);
+                    const preview = document.querySelector('[data-reel-comment-preview]');
+                    preview?.classList.add('is-visible');
+                    const audio = preview?.querySelector('audio');
+                    if (audio) audio.src = state.commentVoicePreviewUrl;
+                };
+                state.commentVoiceDiscarded = false;
+                state.commentVoiceRecorder.start();
+                const button = document.querySelector('[data-reel-comment-record]');
+                if (button) {
+                    button.textContent = '■';
+                    button.setAttribute('aria-label', 'Stop voice recording');
+                }
+            } catch (error) {
+                console.error('Unable to record Reel comment voice note.', error);
+                showToast('Allow microphone access to record a voice note.', 'info');
+                stopReelCommentRecording();
+            }
+        }
+
+        function stopReelCommentRecording() {
+            const state = reelsViewerState;
+            if (!state) return;
+            if (state.commentVoiceRecorder?.state === 'recording') {
+                state.commentVoiceRecorder.stop();
+                return;
+            }
+            state.commentVoiceStream?.getTracks().forEach(track => track.stop());
+            state.commentVoiceStream = null;
+            state.commentVoiceRecorder = null;
+            const button = document.querySelector('[data-reel-comment-record]');
+            if (button) {
+                button.textContent = '🎙';
+                button.setAttribute('aria-label', 'Record voice comment');
+            }
+        }
+
+        function discardReelCommentVoice() {
+            const state = reelsViewerState;
+            if (!state) return;
+            state.commentVoiceDiscarded = true;
+            if (state.commentVoiceRecorder?.state === 'recording') {
+                state.commentVoiceRecorder.stop();
+            }
+            const preview = document.querySelector('[data-reel-comment-preview]');
+            const audio = preview?.querySelector('audio');
+            audio?.pause();
+            audio?.removeAttribute('src');
+            audio?.load();
+            if (state.commentVoicePreviewUrl) {
+                URL.revokeObjectURL(state.commentVoicePreviewUrl);
+            }
+            state.commentVoicePreviewUrl = '';
+            state.commentVoiceBlob = null;
+            state.commentVoiceChunks = [];
+            preview?.classList.remove('is-visible');
+        }
+
         async function loadGoldenChatStoryContacts() {
             if (!currentUser) return;
             const uid = currentUser.uid;
@@ -962,6 +1068,43 @@
             height: 100%;
             object-fit: cover;
         }
+        .community-reel-comment-actions {
+            display: flex;
+            align-items: center;
+            gap: .8rem;
+            margin-top: .3rem;
+            color: #94a3b8;
+            font-size: 10px;
+            font-weight: 700;
+        }
+        .community-reel-comment-actions button:hover {
+            color: #ffd700;
+        }
+        .community-reel-replies {
+            margin-top: .65rem;
+            padding-left: .55rem;
+            border-left: 1px solid rgba(255, 215, 0, .18);
+        }
+        .community-reel-reply-form {
+            display: flex;
+            gap: .4rem;
+            margin-top: .55rem;
+        }
+        .community-reel-reply-form input {
+            min-width: 0;
+            flex: 1;
+            border: 1px solid rgba(255, 255, 255, .15);
+            border-radius: 999px;
+            background: #080d16;
+            color: #fff;
+            padding: .45rem .7rem;
+            font-size: 11px;
+        }
+        .community-reel-comment-audio {
+            width: 100%;
+            height: 34px;
+            margin-top: .4rem;
+        }
         .community-reels-comments-form {
             display: flex;
             flex: 0 0 auto;
@@ -979,6 +1122,23 @@
             color: #fff;
             padding: .65rem .9rem;
             font-size: .75rem;
+        }
+        .community-reels-comment-preview {
+            display: none;
+            flex: 0 0 auto;
+            align-items: center;
+            gap: .5rem;
+            border-top: 1px solid rgba(255, 255, 255, .1);
+            background: #0b111d;
+            padding: .5rem .75rem;
+        }
+        .community-reels-comment-preview.is-visible {
+            display: flex;
+        }
+        .community-reels-comment-preview audio {
+            min-width: 0;
+            height: 32px;
+            flex: 1;
         }
         @keyframes community-reel-flash {
             0% { opacity: 0; transform: translate(-50%, -50%) scale(.65); }
@@ -4227,6 +4387,7 @@
         const communityCommentErrors = new Set();
         let reelsViewerState = null;
         let remoteFirestoreReels = [];
+        const reelLoveSubscriptions = new Map();
         let reelsReturnState = null;
         const REEL_CATEGORIES = Object.freeze([
             'All',
@@ -11301,6 +11462,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             reelsViewerState = state;
             state.commentsUnsubscribe = null;
             state.commentReelId = '';
+            state.commentReplyUnsubscribes = [];
+            state.commentVoiceRecorder = null;
+            state.commentVoiceStream = null;
+            state.commentVoiceBlob = null;
+            state.commentVoicePreviewUrl = '';
+            state.commentVoiceChunks = [];
             document.body.style.overflow = 'hidden';
             state.onReelScroll = () => {
                 stopAllReelsMedia(state);
@@ -11320,12 +11487,28 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     <button type="button" class="grid h-8 w-8 place-items-center rounded-full bg-white/10 text-white" data-reel-comments-close aria-label="Close comments">✕</button>
                 </header>
                 <div class="community-reels-comments-list" data-reel-comments-list aria-live="polite"></div>
+                <div class="community-reels-comment-preview" data-reel-comment-preview>
+                    <audio controls preload="metadata" aria-label="Voice note preview"></audio>
+                    <button type="button" data-reel-comment-voice-discard class="text-lg text-gray-300" aria-label="Discard voice note">×</button>
+                    <button type="button" data-reel-comment-voice-send class="rounded-full gold-gradient-bg px-3 py-2 text-[10px] font-black text-black">Send</button>
+                </div>
                 <form class="community-reels-comments-form" data-reel-comments-form>
+                    <button type="button" data-reel-comment-record class="grid h-10 w-10 flex-shrink-0 place-items-center rounded-full border border-gold/30 text-gold" aria-label="Record voice comment">🎙</button>
                     <input name="comment" maxlength="1000" placeholder="Add a comment..." aria-label="Add a Reel comment">
                     <button type="submit" class="rounded-full gold-gradient-bg px-4 py-2 text-xs font-black text-black">Post</button>
                 </form>`;
             viewer.appendChild(commentsDrawer);
             commentsDrawer.querySelector('[data-reel-comments-close]').onclick = closeReelComments;
+            commentsDrawer.querySelector('[data-reel-comment-record]').onclick =
+                toggleReelCommentRecording;
+            commentsDrawer.querySelector('[data-reel-comment-voice-discard]').onclick =
+                discardReelCommentVoice;
+            commentsDrawer.querySelector('[data-reel-comment-voice-send]').onclick =
+                () => postReelComment(
+                    { preventDefault() {}, currentTarget: commentsDrawer.querySelector('[data-reel-comments-form]') },
+                    state.commentReelId,
+                    true
+                );
             viewer.querySelector('[data-reels-close]').onclick = closeReelsViewer;
             viewer.querySelector('[data-reels-mute]').onclick = toggleReelsMute;
             const searchForm = viewer.querySelector('[data-reels-search-form]');
@@ -11498,7 +11681,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     : `<img class="community-reels-viewer-image community-reels-video" src="${escapeHtml(reelMedia.url || imageUrl)}" alt="Reel by ${escapeHtml(creator)}" style="object-fit:${post.edits?.cropMode ? 'cover' : 'contain'}">`;
             const actionCount = curated
                 ? `<span>${post.category || 'Online'}</span>`
-                : `<span data-community-post-like-count>${formatCommunityReelCount(likeCount)}</span>`;
+                : `<span data-reel-love-count>${formatCommunityReelCount(
+                    Number(post.likesCount ?? post.lovesCount ?? likeCount) || 0
+                )}</span>`;
             let firstOverlays = [];
             try {
                 const value = post.edits?.overlays?.['0'] || post.edits?.overlays?.[0];
@@ -11530,7 +11715,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     </div>
                     <div class="community-reels-actions">
                         <button type="button" class="community-reels-action" data-reels-action="like" ${curated ? '' : `data-community-post-like data-post-id="${escapeHtml(String(post.id || ''))}"`} data-liked="${liked}" data-like-count="${likeCount}" aria-pressed="${liked}" aria-label="${curated ? 'Online Reel category' : 'Like Reel'}">
-                            <b>❤️</b>${actionCount}
+                            <b data-reel-love-icon>${liked ? '❤️' : '♡'}</b>${actionCount}
                         </button>
                         <button type="button" class="community-reels-action ${curated ? 'hidden' : ''}" data-reels-action="comment" aria-label="Open Reel comments">
                             <b>💬</b><span>${formatCommunityReelCount(Number(post.commentsCount) || 0)}</span>
@@ -11597,9 +11782,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         activateCenteredReel();
                     }
                 });
-                slide.querySelector('[data-reels-action="like"]').onclick = event => {
+                const loveButton = slide.querySelector('[data-reels-action="like"]');
+                if (post.curated !== true && loveButton) {
+                    syncReelLoveState(post, loveButton);
+                }
+                loveButton.onclick = event => {
+                    event.stopPropagation();
                     if (!event.currentTarget.hasAttribute('data-community-post-like')) return;
-                    toggleCommunityPostLike(event.currentTarget);
+                    toggleReelLove(post, event.currentTarget, false);
                 };
                 slide.querySelector('[data-reels-action="comment"]').onclick = () => {
                     openReelComments(post.id);
@@ -11629,7 +11819,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 if (likeButton?.hasAttribute('data-community-post-like') &&
                     likeButton.dataset.liked !== 'true' &&
                     likeButton?.dataset.requestPending !== 'true') {
-                    toggleCommunityPostLike(likeButton);
+                    toggleReelLove(post, likeButton, true);
                 }
                 return;
             }
@@ -11637,6 +11827,135 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 state.tapTimer = 0;
                 toggleReelPlayback(video, post, slide);
             }, 280);
+        }
+
+        function setReelLoveButton(button, liked, count) {
+            if (!button) return;
+            button.dataset.liked = String(Boolean(liked));
+            button.dataset.likeCount = String(Math.max(0, Number(count) || 0));
+            button.setAttribute('aria-pressed', String(Boolean(liked)));
+            button.setAttribute('aria-label', liked ? 'Unlike Reel' : 'Love Reel');
+            const icon = button.querySelector('[data-reel-love-icon]');
+            if (icon) icon.textContent = liked ? '❤️' : '♡';
+            const countLabel = button.querySelector('[data-reel-love-count]');
+            if (countLabel) countLabel.textContent = formatCommunityReelCount(
+                Math.max(0, Number(count) || 0)
+            );
+            button.classList.toggle('text-gold', Boolean(liked));
+        }
+
+        function syncReelLoveState(post, button) {
+            const reelId = String(post?.id || '');
+            const remoteReel = remoteFirestoreReels.some(item =>
+                String(item.id) === reelId);
+            if (!reelId || !remoteReel || !currentUser?.uid) {
+                setReelLoveButton(
+                    button,
+                    false,
+                    Number(post?.likesCount ?? post?.lovesCount) || 0
+                );
+                return;
+            }
+            let subscription = reelLoveSubscriptions.get(reelId);
+            if (!subscription) {
+                const reelRef = firebaseFirestore.collection('reels').doc(reelId);
+                subscription = {
+                    uid: currentUser.uid,
+                    liked: false,
+                    count: Number(post.likesCount ?? post.lovesCount) || 0,
+                    unsubscribers: []
+                };
+                reelLoveSubscriptions.set(reelId, subscription);
+                subscription.unsubscribers.push(reelRef.onSnapshot(snapshot => {
+                    if (!snapshot.exists) return;
+                    subscription.count = Number(
+                        snapshot.data().likesCount ?? snapshot.data().lovesCount
+                    ) || 0;
+                    document.querySelectorAll(
+                        `[data-reel-id="${CSS.escape(reelId)}"] [data-reels-action="like"]`
+                    ).forEach(item => setReelLoveButton(
+                        item,
+                        subscription.liked,
+                        subscription.count
+                    ));
+                }));
+                subscription.unsubscribers.push(
+                    reelRef.collection('loves').doc(currentUser.uid).onSnapshot(snapshot => {
+                        subscription.liked = snapshot.exists;
+                        document.querySelectorAll(
+                            `[data-reel-id="${CSS.escape(reelId)}"] [data-reels-action="like"]`
+                        ).forEach(item => setReelLoveButton(
+                            item,
+                            subscription.liked,
+                            subscription.count
+                        ));
+                    })
+                );
+            }
+            setReelLoveButton(button, subscription.liked, subscription.count);
+        }
+
+        async function toggleReelLove(post, button, loveOnly = false) {
+            if (!currentUser?.uid) {
+                showToast('Sign in to love this Reel.', 'info');
+                openAuthModal('signin');
+                return;
+            }
+            if (!post || !button || button.dataset.requestPending === 'true') return;
+            const reelId = String(post.id || '');
+            const isFirestoreReel = remoteFirestoreReels.some(item =>
+                String(item.id) === reelId);
+            if (!isFirestoreReel) {
+                if (loveOnly && button.dataset.liked === 'true') return;
+                await toggleCommunityPostLike(button);
+                return;
+            }
+            const uid = currentUser.uid;
+            const previousLiked = button.dataset.liked === 'true';
+            const previousCount = Math.max(0, Number(button.dataset.likeCount) || 0);
+            const nextLiked = loveOnly ? true : !previousLiked;
+            button.dataset.requestPending = 'true';
+            button.disabled = true;
+            setReelLoveButton(
+                button,
+                nextLiked,
+                Math.max(0, previousCount + (nextLiked ? 1 : -1))
+            );
+            try {
+                const reelRef = firebaseFirestore.collection('reels').doc(reelId);
+                const loveRef = reelRef.collection('loves').doc(uid);
+                await firebaseFirestore.runTransaction(async transaction => {
+                    const reelSnapshot = await transaction.get(reelRef);
+                    const loveSnapshot = await transaction.get(loveRef);
+                    if (!reelSnapshot.exists) throw new Error('This Reel is no longer available.');
+                    const existingCount = Number(
+                        reelSnapshot.data().likesCount ?? reelSnapshot.data().lovesCount
+                    ) || 0;
+                    const alreadyLoved = loveSnapshot.exists;
+                    if (loveOnly && alreadyLoved) return;
+                    if (alreadyLoved) {
+                        transaction.delete(loveRef);
+                        transaction.update(reelRef, {
+                            likesCount: Math.max(0, existingCount - 1)
+                        });
+                    } else {
+                        transaction.set(loveRef, {
+                            uid,
+                            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                        });
+                        transaction.update(reelRef, { likesCount: existingCount + 1 });
+                    }
+                });
+            } catch (error) {
+                console.error('Unable to update Reel love.', error);
+                setReelLoveButton(button, previousLiked, previousCount);
+                showToast(error.message || 'Your Reel love could not be saved.', 'error');
+            } finally {
+                if (button.isConnected) {
+                    button.dataset.requestPending = 'false';
+                    button.disabled = false;
+                }
+            }
         }
 
         function toggleReelPlayback(media, post, slide) {
@@ -11832,6 +12151,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const state = reelsViewerState;
             if (!state || !postId) return;
             state.commentsUnsubscribe?.();
+            state.commentReplyUnsubscribes?.forEach(unsubscribe => unsubscribe());
+            discardReelCommentVoice();
+            state.commentReplyUnsubscribes = [];
             state.commentReelId = String(postId);
             const drawer = document.getElementById('communityReelsComments');
             const list = drawer.querySelector('[data-reel-comments-list]');
@@ -12004,14 +12326,20 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         function closeReelComments() {
             const state = reelsViewerState;
             state?.commentsUnsubscribe?.();
+            state?.commentReplyUnsubscribes?.forEach(unsubscribe => unsubscribe());
+            discardReelCommentVoice();
             if (state) {
                 state.commentsUnsubscribe = null;
+                state.commentReplyUnsubscribes = [];
                 state.commentReelId = '';
             }
             document.getElementById('communityReelsComments')?.classList.remove('is-open');
         }
 
         function renderReelComments(docs, container) {
+            const state = reelsViewerState;
+            state?.commentReplyUnsubscribes?.forEach(unsubscribe => unsubscribe());
+            if (state) state.commentReplyUnsubscribes = [];
             container.replaceChildren();
             if (!docs.length) {
                 container.innerHTML = '<p class="py-8 text-center text-xs text-gray-500">No comments yet. Start the conversation.</p>';
@@ -12026,9 +12354,30 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 avatar.textContent = String(comment.authorName || 'M').charAt(0).toUpperCase();
                 const copy = document.createElement('div');
                 copy.className = 'min-w-0 flex-1';
-                copy.innerHTML = `<div class="flex items-baseline justify-between gap-2"><strong class="truncate text-[11px] text-gold">${escapeHtml(comment.authorName || 'Marketplace member')}</strong><span class="flex-shrink-0 text-[9px] text-gray-500">${escapeHtml(formatCommunityPostDate(comment.createdAt))}</span></div><p class="mt-1 whitespace-pre-wrap break-words text-xs leading-5 text-gray-200">${escapeHtml(comment.text || '')}</p>`;
+                copy.innerHTML = `
+                    <div class="flex items-baseline justify-between gap-2">
+                        <strong class="truncate text-[11px] text-gold">${escapeHtml(comment.authorName || 'Marketplace member')}</strong>
+                        <span class="flex-shrink-0 text-[9px] text-gray-500">${escapeHtml(formatCommunityPostDate(comment.createdAt))}</span>
+                    </div>
+                    <p class="mt-1 whitespace-pre-wrap break-words text-xs leading-5 text-gray-200">${escapeHtml(comment.text || '')}</p>
+                    ${comment.voicePath ? '<audio controls preload="metadata" class="community-reel-comment-audio" data-reel-comment-audio></audio>' : ''}
+                    <div class="community-reel-comment-actions" data-reel-comment-actions>
+                        <button type="button" data-reel-comment-like>♡ 0</button>
+                        <button type="button" data-reel-comment-reply>Reply</button>
+                        ${comment.authorUid === currentUser?.uid && isReelCommentEditable(comment)
+                            ? '<button type="button" data-reel-comment-edit>Edit</button>'
+                            : ''}
+                    </div>
+                    <div class="community-reel-reply-form hidden" data-reel-reply-form-wrap></div>
+                    <div class="community-reel-replies" data-reel-comment-replies></div>`;
                 row.append(avatar, copy);
                 container.appendChild(row);
+                const commentRef = firebaseFirestore.collection('reels')
+                    .doc(String(state?.commentReelId || '')).collection('comments').doc(doc.id);
+                bindReelCommentActions(commentRef, comment, row);
+                loadReelCommentVoice(comment, row.querySelector('[data-reel-comment-audio]'));
+                subscribeReelCommentLikes(commentRef, row.querySelector('[data-reel-comment-like]'));
+                subscribeReelCommentReplies(commentRef, row.querySelector('[data-reel-comment-replies]'));
                 if (comment.authorUid) {
                     resolveUserAvatarProfile(comment.authorUid, { name: comment.authorName })
                         .then(({ url }) => {
@@ -12043,7 +12392,178 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             });
         }
 
-        async function postReelComment(event, postId) {
+        function isReelCommentEditable(comment) {
+            const createdAtMs = Number(comment.createdAtMs) ||
+                Number(comment.createdAt?.toMillis?.()) || 0;
+            return createdAtMs > 0 && Date.now() - createdAtMs <= 30000;
+        }
+
+        function subscribeReelCommentLikes(ref, button) {
+            if (!button) return;
+            if (!currentUser?.uid) {
+                button.textContent = '♡ 0';
+                button.onclick = () => toggleReelCommentLike(ref, button);
+                return;
+            }
+            let likesCount = 0;
+            let liked = false;
+            const update = () => {
+                button.textContent = `${liked ? '❤️' : '♡'} ${formatCommunityReelCount(likesCount)}`;
+                button.setAttribute('aria-pressed', String(liked));
+            };
+            const unsubscribeCount = ref.onSnapshot(snapshot => {
+                likesCount = Number(snapshot.data()?.likesCount) || 0;
+                update();
+            });
+            const unsubscribeOwn = ref.collection('likes').doc(currentUser.uid)
+                .onSnapshot(snapshot => {
+                    liked = snapshot.exists;
+                    update();
+                });
+            reelsViewerState?.commentReplyUnsubscribes.push(unsubscribeCount, unsubscribeOwn);
+            button.onclick = () => toggleReelCommentLike(ref, button);
+            update();
+        }
+
+        async function toggleReelCommentLike(ref, button) {
+            if (!currentUser?.uid) {
+                showToast('Sign in to like comments.', 'info');
+                openAuthModal('signin');
+                return;
+            }
+            if (button.dataset.requestPending === 'true') return;
+            button.dataset.requestPending = 'true';
+            const ownRef = ref.collection('likes').doc(currentUser.uid);
+            try {
+                await firebaseFirestore.runTransaction(async transaction => {
+                    const commentSnapshot = await transaction.get(ref);
+                    const ownSnapshot = await transaction.get(ownRef);
+                    const count = Number(commentSnapshot.data()?.likesCount) || 0;
+                    if (ownSnapshot.exists) {
+                        transaction.delete(ownRef);
+                        transaction.update(ref, { likesCount: Math.max(0, count - 1) });
+                    } else {
+                        transaction.set(ownRef, {
+                            uid: currentUser.uid,
+                            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                        });
+                        transaction.update(ref, { likesCount: count + 1 });
+                    }
+                });
+            } catch (error) {
+                console.error('Unable to update comment like.', error);
+                showToast('The comment like could not be saved.', 'error');
+            } finally {
+                button.dataset.requestPending = 'false';
+            }
+        }
+
+        function bindReelCommentActions(commentRef, comment, row) {
+            const replyButton = row.querySelector('[data-reel-comment-reply]');
+            const editButton = row.querySelector('[data-reel-comment-edit]');
+            const replyWrap = row.querySelector('[data-reel-reply-form-wrap]');
+            replyButton.onclick = () => {
+                replyWrap.classList.toggle('hidden');
+                if (!replyWrap.classList.contains('hidden') && !replyWrap.firstChild) {
+                    replyWrap.innerHTML = `
+                        <input maxlength="1000" placeholder="Reply to ${escapeHtml(comment.authorName || 'this comment')}…" aria-label="Reply to comment">
+                        <button type="button" class="rounded-full gold-gradient-bg px-3 text-[10px] font-black text-black">Send</button>`;
+                    const send = replyWrap.querySelector('button');
+                    const input = replyWrap.querySelector('input');
+                    send.onclick = () => postReelCommentReply(commentRef, input, send);
+                    input.onkeydown = event => {
+                        if (event.key === 'Enter') {
+                            event.preventDefault();
+                            postReelCommentReply(commentRef, input, send);
+                        }
+                    };
+                }
+                replyWrap.querySelector('input')?.focus();
+            };
+            if (editButton) {
+                window.setTimeout(() => {
+                    if (Date.now() - (Number(comment.createdAtMs) || 0) > 30000) editButton.remove();
+                }, Math.max(0, 30000 - (Date.now() - (Number(comment.createdAtMs) || 0))));
+                editButton.onclick = () => editReelComment(commentRef, comment, row, editButton);
+            }
+        }
+
+        function subscribeReelCommentReplies(commentRef, container) {
+            if (!container) return;
+            const unsubscribe = commentRef.collection('replies').orderBy('createdAt', 'asc')
+                .onSnapshot(snapshot => renderReelCommentReplies(commentRef, snapshot.docs, container));
+            reelsViewerState?.commentReplyUnsubscribes.push(unsubscribe);
+        }
+
+        function renderReelCommentReplies(commentRef, docs, container) {
+            container.replaceChildren();
+            docs.forEach(doc => {
+                const reply = doc.data();
+                const row = document.createElement('article');
+                row.className = 'mt-2 flex gap-2';
+                row.innerHTML = `
+                    <span class="grid h-6 w-6 flex-shrink-0 place-items-center rounded-full bg-darkBorder text-[9px] font-bold text-gold">${escapeHtml(String(reply.authorName || 'M').charAt(0))}</span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex justify-between gap-2"><strong class="truncate text-[10px] text-gold">${escapeHtml(reply.authorName || 'Member')}</strong><span class="text-[8px] text-gray-500">${escapeHtml(formatCommunityPostDate(reply.createdAt))}</span></div>
+                        <p class="mt-0.5 whitespace-pre-wrap break-words text-[11px] leading-4 text-gray-300">${escapeHtml(reply.text || '')}</p>
+                        <button type="button" class="mt-1 text-[10px] font-bold text-gray-400" data-reel-reply-like>♡ 0</button>
+                    </div>`;
+                container.appendChild(row);
+                subscribeReelCommentLikes(
+                    commentRef.collection('replies').doc(doc.id),
+                    row.querySelector('[data-reel-reply-like]')
+                );
+            });
+        }
+
+        async function postReelCommentReply(commentRef, input, submit) {
+            if (!currentUser?.uid) {
+                openAuthModal('signin');
+                return;
+            }
+            const text = String(input.value || '').trim();
+            if (!text || text.length > 1000) return;
+            submit.disabled = true;
+            try {
+                await commentRef.collection('replies').add({
+                    authorUid: currentUser.uid,
+                    authorName: String(currentUser.name || 'Marketplace member').slice(0, 120),
+                    text,
+                    likesCount: 0,
+                    createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+                    createdAtMs: Date.now()
+                });
+                input.value = '';
+            } catch (error) {
+                console.error('Unable to post Reel reply.', error);
+                showToast(error.message || 'Your reply could not be posted.', 'error');
+            } finally {
+                submit.disabled = false;
+            }
+        }
+
+        async function editReelComment(commentRef, comment, row, button) {
+            if (!isReelCommentEditable(comment) || comment.authorUid !== currentUser?.uid) {
+                button.remove();
+                return;
+            }
+            const current = row.querySelector('p');
+            const nextText = window.prompt('Edit your comment', comment.text || '');
+            if (nextText === null) return;
+            const text = nextText.trim();
+            if (!text || text.length > 1000) return;
+            try {
+                await commentRef.update({
+                    text,
+                    editedAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+            } catch (error) {
+                console.error('Unable to edit Reel comment.', error);
+                showToast('The comment could not be edited.', 'error');
+            }
+        }
+
+        async function postReelComment(event, postId, voiceOnly = false) {
             event.preventDefault();
             if (!currentUser || !firebaseAuth.currentUser) {
                 showToast('Sign in before commenting on a Reel.', 'info');
@@ -12053,18 +12573,32 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const form = event.currentTarget;
             const input = form.elements.comment;
             const text = input.value.trim();
-            if (!text || text.length > 1000) return;
+            const state = reelsViewerState;
+            if ((!text && !state?.commentVoiceBlob) || text.length > 1000) return;
+            if (voiceOnly && !state?.commentVoiceBlob) return;
             const submit = form.querySelector('button[type="submit"]');
             submit.disabled = true;
             try {
                 const reelRef = firebaseFirestore.collection('reels').doc(String(postId));
-                await reelRef.collection('comments').add({
+                const commentRef = reelRef.collection('comments').doc();
+                let voicePath = '';
+                if (state?.commentVoiceBlob) {
+                    voicePath = `reel-comment-voice/${postId}/${commentRef.id}/${currentUser.uid}/voice`;
+                    await firebaseStorage.ref(voicePath).put(state.commentVoiceBlob, {
+                        contentType: state.commentVoiceBlob.type || 'audio/webm'
+                    });
+                }
+                await commentRef.set({
                     authorUid: currentUser.uid,
                     authorName: String(currentUser.name || 'Marketplace member').slice(0, 120),
                     text,
-                    createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                    voicePath,
+                    likesCount: 0,
+                    createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+                    createdAtMs: Date.now()
                 });
                 input.value = '';
+                discardReelCommentVoice();
                 await reelRef.update({
                     commentsCount: firebase.firestore.FieldValue.increment(1)
                 });
@@ -12119,12 +12653,18 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const state = reelsViewerState;
             if (!state) return;
             stopAllReelsMedia(state);
+            discardReelCommentVoice();
+            state.commentReplyUnsubscribes?.forEach(unsubscribe => unsubscribe());
             reelsViewerState = null;
             clearTimeout(state.searchTimer);
             clearTimeout(state.tapTimer);
             state.scroller?.removeEventListener('scroll', state.onReelScroll);
             state.scroller?.removeEventListener('scrollend', state.onReelScrollEnd);
             state.commentsUnsubscribe?.();
+            reelLoveSubscriptions.forEach(subscription =>
+                subscription.unsubscribers?.forEach(unsubscribe => unsubscribe())
+            );
+            reelLoveSubscriptions.clear();
             state.observer?.disconnect();
             document.removeEventListener('keydown', state.onKeydown);
             state.viewer.remove();

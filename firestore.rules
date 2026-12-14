@@ -1504,12 +1504,27 @@ service cloud.firestore {
               'mediaUrl', 'mediaType', 'imageUrl'
             ]))
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-              'viewCount', 'commentsCount'
+              'viewCount', 'commentsCount', 'likesCount'
             ])
-            && request.resource.data.viewCount is number
-            && request.resource.data.viewCount >= 0
-            && request.resource.data.commentsCount is number
-            && request.resource.data.commentsCount >= 0)
+            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['viewCount'])
+              || (request.resource.data.viewCount is number
+                && request.resource.data.viewCount >= 0))
+            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['commentsCount'])
+              || (request.resource.data.commentsCount is number
+                && request.resource.data.commentsCount >= 0))
+            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['likesCount'])
+              || (request.resource.data.likesCount is int
+                && request.resource.data.likesCount >= 0
+                && ((!resource.data.keys().hasAny(['likesCount'])
+                    && request.resource.data.likesCount == 1
+                    && existsAfter(/databases/$(database)/documents/reels/$(reelId)/loves/$(request.auth.uid)))
+                  || (resource.data.keys().hasAny(['likesCount'])
+                    && ((request.resource.data.likesCount == resource.data.likesCount + 1
+                        && exists(/databases/$(database)/documents/reels/$(reelId)/loves/$(request.auth.uid)) == false
+                        && existsAfter(/databases/$(database)/documents/reels/$(reelId)/loves/$(request.auth.uid)))
+                      || (request.resource.data.likesCount == resource.data.likesCount - 1
+                        && exists(/databases/$(database)/documents/reels/$(reelId)/loves/$(request.auth.uid))
+                        && existsAfter(/databases/$(database)/documents/reels/$(reelId)/loves/$(request.auth.uid)) == false)))))))
         );
       allow delete: if signedIn()
         && (request.auth.uid == resource.data.authorId
@@ -1517,24 +1532,122 @@ service cloud.firestore {
           || request.auth.uid == resource.data.userId
           || request.auth.uid == resource.data.ownerUid);
 
+      match /loves/{loverUid} {
+        allow read: if signedIn() && loverUid == request.auth.uid;
+        allow create: if signedIn()
+          && loverUid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.createdAt == request.time;
+        allow update: if false;
+        allow delete: if signedIn() && loverUid == request.auth.uid;
+      }
+
       match /comments/{commentId} {
         allow read: if signedIn();
         allow create: if signedIn()
           && commentId.matches('^[A-Za-z0-9_-]{1,128}$')
           && request.resource.data.keys().hasOnly([
-            'authorUid', 'authorName', 'text', 'createdAt'
+            'authorUid', 'authorName', 'text', 'voicePath',
+            'likesCount', 'createdAt', 'createdAtMs'
           ])
           && request.resource.data.authorUid == request.auth.uid
           && request.resource.data.authorName is string
           && request.resource.data.authorName.size() > 0
           && request.resource.data.authorName.size() <= 120
           && request.resource.data.text is string
-          && request.resource.data.text.size() > 0
           && request.resource.data.text.size() <= 1000
-          && request.resource.data.createdAt == request.time;
-        allow update: if false;
+          && (request.resource.data.text.size() > 0
+            || request.resource.data.voicePath.size() > 0)
+          && request.resource.data.voicePath is string
+          && request.resource.data.voicePath.size() <= 512
+          && request.resource.data.likesCount == 0
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.createdAtMs is int;
+        allow update: if signedIn()
+          && (
+            (request.auth.uid == resource.data.authorUid
+              && request.time < resource.data.createdAt + duration.value(30, 's')
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                'text', 'editedAt'
+              ])
+              && request.resource.data.text is string
+              && request.resource.data.text.size() > 0
+              && request.resource.data.text.size() <= 1000
+              && request.resource.data.editedAt == request.time)
+            || (request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'likesCount'
+            ])
+              && request.resource.data.likesCount is int
+              && request.resource.data.likesCount >= 0
+              && (((!resource.data.keys().hasAny(['likesCount']))
+                  && request.resource.data.likesCount == 1
+                  && existsAfter(/databases/$(database)/documents/reels/$(reelId)/comments/$(commentId)/likes/$(request.auth.uid)))
+                || (resource.data.keys().hasAny(['likesCount'])
+                  && request.resource.data.likesCount == resource.data.likesCount + 1
+                  && !exists(/databases/$(database)/documents/reels/$(reelId)/comments/$(commentId)/likes/$(request.auth.uid))
+                  && existsAfter(/databases/$(database)/documents/reels/$(reelId)/comments/$(commentId)/likes/$(request.auth.uid)))
+                || (resource.data.keys().hasAny(['likesCount'])
+                  && request.resource.data.likesCount == resource.data.likesCount - 1
+                  && exists(/databases/$(database)/documents/reels/$(reelId)/comments/$(commentId)/likes/$(request.auth.uid))
+                  && !existsAfter(/databases/$(database)/documents/reels/$(reelId)/comments/$(commentId)/likes/$(request.auth.uid))))));
         allow delete: if signedIn()
           && request.auth.uid == resource.data.authorUid;
+
+        match /likes/{likerUid} {
+          allow read: if signedIn();
+          allow create: if signedIn()
+            && likerUid == request.auth.uid
+            && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+            && request.resource.data.uid == request.auth.uid
+            && request.resource.data.createdAt == request.time;
+          allow update: if false;
+          allow delete: if signedIn() && likerUid == request.auth.uid;
+        }
+
+        match /replies/{replyId} {
+          allow read: if signedIn();
+          allow create: if signedIn()
+            && replyId.matches('^[A-Za-z0-9_-]{1,128}$')
+            && request.resource.data.keys().hasOnly([
+              'authorUid', 'authorName', 'text', 'likesCount',
+              'createdAt', 'createdAtMs'
+            ])
+            && request.resource.data.authorUid == request.auth.uid
+            && request.resource.data.authorName is string
+            && request.resource.data.authorName.size() > 0
+            && request.resource.data.authorName.size() <= 120
+            && request.resource.data.text is string
+            && request.resource.data.text.size() > 0
+            && request.resource.data.text.size() <= 1000
+            && request.resource.data.likesCount == 0
+            && request.resource.data.createdAt == request.time
+            && request.resource.data.createdAtMs is int;
+          allow update: if signedIn()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'likesCount'
+            ])
+            && request.resource.data.likesCount is int
+            && request.resource.data.likesCount >= 0
+            && ((request.resource.data.likesCount == resource.data.likesCount + 1
+                && !exists(/databases/$(database)/documents/reels/$(reelId)/comments/$(commentId)/replies/$(replyId)/likes/$(request.auth.uid))
+                && existsAfter(/databases/$(database)/documents/reels/$(reelId)/comments/$(commentId)/replies/$(replyId)/likes/$(request.auth.uid)))
+              || (request.resource.data.likesCount == resource.data.likesCount - 1
+                && exists(/databases/$(database)/documents/reels/$(reelId)/comments/$(commentId)/replies/$(replyId)/likes/$(request.auth.uid))
+                && !existsAfter(/databases/$(database)/documents/reels/$(reelId)/comments/$(commentId)/replies/$(replyId)/likes/$(request.auth.uid))));
+          allow delete: if signedIn() && request.auth.uid == resource.data.authorUid;
+
+          match /likes/{likerUid} {
+            allow read: if signedIn();
+            allow create: if signedIn()
+              && likerUid == request.auth.uid
+              && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+              && request.resource.data.uid == request.auth.uid
+              && request.resource.data.createdAt == request.time;
+            allow update: if false;
+            allow delete: if signedIn() && likerUid == request.auth.uid;
+          }
+        }
       }
     }
 
