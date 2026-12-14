@@ -4183,6 +4183,11 @@
         let musicCropperPreviewing = false;
         let editorVideoTrimState = { videoStartSec: 0, videoEndSec: 0 };
         const musicVideoSync = new WeakMap();
+        window.__geReelsAudioRegistry = window.__geReelsAudioRegistry instanceof Set
+            ? window.__geReelsAudioRegistry
+            : new Set();
+        window.__geReelsAudio = window.__geReelsAudio || new Audio();
+        window.__geReelsAudioRegistry.add(window.__geReelsAudio);
         const musicPickerSources = new Map();
         const MAX_PROFILE_PHOTO_BYTES = 5 * 1024 * 1024;
         let searchQuery = '';
@@ -11142,6 +11147,85 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             }
         }
 
+        function stopAllReelsMedia(state = reelsViewerState) {
+            if (state) {
+                state.activationGeneration = (Number(state.activationGeneration) || 0) + 1;
+                clearTimeout(state.activationTimer);
+                state.activationTimer = 0;
+            }
+            window.__geReelsAudioRegistry?.forEach(audio => {
+                try {
+                    audio.pause();
+                    audio.currentTime = 0;
+                    audio.muted = true;
+                    audio.removeAttribute('src');
+                    audio.load();
+                } catch (error) {}
+            });
+            const viewer = state?.viewer || document.getElementById('communityReelsViewer');
+            viewer?.querySelectorAll('audio, video').forEach(media => {
+                try {
+                    media.pause();
+                    media.currentTime = 0;
+                    media.muted = true;
+                    if (media.tagName === 'VIDEO') {
+                        musicVideoSync.get(media)?.destroy?.();
+                        musicVideoSync.delete(media);
+                    }
+                    if (media.tagName === 'AUDIO') media.removeAttribute('src');
+                    else media.removeAttribute('src');
+                    media.load();
+                } catch (error) {}
+            });
+            viewer?.querySelectorAll('.community-reels-slide').forEach(slide => {
+                stopMusicPlayer(slide.__reelMusicAudio);
+                slide.__reelMusicAudio = null;
+            });
+            viewer?.querySelectorAll('iframe').forEach(frame => {
+                sendYouTubeCommand(frame, 'pauseVideo');
+                frame.removeAttribute('src');
+                frame.dataset.playing = 'false';
+            });
+            if (state) {
+                state.activeVideo = null;
+                state.activeFrame = null;
+            }
+        }
+
+        function reelsViewerIsActive(state, reelId) {
+            const viewer = state?.viewer;
+            return Boolean(
+                viewer &&
+                viewer.isConnected &&
+                document.visibilityState === 'visible' &&
+                reelsViewerState === state &&
+                state.activeReelId === String(reelId || '') &&
+                viewer.getClientRects().length
+            );
+        }
+
+        function scheduleCenteredReelActivation(delay = 120) {
+            const state = reelsViewerState;
+            if (!state) return;
+            clearTimeout(state.activationTimer);
+            state.activationTimer = window.setTimeout(() => {
+                state.activationTimer = 0;
+                activateCenteredReel();
+            }, delay);
+        }
+
+        async function playActiveReelAudio(audio, state, reelId, generation) {
+            if (!audio || !reelsViewerIsActive(state, reelId) ||
+                generation !== state.activationGeneration) return;
+            try {
+                await audio.play();
+            } catch (error) {
+                if (error?.name !== 'AbortError') {
+                    console.warn('Reel soundtrack needs another tap to play.', error);
+                }
+            }
+        }
+
         function openReelsViewer(reelId = '', category = 'All', searchQuery = '') {
             if (!reelsViewerState) {
                 reelsReturnState = {
@@ -11207,6 +11291,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 reels,
                 searchTimer: 0,
                 tapTimer: 0,
+                activationTimer: 0,
+                activationGeneration: 0,
                 bodyOverflow: document.body.style.overflow,
                 onKeydown: event => {
                     if (event.key === 'Escape') closeReelsViewer();
@@ -11216,6 +11302,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             state.commentsUnsubscribe = null;
             state.commentReelId = '';
             document.body.style.overflow = 'hidden';
+            state.onReelScroll = () => {
+                stopAllReelsMedia(state);
+                state.activeReelId = '';
+                scheduleCenteredReelActivation(120);
+            };
+            state.onReelScrollEnd = () => scheduleCenteredReelActivation(0);
+            scroller.addEventListener('scroll', state.onReelScroll, { passive: true });
+            scroller.addEventListener('scrollend', state.onReelScrollEnd, { passive: true });
             const commentsDrawer = document.createElement('section');
             commentsDrawer.className = 'community-reels-comments';
             commentsDrawer.id = 'communityReelsComments';
@@ -11265,7 +11359,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 entries.forEach(entry => {
                     ratios.set(entry.target, entry.intersectionRatio);
                 });
-                activateCenteredReel();
+                scheduleCenteredReelActivation(120);
             }, {
                 root: scroller,
                 threshold: [0, .35, .6, .85, 1]
@@ -11275,7 +11369,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             );
             requestAnimationFrame(() => {
                 scroller.scrollTop = startIndex * scroller.clientHeight;
-                requestAnimationFrame(activateCenteredReel);
+                requestAnimationFrame(() => scheduleCenteredReelActivation(0));
             });
             loadFirestoreReels();
             loadCommunityAuthorPhotos();
@@ -11340,18 +11434,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             state.observer?.disconnect();
             state.ratios.clear();
             clearTimeout(state.tapTimer);
-            state.activeVideo = null;
-            state.activeFrame = null;
-            state.viewer.querySelectorAll('video').forEach(video => {
-                video.pause();
-                musicVideoSync.get(video)?.destroy?.();
-                video.removeAttribute('src');
-                video.load();
-            });
-            state.viewer.querySelectorAll('iframe').forEach(frame => {
-                frame.removeAttribute('src');
-                frame.dataset.playing = 'false';
-            });
+            stopAllReelsMedia(state);
+            state.activeReelId = '';
             state.reels = reels;
             if (!reels.length) {
                 state.scroller.innerHTML = `<section class="community-reels-slide"><div class="px-8 text-center"><span class="block text-5xl">🔎</span><h3 class="mt-4 text-base font-extrabold text-white">No matching Reels found</h3><p class="mt-2 text-xs text-gray-400">Try another phrase or return to all Reels.</p><button type="button" onclick="clearReelsViewerSearch()" class="mt-4 rounded-full gold-gradient-bg px-5 py-3 text-xs font-black text-black">Clear search</button></div></section>`;
@@ -11362,7 +11446,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             bindCommunityReelInteractions(state.viewer, reels);
             state.observer = new IntersectionObserver(entries => {
                 entries.forEach(entry => state.ratios.set(entry.target, entry.intersectionRatio));
-                activateCenteredReel();
+                scheduleCenteredReelActivation(120);
             }, {
                 root: state.scroller,
                 threshold: [0, .35, .6, .85, 1]
@@ -11371,7 +11455,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 state.observer.observe(slide)
             );
             state.scroller.scrollTop = 0;
-            requestAnimationFrame(activateCenteredReel);
+            requestAnimationFrame(() => scheduleCenteredReelActivation(0));
             if (focusQuery) {
                 const input = state.viewer.querySelector('[name="reelsSearch"]');
                 if (input && document.activeElement !== input) input.focus();
@@ -11568,7 +11652,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const video = media;
             if (!video.src) {
                 video.src = video.dataset.reelVideoSrc;
-                bindVideoMusicSync(video, post.musicTrack);
+                bindVideoMusicSync(video, post.musicTrack, {
+                    reels: true,
+                    reelId: post.id
+                });
             }
             if (video.paused) video.play().catch(() =>
                 slide.querySelector('[data-reels-retry]')?.classList.add('is-visible')
@@ -11618,8 +11705,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 || [...state.viewer.querySelectorAll('.community-reels-slide')]
                     .sort((left, right) => Math.abs(left.getBoundingClientRect().top) -
                         Math.abs(right.getBoundingClientRect().top))[0];
+            stopAllReelsMedia(state);
             state.activeReelId = centered?.dataset.reelId || '';
-            stopInactiveReelMedia(state, state.activeReelId);
+            const activationGeneration = state.activationGeneration;
             state.viewer.querySelectorAll('.community-reels-slide').forEach(slide => {
                 const video = slide.querySelector('.community-reels-video');
                 const image = slide.querySelector('.community-reels-viewer-image');
@@ -11628,16 +11716,19 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     String(item.id) === slide.dataset.reelId);
                 const active = slide === centered;
                 if (active && image && post?.musicTrack?.url) {
-                    let trackAudio = slide.__reelMusicAudio;
-                    if (!trackAudio) {
-                        trackAudio = isSynthMusicUrl(post.musicTrack.url)
-                            ? createSynthMusicPlayer(post.musicTrack.url.slice('synth:'.length))
-                            : new Audio(post.musicTrack.url);
-                        slide.__reelMusicAudio = trackAudio;
-                    }
+                    const trackAudio = isSynthMusicUrl(post.musicTrack.url)
+                        ? createSynthMusicPlayer(post.musicTrack.url.slice('synth:'.length))
+                        : window.__geReelsAudio;
+                    slide.__reelMusicAudio = trackAudio;
+                    if (!isSynthMusicUrl(post.musicTrack.url)) trackAudio.src = post.musicTrack.url;
                     trackAudio.muted = state.muted;
                     trackAudio.loop = true;
-                    trackAudio.play().catch(() => {});
+                    playActiveReelAudio(
+                        trackAudio,
+                        state,
+                        slide.dataset.reelId,
+                        activationGeneration
+                    );
                 }
                 if (active && !video && !frame) {
                     state.activeVideo = null;
@@ -11676,11 +11767,15 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     }
                     return;
                 }
-                    if (!video.src) video.src = video.dataset.reelVideoSrc;
+                if (!video.src) video.src = video.dataset.reelVideoSrc;
                 video.muted = state.muted || post?.musicTrack?.muteOriginalAudio === true;
                 const activeChanged = state.activeVideo !== video;
                 if (post?.musicTrack && activeChanged) {
-                    bindVideoMusicSync(video, post.musicTrack);
+                    bindVideoMusicSync(video, post.musicTrack, {
+                        reels: true,
+                        reelId: slide.dataset.reelId,
+                        activationGeneration
+                    });
                 }
                 const syncedAudio = musicVideoSync.get(video)?.audio;
                 if (syncedAudio) syncedAudio.muted = state.muted;
@@ -11689,38 +11784,6 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 if (video.paused) video.play().catch(() =>
                     slide.querySelector('[data-reels-retry]')?.classList.add('is-visible')
                 );
-            });
-        }
-
-        function stopInactiveReelMedia(state, activeReelId = '') {
-            if (!state?.viewer) return;
-            state.viewer.querySelectorAll('.community-reels-slide').forEach(slide => {
-                if (slide.dataset.reelId === activeReelId) return;
-                slide.querySelectorAll('video').forEach(video => {
-                    video.pause();
-                    try { video.currentTime = 0; } catch (error) {}
-                    musicVideoSync.get(video)?.destroy?.();
-                    musicVideoSync.delete(video);
-                    video.muted = true;
-                    video.removeAttribute('src');
-                    video.load();
-                });
-                slide.querySelectorAll('audio').forEach(audio => {
-                    audio.pause();
-                    try { audio.currentTime = 0; } catch (error) {}
-                    audio.muted = true;
-                });
-                if (slide.__reelMusicAudio) {
-                    slide.__reelMusicAudio.pause();
-                    try { slide.__reelMusicAudio.currentTime = 0; } catch (error) {}
-                    slide.__reelMusicAudio.muted = true;
-                    slide.__reelMusicAudio = null;
-                }
-                slide.querySelectorAll('iframe').forEach(frame => {
-                    sendYouTubeCommand(frame, 'pauseVideo');
-                    frame.removeAttribute('src');
-                    frame.dataset.playing = 'false';
-                });
             });
         }
 
@@ -11804,6 +11867,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 showToast('This Reel creator profile is unavailable.', 'info');
                 return;
             }
+            stopAllReelsMedia();
             closeReelsViewer();
             openAccountPage('profile');
             openMemberProfile(uid);
@@ -12054,25 +12118,15 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         function closeReelsViewer() {
             const state = reelsViewerState;
             if (!state) return;
+            stopAllReelsMedia(state);
             reelsViewerState = null;
             clearTimeout(state.searchTimer);
             clearTimeout(state.tapTimer);
+            state.scroller?.removeEventListener('scroll', state.onReelScroll);
+            state.scroller?.removeEventListener('scrollend', state.onReelScrollEnd);
             state.commentsUnsubscribe?.();
             state.observer?.disconnect();
             document.removeEventListener('keydown', state.onKeydown);
-            stopInactiveReelMedia(state);
-            state.viewer.querySelectorAll('video').forEach(video => {
-                video.pause();
-                try { video.currentTime = 0; } catch (error) {}
-                musicVideoSync.get(video)?.destroy?.();
-                musicVideoSync.delete(video);
-                video.removeAttribute('src');
-                video.load();
-            });
-            state.viewer.querySelectorAll('iframe').forEach(frame => {
-                frame.removeAttribute('src');
-                frame.dataset.playing = 'false';
-            });
             state.viewer.remove();
             document.body.style.overflow = state.bodyOverflow;
             const returnState = reelsReturnState;
@@ -12089,6 +12143,25 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 });
             }
         }
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden' && reelsViewerState) {
+                stopAllReelsMedia();
+                reelsViewerState.activeReelId = '';
+            }
+        });
+        window.addEventListener('pagehide', () => stopAllReelsMedia());
+        window.addEventListener('popstate', () => stopAllReelsMedia());
+        window.addEventListener('hashchange', () => stopAllReelsMedia());
+        document.addEventListener('click', event => {
+            const state = reelsViewerState;
+            if (state?.viewer &&
+                event.target instanceof Node &&
+                !state.viewer.contains(event.target)) {
+                stopAllReelsMedia(state);
+                state.activeReelId = '';
+            }
+        }, true);
 
         function togglePostMenu(postId, forceOpen = null) {
             const menu = document.querySelector(`[data-post-menu="${CSS.escape(postId)}"]`);
@@ -14475,7 +14548,13 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             musicVideoSync.get(video)?.destroy?.();
             let audio = isSynthMusicUrl(track.url)
                 ? createSynthMusicPlayer(track.url.slice('synth:'.length))
-                : new Audio(track.url);
+                : options.reels
+                    ? window.__geReelsAudio
+                    : new Audio(track.url);
+            if (options.reels && !isSynthMusicUrl(track.url)) {
+                window.__geReelsAudioRegistry.add(audio);
+                audio.src = track.url;
+            }
             const start = Math.max(0, Number(track.clipStartSec) || 0);
             const videoStart = Math.max(0, Number(track.videoStartSec) || 0);
             const videoEnd = Number(track.videoEndSec);
@@ -14484,6 +14563,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const hasVideoEnd = Number.isFinite(videoEnd) && videoEnd > videoStart;
             let starting = false;
             let active = true;
+            const isCurrentReelBinding = () => !options.reels || reelsViewerIsActive(
+                reelsViewerState,
+                options.reelId
+            ) && (!Number.isFinite(Number(options.activationGeneration)) ||
+                Number(options.activationGeneration) === reelsViewerState?.activationGeneration);
 
             const seekAudioToVideo = () => {
                 if (audio.currentTime === undefined) return;
@@ -14494,7 +14578,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 try { audio.currentTime = start + offset; } catch (error) {}
             };
             const playAudio = async () => {
-                if (!active || video.paused || video.ended || starting) return;
+                if (!active || video.paused || video.ended || starting ||
+                    !isCurrentReelBinding()) return;
                 try {
                     starting = true;
                     if (audio.currentTime === undefined) {
@@ -14503,14 +14588,20 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         seekAudioToVideo();
                         await audio.play();
                     }
+                    if (!isCurrentReelBinding() && audio !== window.__geReelsAudio) {
+                        stopMusicPlayer(audio);
+                    }
                 } catch (error) {
-                    console.warn('Synced soundtrack needs another tap to play.', error);
+                    if (error?.name !== 'AbortError') {
+                        console.warn('Synced soundtrack needs another tap to play.', error);
+                    }
                 } finally {
                     starting = false;
                 }
             };
             const loop = () => {
-                if (!active || video.paused || video.ended || audio.currentTime === undefined) return;
+                if (!active || video.paused || video.ended || audio.currentTime === undefined ||
+                    !isCurrentReelBinding()) return;
                 if (hasEnd && audio.currentTime >= end) {
                     audio.currentTime = start;
                     audio.play().catch(() => {});
@@ -14544,21 +14635,24 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             video.addEventListener('ended', onEnded);
             video.addEventListener('seeking', onSeeking);
             video.addEventListener('timeupdate', onTimeUpdate);
-            audio.addEventListener?.('timeupdate', loop);
-            audio.addEventListener?.('ended', () => {
-                if (!active || video.paused || video.ended) return;
+            const onAudioEnded = () => {
+                if (!active || video.paused || video.ended || !isCurrentReelBinding()) return;
                 seekAudioToVideo();
                 audio.play().catch(() => {});
-            });
+            };
+            audio.addEventListener?.('timeupdate', loop);
+            audio.addEventListener?.('ended', onAudioEnded);
             const destroy = () => {
                 active = false;
                 audio.pause();
+                audio.removeEventListener?.('timeupdate', loop);
+                audio.removeEventListener?.('ended', onAudioEnded);
                 video.removeEventListener('play', onPlay);
                 video.removeEventListener('pause', onPause);
                 video.removeEventListener('ended', onEnded);
                 video.removeEventListener('seeking', onSeeking);
                 video.removeEventListener('timeupdate', onTimeUpdate);
-                audio = null;
+                if (!options.reels || audio !== window.__geReelsAudio) audio = null;
             };
             musicVideoSync.set(video, { destroy, audio, track });
             if (!video.paused) playAudio();
