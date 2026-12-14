@@ -1168,6 +1168,62 @@
             min-width: 0;
             width: 100%;
         }
+        #chatPage.chat-conversation-open #chatThreadPane {
+            display: flex;
+            min-height: 0;
+            height: calc(100dvh - 86px);
+            max-height: calc(100dvh - 86px);
+            overflow: hidden;
+        }
+        #chatPage.chat-conversation-open #chatThreadPane > header,
+        #chatPage.chat-conversation-open #chatEscrowWarning,
+        #chatPage.chat-conversation-open #chatProductStatus,
+        #chatPage.chat-conversation-open #chatPendingFiles,
+        #chatPage.chat-conversation-open #chatEmojiPanel,
+        #chatPage.chat-conversation-open #chatComposer {
+            flex: 0 0 auto;
+        }
+        #chatPage.chat-conversation-open #chatThreadPane > header,
+        #chatPage.chat-conversation-open #chatEscrowWarning,
+        #chatPage.chat-conversation-open #chatProductStatus {
+            position: sticky;
+            top: 0;
+            z-index: 20;
+            background-color: #131b2e;
+        }
+        #chatPage.chat-conversation-open #chatEscrowWarning {
+            top: 65px;
+        }
+        #chatPage.chat-conversation-open #chatProductStatus {
+            top: var(--chat-product-status-top, 65px);
+        }
+        #chatPage.chat-conversation-open #chatMessages {
+            min-height: 0;
+            flex: 1 1 auto;
+            overflow-x: hidden;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            scroll-behavior: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+        #chatPage.chat-conversation-open #chatComposer {
+            position: relative;
+            z-index: 10;
+            background: #131b2e;
+        }
+        @media (max-width: 767px) {
+            #chatPage.chat-conversation-open #chatThreadPane {
+                height: calc(100dvh - 86px);
+                max-height: calc(100dvh - 86px);
+                min-height: 0;
+            }
+            #chatPage.chat-conversation-open #chatLayoutSection,
+            #chatPage.chat-conversation-open #chatLayoutGrid {
+                height: calc(100dvh - 86px);
+                min-height: 0;
+                overflow: hidden;
+            }
+        }
         #chatPage #chatConversationList,
         #chatPage #chatContactsList {
             overscroll-behavior: contain;
@@ -16141,6 +16197,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (chatData.productId) subscribeToGoldenChatProduct(chatData.productId);
             const messages = document.getElementById('chatMessages');
             messages.textContent = 'Loading secure conversation…';
+            scrollGoldenChatToBottom(messages);
             const chatUid = currentUser.uid;
             goldenChatCallHistoryUnsubscribe = goldenCalls.watchHistory(chatId, chatUid, docs => {
                 if (activeGoldenChatId !== chatId || currentUser?.uid !== chatUid) return;
@@ -16160,7 +16217,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 .onSnapshot(snapshot => {
                     if (activeGoldenChatId !== chatId) return;
                     goldenChatMessageSnapshot = snapshot;
-                    renderGoldenChatMessages(snapshot, chatId);
+                    renderGoldenChatMessages(snapshot, chatId).finally(() => {
+                        scrollGoldenChatToBottom(messages);
+                        window.setTimeout(() => {
+                            if (activeGoldenChatId === chatId) {
+                                scrollGoldenChatToBottom(messages);
+                            }
+                        }, 80);
+                    });
                 }, error => {
                     console.error('Unable to load Golden Chat messages.', error);
                     messages.textContent = 'Messages could not load. Check your connection and Firestore rules.';
@@ -16172,6 +16236,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     block: 'start'
                 }));
             }
+            requestAnimationFrame(() => {
+                scrollGoldenChatToBottom(messages);
+                requestAnimationFrame(() => scrollGoldenChatToBottom(messages));
+            });
         }
 
         function renderGoldenChatListFromCurrent() {
@@ -16446,12 +16514,16 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                                     video.muted = true;
                                     video.playsInline = true;
                                     video.className = 'h-full w-full object-cover';
+                                    video.addEventListener('loadedmetadata', () =>
+                                        scrollGoldenChatToBottom(container), { once: true });
                                     preview.replaceChildren(video);
                                 } else {
                                     const image = document.createElement('img');
                                     image.src = url;
                                     image.alt = '';
                                     image.className = 'h-full w-full object-cover';
+                                    image.addEventListener('load', () =>
+                                        scrollGoldenChatToBottom(container), { once: true });
                                     preview.replaceChildren(image);
                                 }
                             }).catch(() => {});
