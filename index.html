@@ -1384,22 +1384,25 @@
         }
         @media (max-width: 640px) {
             body:has(#chatPage:not(.hidden)) {
+                min-height: 100dvh;
                 justify-content: flex-start;
                 margin: 0;
-                padding: 0;
+                padding: 0 0 env(safe-area-inset-bottom, 0px);
                 width: 100vw;
                 overflow-x: hidden;
             }
             #chatPage {
                 position: relative;
                 inset: auto;
-                flex: 0 0 auto;
+                display: flex !important;
+                flex: 1 1 auto;
+                flex-direction: column;
                 width: 100vw !important;
                 max-width: 100vw !important;
-                height: calc(100dvh - 185px);
-                min-height: 68dvh;
+                height: auto;
+                min-height: calc(100dvh - 71px);
                 margin: 0 !important;
-                padding: 0 !important;
+                padding: 0 0 env(safe-area-inset-bottom, 0px) !important;
                 border: 0;
                 border-radius: 0;
             }
@@ -1415,14 +1418,23 @@
                 border-radius: 0;
             }
             #chatPage #chatLayoutSection {
+                display: flex;
+                flex: 1 1 auto;
+                flex-direction: column;
                 height: 100%;
-                min-height: 68dvh;
+                min-height: 0;
                 border-left: 0;
                 border-right: 0;
                 overflow: hidden;
             }
             #chatPage #chatLayoutGrid {
+                flex: 1 1 auto;
                 height: 100%;
+                min-height: 0;
+            }
+            #chatPage:not(.chat-conversation-open) #chatSidebar,
+            #chatPage:not(.chat-conversation-open) #chatConversationSection {
+                flex: 1 1 auto;
                 min-height: 0;
             }
             #chatPage.chat-conversation-open #chatSidebar {
