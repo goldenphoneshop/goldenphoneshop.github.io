@@ -2683,6 +2683,80 @@
         body:has(> main#communityPostsPage:not(.hidden)) > #marketplaceFooter {
             display: none !important;
         }
+        body:has(> main#communityPostsPage:not(.hidden)) > #communityPostsPage {
+            display: flex !important;
+            min-height: 100dvh;
+            flex: 1 0 auto;
+            flex-direction: column;
+            margin-bottom: 0;
+            padding-bottom: env(safe-area-inset-bottom, 0px);
+        }
+        #communityPostsPage > #communityFeedSection {
+            flex: 1 0 auto;
+            margin-bottom: 0;
+        }
+        #communityPostGrid {
+            gap: .65rem;
+        }
+        #communityPostGrid > article {
+            padding: .65rem;
+            border-radius: .85rem;
+        }
+        #communityPostGrid > article > div:first-child {
+            margin-bottom: .45rem;
+            gap: .35rem;
+        }
+        #communityPostGrid > article > div:first-child [data-story-profile-uid] {
+            width: 32px;
+            height: 32px;
+        }
+        #communityPostGrid [data-published-post-collage] {
+            max-height: 240px !important;
+            border-radius: 9px !important;
+        }
+        #communityPostGrid [data-published-post-collage] > .published-post-media-tile {
+            max-height: 240px !important;
+        }
+        #communityPostGrid [data-published-post-collage]:has(> .published-post-media-tile:only-child) {
+            height: 240px !important;
+        }
+        #communityPostGrid [data-published-post-collage] img,
+        #communityPostGrid [data-published-post-collage] video {
+            width: 100% !important;
+            height: 100% !important;
+            object-fit: cover !important;
+        }
+        #communityPostGrid > article > p {
+            margin-top: .45rem;
+            font-size: 12px;
+            line-height: 1.35;
+        }
+        #communityPostGrid > article > div.border-t {
+            margin-top: .5rem;
+            gap: .35rem;
+            padding-top: .5rem;
+        }
+        #communityPostGrid > article > div.border-t > button {
+            padding: .3rem .55rem;
+            font-size: 9px;
+            line-height: 1.25;
+        }
+        @media (max-width: 640px) {
+            #communityPostsPage {
+                padding-right: .55rem;
+                padding-left: .55rem;
+            }
+            #communityPostGrid > article {
+                padding: .55rem;
+            }
+            #communityPostGrid [data-published-post-collage],
+            #communityPostGrid [data-published-post-collage] > .published-post-media-tile {
+                max-height: 220px !important;
+            }
+            #communityPostGrid [data-published-post-collage]:has(> .published-post-media-tile:only-child) {
+                height: 220px !important;
+            }
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col justify-between antialiased">
@@ -2947,7 +3021,6 @@
                     <h2 class="flex items-center gap-2 text-lg font-bold text-white">
                         <i class="fa-solid fa-photo-film text-gold"></i> Community posts
                     </h2>
-                    <p class="mt-1 text-xs text-gray-400">Share short videos and photos, and reshare posts from other members.</p>
                 </div>
                 <div class="flex flex-wrap items-center justify-end gap-2">
                     <button type="button" onclick="openMemberSearch()" class="rounded-xl border border-gold/40 bg-gold/10 px-4 py-2.5 text-xs font-bold text-gold hover:bg-gold/20">
