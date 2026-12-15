@@ -2511,6 +2511,73 @@
             min-height: 0 !important;
             margin-bottom: 0 !important;
         }
+        #sideMenu nav > div.space-y-2 > :is(button, a) {
+            background-color: transparent !important;
+            color: #e5e7eb !important;
+        }
+        #sideMenu nav > div.space-y-2 > :is(button, a) > i,
+        #sideMenu nav > div.space-y-2 > :is(button, a) > span:first-child {
+            color: inherit !important;
+        }
+        body:has(#marketplaceMain:not(.hidden)):not(:has(
+            #communityPostsPage:not(.hidden),
+            #recentlyViewedPage:not(.hidden),
+            #chatPage:not(.hidden),
+            #communityGroupsPage:not(.hidden),
+            #accountPage:not(.hidden),
+            #quickReelModal:not(.hidden),
+            #cartModal:not(.hidden),
+            #inAppNotificationsModal:not(.hidden),
+            #goldenCoinUtilitiesModal:not(.hidden),
+            #quizStoreModal:not(.hidden),
+            #guidanceModal:not(.hidden),
+            #geWalletModal:not([hidden])
+        )) #sideMenu [onclick="showMarketplacePage()"],
+        body:has(#communityPostsPage:not(.hidden)) #sideMenu [onclick="openCommunityPostsPage()"],
+        body:has(#communityGroupsPage:not(.hidden)) #sideMenu [onclick="openCommunityPostsPage()"],
+        body:has(#quickReelModal:not(.hidden)) #sideMenu [onclick="toggleSideMenu(false); openReelsViewer()"],
+        body:has(#recentlyViewedPage:not(.hidden)) #sideMenu [onclick="openRecentlyViewedPage()"],
+        body:has(#chatPage:not(.hidden)) #sideMenu [onclick="openChatPage()"],
+        body:has(#accountPage:not(.hidden)):not(:has(#appSettingsSection:not(.hidden))) #sideMenu [onclick="openAccountPage('profile')"],
+        body:has(#appSettingsSection:not(.hidden)) #sideMenu [onclick="openAccountPage('app')"],
+        body:has(#cartModal:not(.hidden)) #sideMenu #sideMenuCartButton,
+        body:has(#inAppNotificationsModal:not(.hidden)) #sideMenu [onclick="toggleSideMenu(false); openNotificationsModal()"],
+        body:has(#goldenCoinUtilitiesModal:not(.hidden)) #sideMenu [onclick="toggleSideMenu(false); openGoldenCoinUtilities()"],
+        body:has(#quizStoreModal:not(.hidden)) #sideMenu [onclick="toggleSideMenu(false); openQuizStore()"],
+        body:has(#guidanceModal:not(.hidden)) #sideMenu [onclick="toggleSideMenu(false); openGuidanceModal()"],
+        body:has(#geWalletModal:not([hidden])) #sideMenu [onclick="toggleSideMenu(false); openGoldenWallet()"] {
+            background-color: rgba(234, 179, 8, .14) !important;
+            color: #f9fafb !important;
+        }
+        body:has(#marketplaceMain:not(.hidden)):not(:has(
+            #communityPostsPage:not(.hidden),
+            #recentlyViewedPage:not(.hidden),
+            #chatPage:not(.hidden),
+            #communityGroupsPage:not(.hidden),
+            #accountPage:not(.hidden),
+            #quickReelModal:not(.hidden),
+            #cartModal:not(.hidden),
+            #inAppNotificationsModal:not(.hidden),
+            #goldenCoinUtilitiesModal:not(.hidden),
+            #quizStoreModal:not(.hidden),
+            #guidanceModal:not(.hidden),
+            #geWalletModal:not([hidden])
+        )) #sideMenu [onclick="showMarketplacePage()"] > i,
+        body:has(#communityPostsPage:not(.hidden)) #sideMenu [onclick="openCommunityPostsPage()"] > i,
+        body:has(#communityGroupsPage:not(.hidden)) #sideMenu [onclick="openCommunityPostsPage()"] > i,
+        body:has(#quickReelModal:not(.hidden)) #sideMenu [onclick="toggleSideMenu(false); openReelsViewer()"] > span:first-child,
+        body:has(#recentlyViewedPage:not(.hidden)) #sideMenu [onclick="openRecentlyViewedPage()"] > i,
+        body:has(#chatPage:not(.hidden)) #sideMenu [onclick="openChatPage()"] > i,
+        body:has(#accountPage:not(.hidden)):not(:has(#appSettingsSection:not(.hidden))) #sideMenu [onclick="openAccountPage('profile')"] > i,
+        body:has(#appSettingsSection:not(.hidden)) #sideMenu [onclick="openAccountPage('app')"] > i,
+        body:has(#cartModal:not(.hidden)) #sideMenu #sideMenuCartButton > i,
+        body:has(#inAppNotificationsModal:not(.hidden)) #sideMenu [onclick="toggleSideMenu(false); openNotificationsModal()"] > i,
+        body:has(#goldenCoinUtilitiesModal:not(.hidden)) #sideMenu [onclick="toggleSideMenu(false); openGoldenCoinUtilities()"] > i,
+        body:has(#quizStoreModal:not(.hidden)) #sideMenu [onclick="toggleSideMenu(false); openQuizStore()"] > i,
+        body:has(#guidanceModal:not(.hidden)) #sideMenu [onclick="toggleSideMenu(false); openGuidanceModal()"] > i,
+        body:has(#geWalletModal:not([hidden])) #sideMenu [onclick="toggleSideMenu(false); openGoldenWallet()"] > i {
+            color: #facc15 !important;
+        }
         body:has(
             > #cartModal:not(.hidden),
             > #inAppNotificationsModal:not(.hidden),
