@@ -3093,7 +3093,7 @@
                         </button>
                     </div>
                     <div id="chatConversationList" class="max-h-[55vh] space-y-1 overflow-y-auto px-2 pb-3" aria-live="polite">
-                        <p class="p-3 text-[10px] text-gray-500">Your conversations will appear here.</p>
+                        <p class="flex items-center gap-2 p-3 text-[10px] text-gray-400"><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i><span>Loading conversations…</span></p>
                     </div>
                     </div>
                     <section id="chatContactsModal" class="hidden min-h-0 flex-1 flex-col overflow-hidden" aria-labelledby="chatContactsHeading">
@@ -5410,6 +5410,8 @@
         });
         let activeGoldenChatLatestMessageId = null;
         let goldenChatListUnsubscribe = null;
+        let goldenChatListSnapshot = null;
+        let goldenChatListSnapshotUid = null;
         let goldenChatUnreadUnsubscribe = null;
         let goldenChatMessagesUnsubscribe = null;
         let goldenChatCallHistoryUnsubscribe = null;
@@ -5423,6 +5425,7 @@
         let goldenChatUnreadListenerUid = null;
         const goldenChatReadRequests = new Map();
         let goldenChatContacts = { followers: [], following: [] };
+        let goldenChatContactsLoadedUid = null;
         let activeChatContactsTab = 'following';
         let goldenChatContactsRevision = 0;
         let goldenChatPreviousBodyOverflow = null;
@@ -6341,6 +6344,9 @@ function initializeFirebaseAuth() {
             cancelProductCommentReply();
             closeChatContactsModal();
             goldenChatContacts = { followers: [], following: [] };
+            goldenChatContactsLoadedUid = null;
+            goldenChatListSnapshot = null;
+            goldenChatListSnapshotUid = null;
             if (chatVoiceRecorder?.state === 'recording') {
                 discardChatVoiceOnStop = true;
                 chatVoiceRecorder.stop();
@@ -18508,8 +18514,15 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         async function loadGoldenChatContacts(uid, revision) {
             const status = document.getElementById('chatContactsStatus');
             const list = document.getElementById('chatContactsList');
-            status.textContent = 'Loading your contacts…';
-            list.replaceChildren();
+            if (goldenChatContactsLoadedUid === uid) {
+                renderChatContacts();
+            } else {
+                status.textContent = 'Loading your contacts…';
+                const loading = document.createElement('p');
+                loading.className = 'flex items-center gap-2 rounded-xl border border-darkBorder bg-darkBg p-4 text-sm text-gray-400';
+                loading.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i><span>Loading conversations and contacts…</span>';
+                list.replaceChildren(loading);
+            }
             try {
                 const userRef = firebaseFirestore.collection('users').doc(uid);
                 const [followingSnapshot, followersSnapshot] = await Promise.all([
@@ -18538,6 +18551,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                             role: data.followerRole === 'Vendor' ? 'Vendor' : 'Buyer'
                         };
                     });
+                goldenChatContactsLoadedUid = uid;
                 document.querySelectorAll('[data-story-tray]').forEach(renderStoryTray);
                 renderChatContacts();
             } catch (error) {
@@ -18566,12 +18580,20 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         function renderChatContacts() {
             const list = document.getElementById('chatContactsList');
             if (!list) return;
+            const status = document.getElementById('chatContactsStatus');
+            if (goldenChatContactsLoadedUid !== currentUser?.uid) {
+                status.textContent = 'Loading your contacts…';
+                const loading = document.createElement('p');
+                loading.className = 'flex items-center gap-2 rounded-xl border border-darkBorder bg-darkBg p-4 text-sm text-gray-400';
+                loading.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i><span>Loading conversations and contacts…</span>';
+                list.replaceChildren(loading);
+                return;
+            }
             const search = document.getElementById('chatContactsSearch').value.trim().toLocaleLowerCase();
             const contacts = goldenChatContacts[activeChatContactsTab].filter(contact =>
                 contact.name.toLocaleLowerCase().includes(search) ||
                 contact.role.toLocaleLowerCase().includes(search)
             );
-            const status = document.getElementById('chatContactsStatus');
             const tab = activeChatContactsTab === 'following' ? 'chatFollowingTab' : 'chatFollowersTab';
             list.setAttribute('aria-labelledby', tab);
             list.replaceChildren();
@@ -18644,6 +18666,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (!document.getElementById('chatWalletDetails').classList.contains('hidden')) {
                 toggleChatWalletDetails();
             }
+            showGoldenChatConversationLoading();
             subscribeToGoldenChats();
             loadGoldenChatStoryContacts();
             window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -18860,6 +18883,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (!currentUser) return;
             const uid = currentUser.uid;
             if (goldenChatListenerUid === uid && goldenChatListUnsubscribe) return;
+            showGoldenChatConversationLoading();
             stopGoldenChatSubscriptions();
             goldenChatListenerUid = uid;
             goldenChatListUnsubscribe = firebaseFirestore.collection('goldenChats')
@@ -18867,6 +18891,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 .limit(50)
                 .onSnapshot(snapshot => {
                     if (currentUser?.uid !== uid) return;
+                    goldenChatListSnapshot = snapshot;
+                    goldenChatListSnapshotUid = uid;
                     renderGoldenChatList(snapshot);
                 }, error => {
                     console.error('Unable to load Golden Chat conversations.', error);
@@ -18926,8 +18952,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         async function renderGoldenChatList(snapshot) {
             const list = document.getElementById('chatConversationList');
+            const uid = currentUser?.uid;
+            if (!uid) return;
             const previousScrollTop = list.scrollTop;
-            list.replaceChildren();
             const deletedChats = typeof goldenChatDeletedConversationIds === 'function'
                 ? goldenChatDeletedConversationIds()
                 : new Set();
@@ -18938,7 +18965,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 .map(document => ({ id: document.id, ...document.data() }))
                 .filter(chat => !deletedChats.has(chat.id))
                 .filter(chat => {
-                    const otherUid = chat.participantIds?.find(uid => uid !== currentUser?.uid);
+                    const otherUid = chat.participantIds?.find(participantUid =>
+                        participantUid !== uid
+                    );
                     return !otherUid || !blockedUsers.has(otherUid);
                 })
                 .sort((left, right) => {
@@ -18950,23 +18979,29 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 const empty = document.createElement('p');
                 empty.className = 'p-3 text-[10px] leading-relaxed text-gray-500';
                 empty.textContent = 'No conversations yet. Open a member profile and choose Message to start a private chat. A coin is required to start a new conversation.';
-                list.appendChild(empty);
+                list.replaceChildren(empty);
+                list.dataset.state = 'ready';
+                list.dataset.uid = uid;
                 list.scrollTop = previousScrollTop;
                 return;
             }
             const embeddedProfiles = Object.fromEntries(chats.map(chat => {
-                const uid = chat.participantIds?.find(participantUid =>
-                    participantUid !== currentUser?.uid
+                const otherUid = chat.participantIds?.find(participantUid =>
+                    participantUid !== uid
                 );
-                return [uid, chat.participants?.[uid] || {}];
-            }).filter(([uid]) => uid));
+                return [otherUid, chat.participants?.[otherUid] || {}];
+            }).filter(([otherUid]) => otherUid));
             await preloadUserAvatarProfiles(
                 Object.keys(embeddedProfiles),
                 embeddedProfiles,
                 true
             );
+            if (currentUser?.uid !== uid) return;
+            const fragment = document.createDocumentFragment();
             chats.forEach(chat => {
-                const otherUid = chat.participantIds.find(uid => uid !== currentUser?.uid);
+                const otherUid = chat.participantIds.find(participantUid =>
+                    participantUid !== uid
+                );
                 const other = chat.participants?.[otherUid] || {};
                 const button = document.createElement('button');
                 button.type = 'button';
@@ -19012,7 +19047,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 name.className = 'min-w-0 truncate text-xs font-bold text-white';
                 name.textContent = other.name || 'Marketplace member';
                 titleRow.appendChild(name);
-                const unreadCount = getGoldenChatUnreadCount(chat, currentUser.uid);
+                const unreadCount = getGoldenChatUnreadCount(chat, uid);
                 if (unreadCount > 0) {
                     const unreadBadge = document.createElement('span');
                     unreadBadge.className = 'flex-shrink-0 rounded-full bg-red-500 px-2 py-0.5 text-[9px] font-extrabold text-white';
@@ -19031,14 +19066,25 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 content.append(titleRow, role, preview);
                 button.append(avatar, content);
                 button.addEventListener('click', () => selectGoldenChat(chat.id, chat));
-                list.appendChild(button);
-                void loadGoldenChatConversationAvatar(
-                    avatarImage,
-                    avatarInitial,
-                    otherUid,
-                    other.name || 'Marketplace member',
-                    other
-                );
+                fragment.appendChild(button);
+            });
+            list.replaceChildren(fragment);
+            list.dataset.state = 'ready';
+            list.dataset.uid = uid;
+            list.querySelectorAll('button [data-golden-chat-conversation-avatar]').forEach(avatarImage => {
+                const uid = avatarImage.dataset.goldenChatConversationAvatar;
+                const chat = chats.find(item => item.participantIds?.includes(uid));
+                const other = chat?.participants?.[uid] || {};
+                const avatarInitial = avatarImage.nextElementSibling;
+                if (avatarInitial) {
+                    void loadGoldenChatConversationAvatar(
+                        avatarImage,
+                        avatarInitial,
+                        uid,
+                        other.name || 'Marketplace member',
+                        other
+                    );
+                }
             });
             list.scrollTop = previousScrollTop;
         }
@@ -19170,12 +19216,35 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         function renderGoldenChatListFromCurrent() {
             if (!currentUser) return;
+            showGoldenChatConversationLoading();
             firebaseFirestore.collection('goldenChats')
                 .where('participantIds', 'array-contains', currentUser.uid)
                 .limit(50)
                 .get()
-                .then(renderGoldenChatList)
+                .then(snapshot => {
+                    if (currentUser) {
+                        goldenChatListSnapshot = snapshot;
+                        goldenChatListSnapshotUid = currentUser.uid;
+                    }
+                    return renderGoldenChatList(snapshot);
+                })
                 .catch(error => console.error('Unable to refresh the conversation list.', error));
+        }
+
+        function showGoldenChatConversationLoading() {
+            const list = document.getElementById('chatConversationList');
+            if (!list || !currentUser) return;
+            if (goldenChatListSnapshot &&
+                goldenChatListSnapshotUid === currentUser.uid) {
+                renderGoldenChatList(goldenChatListSnapshot);
+                return;
+            }
+            if (list.dataset.state === 'ready' && list.dataset.uid === currentUser.uid) return;
+            const loading = document.createElement('p');
+            loading.className = 'flex items-center gap-2 p-3 text-[10px] text-gray-400';
+            loading.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i><span>Loading conversations…</span>';
+            list.replaceChildren(loading);
+            list.dataset.state = 'loading';
         }
 
         function scheduleGoldenChatCallHistoryExpiry(chatId) {
