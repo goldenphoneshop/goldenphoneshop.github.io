@@ -445,6 +445,7 @@
             z-index: 3;
         }
         #storyViewerMedia {
+            position: relative;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -456,6 +457,36 @@
             width: 100%;
             height: 100%;
             object-fit: contain;
+        }
+        #storyViewerMedia > img,
+        #storyViewerMedia > video {
+            opacity: 1;
+            transition: opacity .15s ease;
+        }
+        #storyViewerMedia > img.story-media-loading,
+        #storyViewerMedia > video.story-media-loading {
+            opacity: 0;
+        }
+        .story-viewer-loading {
+            position: absolute;
+            z-index: 4;
+            display: grid;
+            width: 100%;
+            height: 100%;
+            place-items: center;
+            pointer-events: none;
+        }
+        .story-viewer-loading::before {
+            content: '';
+            width: 26px;
+            height: 26px;
+            border: 2px solid rgba(255, 255, 255, .2);
+            border-top-color: #fff;
+            border-radius: 999px;
+            animation: story-viewer-spin .75s linear infinite;
+        }
+        @keyframes story-viewer-spin {
+            to { transform: rotate(360deg); }
         }
         .story-grid {
             display: grid;
@@ -5172,6 +5203,10 @@
         let storyViewerStartedAt = 0;
         let storyViewerElapsed = 0;
         let storyViewerPaused = false;
+        let storyViewerMediaReady = false;
+        let storyViewerBuffering = false;
+        let storyViewerRenderId = 0;
+        let storyViewerPreloadMedia = null;
         let currentPostMusicAudio = null;
         let currentPostMusicButton = null;
         const CURATED_MUSIC_TRACKS = Object.freeze([
@@ -16864,29 +16899,69 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         async function renderStoryViewer() {
+            const renderId = ++storyViewerRenderId;
             const story = storyViewerItems[storyViewerIndex];
             if (!story) return closeStoryViewer();
             clearInterval(storyViewerTimer);
+            storyViewerTimer = null;
             storyViewerPaused = false;
             storyViewerElapsed = 0;
             storyViewerStartedAt = Date.now();
-            const mediaUrl = await storyMediaUrl(story);
-            if (!mediaUrl) return closeStoryViewer();
+            storyViewerMediaReady = false;
+            storyViewerBuffering = true;
             const container = document.getElementById('storyViewerMedia');
+            const previousVideo = container.querySelector('video');
+            musicVideoSync.get(previousVideo)?.destroy?.();
+            const loading = document.createElement('div');
+            loading.className = 'story-viewer-loading';
+            loading.setAttribute('aria-label', 'Loading story media');
+            loading.setAttribute('role', 'status');
+            container.replaceChildren(loading);
+            document.getElementById('storyViewerProgress').innerHTML = storyViewerItems.map(
+                (_, index) =>
+                    `<span class="h-1 flex-1 overflow-hidden rounded-full bg-white/25"><span data-story-progress="${index}" class="block h-full rounded-full bg-white" style="width:${index < storyViewerIndex ? 100 : 0}%"></span></span>`
+            ).join('');
+            const playPauseButton = document.getElementById('storyViewerPlayPause');
+            playPauseButton.innerHTML = '<i class="fa-solid fa-pause"></i>';
+            playPauseButton.setAttribute('aria-label', 'Pause story');
+            const modal = document.getElementById('storyViewerModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            const mediaUrl = await storyMediaUrl(story);
+            if (renderId !== storyViewerRenderId || story !== storyViewerItems[storyViewerIndex]) return;
+            if (!mediaUrl) return closeStoryViewer();
             container.classList.add('relative');
-            container.replaceChildren();
             const media = document.createElement(story.type === 'video' ? 'video' : 'img');
-            media.src = mediaUrl;
+            media.classList.add('story-media-loading');
             if (story.type === 'video') {
                 media.playsInline = true;
                 media.autoplay = true;
                 media.controls = false;
+                media.preload = 'auto';
+                media.setAttribute('playsinline', '');
+                media.setAttribute('webkit-playsinline', '');
+                media.setAttribute('preload', 'auto');
                 media.onended = nextStory;
-                media.play().catch(() => {});
+                media.addEventListener('playing', () => handleStoryMediaReady(media, loading));
+                media.addEventListener('canplay', () => handleStoryMediaReady(media, loading));
+                media.addEventListener('waiting', () => handleStoryMediaBuffering(media, loading));
+                media.addEventListener('stalled', () => handleStoryMediaBuffering(media, loading));
             } else {
                 media.alt = story.caption || 'User story';
+                media.onload = () => handleStoryMediaReady(media, loading);
             }
+            media.onerror = () => {
+                clearInterval(storyViewerTimer);
+                storyViewerTimer = null;
+            };
             container.appendChild(media);
+            media.src = mediaUrl;
+            if (story.type === 'video') {
+                media.load();
+                media.play().catch(() => {});
+            } else if (media.complete && media.naturalWidth > 0) {
+                handleStoryMediaReady(media, loading);
+            }
             if (story.musicTrack?.url) {
                 container.insertAdjacentHTML('beforeend', musicStickerMarkup(story.musicTrack));
             }
@@ -16940,17 +17015,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             commentInput.value = '';
             document.getElementById('storyInteractionStatus').textContent =
                 alreadyCommented ? 'You already replied to this story today.' : '';
+            preloadNextStoryMedia(renderId);
             if (currentUser && active && story.ownerUid !== currentUser.uid) {
                 await refreshStoryLikeState(story);
             }
-            const progress = document.getElementById('storyViewerProgress');
-            progress.innerHTML = storyViewerItems.map((_, index) =>
-                `<span class="h-1 flex-1 overflow-hidden rounded-full bg-white/25"><span data-story-progress="${index}" class="block h-full rounded-full bg-white" style="width:${index < storyViewerIndex ? 100 : 0}%"></span></span>`
-            ).join('');
-            const modal = document.getElementById('storyViewerModal');
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
-            startStoryProgress();
         }
 
         async function deleteCurrentUserStory() {
@@ -16981,20 +17049,70 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             }
         }
 
-        function startStoryProgress() {
+        function handleStoryMediaReady(media, loading) {
+            if (!media.isConnected || media !== document.querySelector('#storyViewerMedia > video, #storyViewerMedia > img')) return;
+            storyViewerMediaReady = true;
+            storyViewerBuffering = false;
+            media.classList.remove('story-media-loading');
+            if (loading.isConnected) loading.remove();
+            startStoryProgress(media);
+        }
+
+        function handleStoryMediaBuffering(media, loading) {
+            if (!media.isConnected || media !== document.querySelector('#storyViewerMedia > video, #storyViewerMedia > img')) return;
+            storyViewerMediaReady = false;
+            storyViewerBuffering = true;
             clearInterval(storyViewerTimer);
+            storyViewerTimer = null;
+            media.classList.add('story-media-loading');
+            if (!loading.isConnected) document.getElementById('storyViewerMedia').appendChild(loading);
+        }
+
+        function startStoryProgress(media) {
+            clearInterval(storyViewerTimer);
+            storyViewerTimer = null;
+            if (!storyViewerMediaReady || storyViewerBuffering || !media) return;
             const current = storyViewerItems[storyViewerIndex];
             const duration = current?.type === 'video'
-                ? Math.max(5000, Number(document.querySelector('#storyViewerMedia video')?.duration || 15) * 1000)
+                ? Number(media.duration) * 1000
                 : 7000;
+            if (current?.type === 'video' && (!Number.isFinite(duration) || duration <= 0)) return;
+            let previousTick = Date.now();
             storyViewerTimer = window.setInterval(() => {
-                if (storyViewerPaused) return;
-                storyViewerElapsed += 50;
-                const fill = Math.min(100, storyViewerElapsed / duration * 100);
+                const now = Date.now();
+                const elapsed = now - previousTick;
+                previousTick = now;
+                if (storyViewerPaused || storyViewerBuffering || !storyViewerMediaReady) return;
+                const fill = current?.type === 'video'
+                    ? Math.min(100, Number(media.currentTime || 0) / Number(media.duration || 1) * 100)
+                    : Math.min(100, (storyViewerElapsed += elapsed) / duration * 100);
                 const bar = document.querySelector(`[data-story-progress="${storyViewerIndex}"]`);
                 if (bar) bar.style.width = `${fill}%`;
-                if (fill >= 100) nextStory();
+                if (current?.type !== 'video' && fill >= 100) nextStory();
             }, 50);
+        }
+
+        async function preloadNextStoryMedia(renderId) {
+            const next = storyViewerItems[storyViewerIndex + 1];
+            if (!next) {
+                storyViewerPreloadMedia = null;
+                return;
+            }
+            const url = await storyMediaUrl(next);
+            if (!url || renderId !== storyViewerRenderId) return;
+            const preload = next.type === 'video'
+                ? document.createElement('video')
+                : new Image();
+            if (next.type === 'video') {
+                preload.preload = 'auto';
+                preload.muted = true;
+                preload.playsInline = true;
+                preload.setAttribute('playsinline', '');
+                preload.setAttribute('webkit-playsinline', '');
+            }
+            preload.src = url;
+            if (next.type === 'video') preload.load();
+            storyViewerPreloadMedia = preload;
         }
 
         async function refreshStoryLikeState(story) {
@@ -17097,23 +17215,36 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         function toggleStoryPlayback() {
             storyViewerPaused = !storyViewerPaused;
             const video = document.querySelector('#storyViewerMedia video');
-            if (video) storyViewerPaused ? video.pause() : video.play().catch(() => {});
+            if (video) {
+                if (storyViewerPaused) {
+                    video.pause();
+                } else {
+                    video.play().catch(() => {});
+                }
+            }
             const button = document.getElementById('storyViewerPlayPause');
             button.innerHTML = `<i class="fa-solid fa-${storyViewerPaused ? 'play' : 'pause'}"></i>`;
             button.setAttribute('aria-label', storyViewerPaused ? 'Play story' : 'Pause story');
         }
 
         function closeStoryViewer() {
+            storyViewerRenderId += 1;
             clearInterval(storyViewerTimer);
             stopPostMusic();
             storyViewerTimer = null;
             const video = document.querySelector('#storyViewerMedia video');
-            if (video) video.pause();
+            if (video) {
+                musicVideoSync.get(video)?.destroy?.();
+                video.pause();
+            }
             const modal = document.getElementById('storyViewerModal');
             modal.classList.add('hidden');
             modal.classList.remove('flex');
             storyViewerItems = [];
             storyViewerIndex = 0;
+            storyViewerMediaReady = false;
+            storyViewerBuffering = false;
+            storyViewerPreloadMedia = null;
         }
 
         function nextStory() {
@@ -17123,9 +17254,48 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function previousStory() {
-            if (storyViewerIndex <= 0) return;
+            if (storyViewerIndex <= 0) {
+                replayCurrentStoryMedia();
+                return;
+            }
             storyViewerIndex -= 1;
             renderStoryViewer();
+        }
+
+        async function replayCurrentStoryMedia() {
+            const media = document.querySelector('#storyViewerMedia > video, #storyViewerMedia > img');
+            if (!media) return;
+            clearInterval(storyViewerTimer);
+            storyViewerTimer = null;
+            storyViewerElapsed = 0;
+            storyViewerPaused = false;
+            const bar = document.querySelector(`[data-story-progress="${storyViewerIndex}"]`);
+            if (bar) bar.style.width = '0%';
+            const button = document.getElementById('storyViewerPlayPause');
+            button.innerHTML = '<i class="fa-solid fa-pause"></i>';
+            button.setAttribute('aria-label', 'Pause story');
+            if (media.tagName === 'VIDEO') {
+                const loading = document.querySelector('#storyViewerMedia .story-viewer-loading') ||
+                    document.createElement('div');
+                loading.className = 'story-viewer-loading';
+                loading.setAttribute('aria-label', 'Loading story media');
+                loading.setAttribute('role', 'status');
+                try {
+                    media.currentTime = 0;
+                    storyViewerMediaReady = false;
+                    storyViewerBuffering = true;
+                    media.classList.add('story-media-loading');
+                    if (!loading.isConnected) document.getElementById('storyViewerMedia').appendChild(loading);
+                    await media.play();
+                    if (media.isConnected) media.currentTime = 0;
+                } catch (error) {
+                    console.warn('Story replay needs another tap to play.', error);
+                }
+            } else if (media.complete && media.naturalWidth > 0) {
+                storyViewerMediaReady = true;
+                storyViewerBuffering = false;
+                startStoryProgress(media);
+            }
         }
 
         async function loadProfileStories(uid = viewedProfileUid || currentUser?.uid) {
