@@ -460,6 +460,8 @@
         }
         #storyViewerMedia > img,
         #storyViewerMedia > video {
+            position: relative;
+            z-index: 5;
             opacity: 1;
             transition: opacity .15s ease;
         }
@@ -16942,6 +16944,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 media.setAttribute('webkit-playsinline', '');
                 media.setAttribute('preload', 'auto');
                 media.onended = nextStory;
+                media.addEventListener('loadeddata', () => showStoryMediaFrame(media, loading));
                 media.addEventListener('playing', () => handleStoryMediaReady(media, loading));
                 media.addEventListener('canplay', () => handleStoryMediaReady(media, loading));
                 media.addEventListener('waiting', () => handleStoryMediaBuffering(media, loading));
@@ -17053,9 +17056,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (!media.isConnected || media !== document.querySelector('#storyViewerMedia > video, #storyViewerMedia > img')) return;
             storyViewerMediaReady = true;
             storyViewerBuffering = false;
+            showStoryMediaFrame(media, loading);
+            startStoryProgress(media);
+        }
+
+        function showStoryMediaFrame(media, loading) {
+            if (!media.isConnected || media !== document.querySelector('#storyViewerMedia > video, #storyViewerMedia > img')) return;
             media.classList.remove('story-media-loading');
             if (loading.isConnected) loading.remove();
-            startStoryProgress(media);
         }
 
         function handleStoryMediaBuffering(media, loading) {
@@ -17280,16 +17288,38 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 loading.className = 'story-viewer-loading';
                 loading.setAttribute('aria-label', 'Loading story media');
                 loading.setAttribute('role', 'status');
+                const wasMuted = media.muted;
                 try {
+                    media.pause();
                     media.currentTime = 0;
                     storyViewerMediaReady = false;
                     storyViewerBuffering = true;
-                    media.classList.add('story-media-loading');
+                    media.classList.remove('story-media-loading');
                     if (!loading.isConnected) document.getElementById('storyViewerMedia').appendChild(loading);
-                    await media.play();
-                    if (media.isConnected) media.currentTime = 0;
+                    requestAnimationFrame(() => {
+                        if (!media.isConnected) return;
+                        void media.offsetWidth;
+                    });
+                    try {
+                        await media.play();
+                    } catch (playError) {
+                        media.muted = true;
+                        await media.play();
+                    }
+                    if (media.isConnected) {
+                        void media.offsetWidth;
+                        handleStoryMediaReady(media, loading);
+                        if (!wasMuted) media.muted = false;
+                    }
                 } catch (error) {
                     console.warn('Story replay needs another tap to play.', error);
+                    media.muted = wasMuted;
+                    storyViewerMediaReady = false;
+                    storyViewerBuffering = false;
+                    storyViewerPaused = true;
+                    showStoryMediaFrame(media, loading);
+                    button.innerHTML = '<i class="fa-solid fa-play"></i>';
+                    button.setAttribute('aria-label', 'Play story');
                 }
             } else if (media.complete && media.naturalWidth > 0) {
                 storyViewerMediaReady = true;
@@ -19350,7 +19380,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     label.className = 'inline-block rounded-xl border border-darkBorder bg-darkCard px-3 py-2 text-xs text-gray-300';
                     const time = message.createdAt?.toMillis?.();
                     label.textContent = goldenCalls.describeCall(message, currentUser.uid) +
-                        (Number.isFinite(time) ? ` · ${new Date(time).toLocaleString()}` : '');
+                        (Number.isFinite(time) ? ` · ${formatGoldenChatTimestamp(time)}` : '');
                     row.appendChild(label);
                     container.appendChild(row);
                     continue;
@@ -19458,6 +19488,16 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     ? `Story interaction from ${message.senderName || 'Marketplace member'} · free`
                     : `Sent by ${message.senderName || 'Marketplace member'} · ${message.coinCost || 0} coin${message.coinCost === 1 ? '' : 's'}`;
                 bubble.appendChild(receipt);
+                const sentAt = document.createElement('time');
+                sentAt.className = 'block text-[10px] font-medium text-gray-400';
+                const sentAtMs = message.createdAt?.toMillis?.();
+                if (Number.isFinite(sentAtMs)) {
+                    sentAt.dateTime = new Date(sentAtMs).toISOString();
+                    sentAt.textContent = formatGoldenChatTimestamp(sentAtMs);
+                } else {
+                    sentAt.textContent = 'Sending…';
+                }
+                bubble.appendChild(sentAt);
                 const reply = document.createElement('button');
                 reply.type = 'button';
                 reply.className = 'text-[10px] font-semibold text-gold hover:underline';
@@ -19474,8 +19514,22 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 container.appendChild(row);
             }
             scrollGoldenChatToBottom(container);
+            scrollGoldenChatToBottomAfterMedia(container, chatId);
             activeGoldenChatLatestMessageId = snapshot.docs[0]?.id || null;
             if (activeGoldenChatLatestMessageId) acknowledgeGoldenChatRead(chatId, activeGoldenChatLatestMessageId);
+        }
+
+        function formatGoldenChatTimestamp(value) {
+            const date = value instanceof Date ? value : new Date(value);
+            if (!Number.isFinite(date.getTime())) return '';
+            return new Intl.DateTimeFormat(undefined, {
+                weekday: 'short',
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
+                hour: 'numeric',
+                minute: '2-digit'
+            }).format(date);
         }
 
         const goldenChatEmojiReplies = ['👍', '👎', '❤️', '😂', '🤣', '😊', '😮', '😢',
@@ -19819,10 +19873,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     goldenChatMediaUrls.set(path, url);
                 }
                 if (activeGoldenChatId === chatId && element.isConnected) {
+                    const container = document.getElementById('chatMessages');
+                    element.addEventListener(element.tagName === 'IMG' ? 'load' : 'loadedmetadata', () => {
+                        scrollGoldenChatToBottom(container);
+                        scrollGoldenChatToBottomAfterMedia(container, chatId);
+                    }, { once: true });
                     element.src = url;
-                    element.addEventListener('loadedmetadata', () =>
-                        scrollGoldenChatToBottom(document.getElementById('chatMessages')),
-                    { once: true });
                     scrollGoldenChatToBottom(document.getElementById('chatMessages'));
                 }
             } catch (error) {
@@ -19843,6 +19899,43 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             requestAnimationFrame(() => {
                 bottom();
                 requestAnimationFrame(bottom);
+            });
+        }
+
+        function scrollGoldenChatToBottomAfterMedia(
+            container = document.getElementById('chatMessages'),
+            chatId = activeGoldenChatId
+        ) {
+            if (!container?.isConnected) return;
+            const media = [...container.querySelectorAll('img, video, audio')].filter(element =>
+                element.tagName !== 'IMG' || element.naturalWidth === 0
+            );
+            const waits = media.map(element => {
+                const ready = element.tagName === 'IMG'
+                    ? element.complete && element.naturalWidth > 0
+                    : element.readyState >= 1;
+                if (ready) return Promise.resolve();
+                return new Promise(resolve => {
+                    let settled = false;
+                    const finish = () => {
+                        if (settled) return;
+                        settled = true;
+                        clearTimeout(timeout);
+                        element.removeEventListener('load', finish);
+                        element.removeEventListener('loadedmetadata', finish);
+                        element.removeEventListener('error', finish);
+                        resolve();
+                    };
+                    const timeout = window.setTimeout(finish, 10000);
+                    element.addEventListener('load', finish, { once: true });
+                    element.addEventListener('loadedmetadata', finish, { once: true });
+                    element.addEventListener('error', finish, { once: true });
+                });
+            });
+            Promise.allSettled(waits).finally(() => {
+                if (activeGoldenChatId === chatId && container.isConnected) {
+                    scrollGoldenChatToBottom(container);
+                }
             });
         }
 
