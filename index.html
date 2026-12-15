@@ -2680,6 +2680,9 @@
             min-height: 0 !important;
             margin-bottom: 0 !important;
         }
+        body:has(> main#communityPostsPage:not(.hidden)) > #marketplaceFooter {
+            display: none !important;
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col justify-between antialiased">
@@ -2984,6 +2987,10 @@
                     </button>
                 </div>
             </section>
+            <p id="communityPostLoading" class="flex items-center justify-center gap-2 rounded-xl border border-darkBorder bg-darkCard/50 p-6 text-sm text-gray-400" role="status" aria-live="polite">
+                <i class="fa-solid fa-circle-notch fa-spin text-gold" aria-hidden="true"></i>
+                <span>Loading community posts…</span>
+            </p>
             <div id="communityPostGrid" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"></div>
             <p id="communityPostEmpty" class="hidden rounded-xl border border-darkBorder bg-darkCard/50 p-6 text-center text-sm text-gray-400">No community posts yet. Share a photo or short video to get started.</p>
         </section>
@@ -5279,6 +5286,7 @@
         let selectedProductMediaFiles = [];
         let selectedCommunityMediaFiles = [];
         let communityPosts = [];
+        let communityPostsLoaded = false;
         let communityPostsUnsubscribe = null;
         const communityCommentUnsubscribers = new Map();
         const communityCommentDocs = new Map();
@@ -6375,6 +6383,7 @@ function initializeFirebaseAuth() {
             }
             unsubscribeCommunityGroupDetail();
             communityPosts = [];
+            communityPostsLoaded = false;
             const restrictedCommunityView =
                 !document.getElementById('communityPostsPage').classList.contains('hidden') ||
                 !document.getElementById('communityGroupsPage').classList.contains('hidden');
@@ -6420,6 +6429,7 @@ function initializeFirebaseAuth() {
                 communityGroupsUnsubscribe = null;
             }
             communityPosts = [];
+            communityPostsLoaded = false;
             const restrictedCommunityView =
                 !document.getElementById('communityPostsPage').classList.contains('hidden') ||
                 !document.getElementById('communityGroupsPage').classList.contains('hidden');
@@ -7363,7 +7373,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('marketplaceMain').classList.remove('hidden');
             document.getElementById('communityPostsPage').classList.add('hidden');
             document.getElementById('recentlyViewedPage').classList.add('hidden');
-            document.getElementById('marketplaceFooter').classList.remove('hidden');
+            document.getElementById('marketplaceFooter').classList.add('hidden');
             document.body.classList.remove('recently-viewing');
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
@@ -11686,19 +11696,24 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             communityPostsUnsubscribe = null;
             if (!currentUser) {
                 communityPosts = [];
+                communityPostsLoaded = false;
                 document.getElementById('communityPostGrid')?.replaceChildren();
                 return;
             }
+            communityPostsLoaded = false;
+            renderCommunityPosts();
             communityPostsUnsubscribe = firebaseFirestore.collection('communityPosts')
                 .orderBy('createdAt', 'desc')
                 .limit(50)
                 .onSnapshot(snapshot => {
                     if (!currentUser) {
                         communityPosts = [];
+                        communityPostsLoaded = false;
                         document.getElementById('communityPostGrid')?.replaceChildren();
                         return;
                     }
                     communityPosts = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+                    communityPostsLoaded = true;
                     renderCommunityPosts();
                     loadCommunityDownloadPermissions();
                     if (activeAccountSection === 'profile' && viewedProfileUid) {
@@ -11706,6 +11721,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     }
                 }, error => {
                     console.error('Unable to load community posts.', error);
+                    document.getElementById('communityPostLoading').classList.add('hidden');
+                    document.getElementById('communityPostEmpty').classList.add('hidden');
                     document.getElementById('communityPostGrid').textContent =
                         'Community posts could not load. Check Firebase setup and Firestore rules.';
                 });
@@ -11718,12 +11735,21 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 return;
             }
             document.getElementById('communityFeedSection')?.classList.remove('hidden');
+            const loading = document.getElementById('communityPostLoading');
+            const empty = document.getElementById('communityPostEmpty');
+            if (!communityPostsLoaded) {
+                document.getElementById('communityPostGrid').replaceChildren();
+                loading?.classList.remove('hidden');
+                empty?.classList.add('hidden');
+                return;
+            }
+            loading?.classList.add('hidden');
             const blockedGroups = communityGroupPreferenceIds('blocked');
             loadVendorVerificationProfiles(communityPosts.map(post => post.ownerUid));
             renderCommunityPostCards(communityPosts.filter(post =>
                 !post.groupId || !blockedGroups.has(post.groupId)
             ), document.getElementById('communityPostGrid'),
-                document.getElementById('communityPostEmpty'));
+                empty);
             renderCommunityReels(communityPosts.filter(post =>
                 !post.groupId || !blockedGroups.has(post.groupId)
             ));
