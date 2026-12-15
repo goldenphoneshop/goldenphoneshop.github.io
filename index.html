@@ -1391,7 +1391,7 @@
                 width: 100vw;
                 overflow-x: hidden;
             }
-            #chatPage {
+            #chatPage:not(.hidden) {
                 position: relative;
                 inset: auto;
                 display: flex !important;
@@ -1405,6 +1405,13 @@
                 padding: 0 0 env(safe-area-inset-bottom, 0px) !important;
                 border: 0;
                 border-radius: 0;
+            }
+            #chatPage.hidden {
+                display: none !important;
+                height: auto;
+                min-height: 0;
+                margin-bottom: 0;
+                padding-bottom: 0;
             }
             #chatPage #chatLayoutSection,
             #chatPage #chatLayoutGrid,
