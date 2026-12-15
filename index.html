@@ -2502,6 +2502,29 @@
                 display: none !important;
             }
         }
+        body .hidden,
+        body [hidden] {
+            display: none !important;
+        }
+        body:has(> main#accountPage:not(.hidden)) > main:not(#accountPage) {
+            display: none !important;
+            min-height: 0 !important;
+            margin-bottom: 0 !important;
+        }
+        body:has(> main#chatPage:not(.hidden)):not(:has(> main#accountPage:not(.hidden)))
+            > main:not(#chatPage),
+        body:has(> main#communityPostsPage:not(.hidden)):not(:has(> main#accountPage:not(.hidden))):not(:has(> main#chatPage:not(.hidden)))
+            > main:not(#communityPostsPage),
+        body:has(> main#recentlyViewedPage:not(.hidden)):not(:has(> main#accountPage:not(.hidden))):not(:has(> main#chatPage:not(.hidden))):not(:has(> main#communityPostsPage:not(.hidden)))
+            > main:not(#recentlyViewedPage),
+        body:has(> main#communityGroupsPage:not(.hidden)):not(:has(> main#accountPage:not(.hidden))):not(:has(> main#chatPage:not(.hidden))):not(:has(> main#communityPostsPage:not(.hidden))):not(:has(> main#recentlyViewedPage:not(.hidden)))
+            > main:not(#communityGroupsPage),
+        body:has(> main#marketplaceMain:not(.hidden)):not(:has(> main#accountPage:not(.hidden))):not(:has(> main#chatPage:not(.hidden))):not(:has(> main#communityPostsPage:not(.hidden))):not(:has(> main#recentlyViewedPage:not(.hidden))):not(:has(> main#communityGroupsPage:not(.hidden)))
+            > main:not(#marketplaceMain) {
+            display: none !important;
+            min-height: 0 !important;
+            margin-bottom: 0 !important;
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col justify-between antialiased">
