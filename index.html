@@ -2757,6 +2757,11 @@
                 height: 220px !important;
             }
         }
+        body:has(#appSettingsSection:not(.hidden)) #accountPageNavigation,
+        body:has(#appSettingsSection:not(.hidden)) #accountPageHeader > button[aria-label="Back to marketplace"],
+        body:has(#appSettingsSection:not(.hidden)) #accountSignOutButton {
+            display: none !important;
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col justify-between antialiased">
@@ -4018,6 +4023,12 @@
                     </div>
                     <div id="vendorVerificationAdminList" class="mt-4 space-y-4" aria-live="polite"></div>
                 </section>
+                <div class="mt-8 max-w-lg border-t border-darkBorder pt-5">
+                    <button type="button" onclick="handleSignOut(this)" class="flex w-full items-center justify-center gap-2 rounded-lg border border-red-500/30 px-4 py-3 text-xs font-bold text-red-300 hover:bg-red-500/10 hover:text-red-200" aria-label="Sign out of your account">
+                        <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
+                        <span>Sign out</span>
+                    </button>
+                </div>
             </section>
         </section>
     </main>
