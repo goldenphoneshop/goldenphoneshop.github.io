@@ -2160,7 +2160,7 @@
             body:has(#communityPostsPage:not(.hidden)),
             body:has(#chatPage:not(.hidden))
         ) > header #authNavSection > div > button:first-child {
-            margin-right: 30px;
+            margin-right: 0;
         }
         :is(
             body:has(#recentlyViewedPage:not(.hidden)),
@@ -2170,14 +2170,14 @@
             max-width: 54px !important;
         }
         body:is(
-            :has(#recentlyViewedPage:not(.hidden)),
             :has(#communityPostsPage:not(.hidden)),
-            :has(#chatPage:not(.hidden))
+            :has(#chatPage:not(.hidden)),
+            :has(#marketplaceMain:not(.hidden)),
+            :has(#accountPage:not(.hidden))
         ) > header #headerNotificationButton {
             display: flex !important;
-            position: absolute;
-            z-index: 2;
-            right: 38px;
+            position: relative;
+            right: auto;
             width: 28px;
             height: 28px;
             align-items: center;
@@ -2246,9 +2246,8 @@
             #accountPage:not(.hidden)
         ) > header #headerNotificationButton {
             display: flex !important;
-            position: absolute;
-            z-index: 2;
-            right: 38px;
+            position: relative;
+            right: auto;
             width: 28px;
             height: 28px;
             align-items: center;
@@ -2272,7 +2271,7 @@
             #chatPage:not(.hidden),
             #accountPage:not(.hidden)
         ) > header #authNavSection > div > button:first-child {
-            margin-right: 30px;
+            margin-right: 0;
         }
         body:has(
             #marketplaceMain:not(.hidden),
@@ -2409,7 +2408,7 @@
                     #accountPage:not(.hidden)
                 ) > header #authNavSection > div > button:first-child {
                     gap: 2px;
-                    margin-right: 24px;
+                    margin-right: 0;
                 }
                 body:has(
                     #marketplaceMain:not(.hidden),
@@ -2447,7 +2446,7 @@
                     #chatPage:not(.hidden),
                     #accountPage:not(.hidden)
                 ) > header #headerNotificationButton {
-                    right: 28px;
+                    right: auto;
                     width: 24px;
                     height: 24px;
                 }
@@ -2522,6 +2521,10 @@
                     <i class="fa-solid fa-cart-shopping"></i>
                     <span id="cartItemCount" class="absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-gold px-0.5 text-[8px] text-black">0</span>
                 </button>
+                <button id="headerNotificationButton" type="button" onclick="openNotificationsModal()" class="hidden relative flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg text-gray-400 transition hover:text-gold" aria-label="Open notifications">
+                    <i class="fa-solid fa-bell"></i>
+                    <span id="notificationMenuUnreadCount" class="hidden rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-extrabold text-white" aria-live="polite"></span>
+                </button>
             </div>
 
             <!-- Search Bar -->
@@ -2539,11 +2542,6 @@
 
             <!-- Action Navigation Buttons -->
             <div class="ml-auto flex flex-shrink-0 items-center gap-2 sm:gap-4">
-
-                <button id="headerNotificationButton" type="button" onclick="openNotificationsModal()" class="hidden relative flex-shrink-0 text-gray-400 transition hover:text-gold" aria-label="Open notifications">
-                    <i class="fa-solid fa-bell"></i>
-                    <span id="notificationMenuUnreadCount" class="hidden rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-extrabold text-white" aria-live="polite"></span>
-                </button>
 
                 <!-- Post Product Button -->
                 <button onclick="handlePostProductClick()" class="hidden sm:flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg border border-gold/50 text-gold hover:bg-gold/10 transition">
