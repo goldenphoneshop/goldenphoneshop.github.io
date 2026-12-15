@@ -2762,6 +2762,10 @@
         body:has(#appSettingsSection:not(.hidden)) #accountSignOutButton {
             display: none !important;
         }
+        body:has(#memberProfileSection:not(.hidden)) #accountPageHeader > button[aria-label="Back to marketplace"],
+        body:has(#memberProfileSection:not(.hidden)) #accountSignOutButton {
+            display: none !important;
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col justify-between antialiased">
