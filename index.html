@@ -3376,6 +3376,7 @@
                     <span id="storyViewerAvatar" data-avatar-profile-target="" onclick="openAvatarUserProfile(event, this.dataset.avatarProfileTarget)" class="flex h-9 w-9 cursor-pointer items-center justify-center overflow-hidden rounded-full gold-gradient-bg text-xs font-extrabold text-black">S</span>
                     <div class="min-w-0 flex-1 cursor-pointer" onclick="openAvatarUserProfile(event, this.dataset.avatarProfileTarget)" data-avatar-profile-target=""><p id="storyViewerOwner" class="truncate text-xs font-bold text-white">Story</p><p id="storyViewerTime" class="text-[10px] text-gray-300"></p></div>
                     <button id="storyViewerPlayPause" type="button" onclick="toggleStoryPlayback()" class="h-8 w-8 rounded-full bg-white/10 text-white" aria-label="Pause story"><i class="fa-solid fa-pause"></i></button>
+                    <button id="storyViewerDeleteButton" type="button" onclick="deleteCurrentUserStory()" class="hidden h-8 w-8 rounded-full bg-red-500/25 text-red-200 hover:bg-red-500/40 hover:text-white" aria-label="Delete this story"><i class="fa-solid fa-trash"></i></button>
                     <button type="button" onclick="closeStoryViewer()" class="h-8 w-8 rounded-full bg-white/10 text-white" aria-label="Close story"><i class="fa-solid fa-xmark"></i></button>
                 </div>
             </div>
@@ -16903,6 +16904,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 ? `${Math.max(1, Math.ceil((expiresAt - Date.now()) / 3600000))}h left · 24-hour Story`
                 : `Archived · ${new Date(storyTimestampMs(story.createdAt)).toLocaleDateString()}`;
             document.getElementById('storyViewerCaption').textContent = story.caption || '';
+            const deleteButton = document.getElementById('storyViewerDeleteButton');
+            deleteButton.classList.toggle('hidden', story.ownerUid !== currentUser?.uid);
+            deleteButton.dataset.storyId = story.id || '';
             const music = document.getElementById('storyViewerMusic');
             const track = story.musicTrack;
             music.classList.toggle('hidden', !track?.url);
@@ -16947,6 +16951,34 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             modal.classList.remove('hidden');
             modal.classList.add('flex');
             startStoryProgress();
+        }
+
+        async function deleteCurrentUserStory() {
+            const story = storyViewerItems[storyViewerIndex];
+            if (!story || story.ownerUid !== currentUser?.uid || !story.id) return;
+            if (!window.confirm('Delete this story? This cannot be undone.')) return;
+            const button = document.getElementById('storyViewerDeleteButton');
+            button.disabled = true;
+            try {
+                await firebaseFunctions.httpsCallable('deleteUserStory')({ storyId: story.id });
+                storyViewerItems.splice(storyViewerIndex, 1);
+                if (activeStoryByUid.get(currentUser.uid)?.id === story.id) {
+                    activeStoryByUid.delete(currentUser.uid);
+                }
+                document.querySelectorAll('[data-story-tray]').forEach(renderStoryTray);
+                if (!storyViewerItems.length) {
+                    closeStoryViewer();
+                } else {
+                    storyViewerIndex = Math.min(storyViewerIndex, storyViewerItems.length - 1);
+                    await renderStoryViewer();
+                }
+                showToast('Story deleted.', 'success');
+            } catch (error) {
+                console.error('Unable to delete story.', error);
+                showToast(error.message || 'Story could not be deleted.', 'error');
+            } finally {
+                button.disabled = false;
+            }
         }
 
         function startStoryProgress() {

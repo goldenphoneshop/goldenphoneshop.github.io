@@ -339,6 +339,54 @@ exports.createUserStory = onCall(async request => {
   return { storyId, expiresAtMs: expiresAt.toMillis() };
 });
 
+exports.deleteUserStory = onCall(async request => {
+  const auth = requireVerifiedUser(request);
+  const storyId = String(request.data?.storyId || "");
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(storyId)) {
+    throw new HttpsError("invalid-argument", "Choose a valid story to delete.");
+  }
+  const storiesRef = db.collection("users").doc(auth.uid).collection("stories");
+  const storyRef = storiesRef.doc(storyId);
+  const storySnapshot = await storyRef.get();
+  if (!storySnapshot.exists) return { deleted: false, storyId };
+  const story = storySnapshot.data();
+  if (story.ownerUid !== auth.uid) {
+    throw new HttpsError("permission-denied", "You can only delete your own stories.");
+  }
+  const activeRef = db.collection("activeStories").doc(auth.uid);
+  const activeSnapshot = await activeRef.get();
+  await db.recursiveDelete(storyRef);
+  const mediaPath = String(story.mediaPath || "");
+  if (mediaPath.startsWith(`stories/${auth.uid}/`)) {
+    await getStorage().bucket().file(mediaPath).delete({ ignoreNotFound: true });
+  }
+  if (activeSnapshot.exists && activeSnapshot.data().storyId === storyId) {
+    const remainingSnapshot = await storiesRef
+      .where("expiresAt", ">", Timestamp.now()).get();
+    const replacement = remainingSnapshot.docs
+      .map(doc => ({ id: doc.id, ...doc.data() }))
+      .filter(item => item.expired !== true)
+      .sort((left, right) => right.createdAt.toMillis() - left.createdAt.toMillis())[0];
+    if (replacement) {
+      await activeRef.set({
+        storyId: replacement.id,
+        ownerUid: auth.uid,
+        ownerName: replacement.ownerName || "Marketplace member",
+        mediaPath: replacement.mediaPath,
+        type: replacement.type,
+        caption: replacement.caption || "",
+        musicLabel: replacement.musicLabel || "",
+        createdAt: replacement.createdAt,
+        expiresAt: replacement.expiresAt,
+        expired: false
+      });
+    } else {
+      await activeRef.delete();
+    }
+  }
+  return { deleted: true, storyId };
+});
+
 exports.expireUserStories = onSchedule(
   { schedule: "every 10 minutes", timeZone: "Etc/UTC", timeoutSeconds: 540 },
   async () => {
