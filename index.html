@@ -3373,8 +3373,8 @@
             <div class="absolute left-0 right-0 top-0 z-20 p-3">
                 <div id="storyViewerProgress" class="mb-2 flex gap-1"></div>
                 <div class="flex items-center gap-2 rounded-full bg-black/60 px-2 py-1.5 backdrop-blur-sm">
-                    <span id="storyViewerAvatar" class="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full gold-gradient-bg text-xs font-extrabold text-black">S</span>
-                    <div class="min-w-0 flex-1"><p id="storyViewerOwner" class="truncate text-xs font-bold text-white">Story</p><p id="storyViewerTime" class="text-[10px] text-gray-300"></p></div>
+                    <span id="storyViewerAvatar" data-avatar-profile-target="" onclick="openAvatarUserProfile(event, this.dataset.avatarProfileTarget)" class="flex h-9 w-9 cursor-pointer items-center justify-center overflow-hidden rounded-full gold-gradient-bg text-xs font-extrabold text-black">S</span>
+                    <div class="min-w-0 flex-1 cursor-pointer" onclick="openAvatarUserProfile(event, this.dataset.avatarProfileTarget)" data-avatar-profile-target=""><p id="storyViewerOwner" class="truncate text-xs font-bold text-white">Story</p><p id="storyViewerTime" class="text-[10px] text-gray-300"></p></div>
                     <button id="storyViewerPlayPause" type="button" onclick="toggleStoryPlayback()" class="h-8 w-8 rounded-full bg-white/10 text-white" aria-label="Pause story"><i class="fa-solid fa-pause"></i></button>
                     <button type="button" onclick="closeStoryViewer()" class="h-8 w-8 rounded-full bg-white/10 text-white" aria-label="Close story"><i class="fa-solid fa-xmark"></i></button>
                 </div>
@@ -16562,7 +16562,6 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             element.setAttribute('title', active ? 'View active story' : '');
             if (!element.dataset.storyClickBound) {
                 element.addEventListener('click', event => {
-                    if (event.target.closest('[data-avatar-profile-target]')) return;
                     if (!activeStoryByUid.has(element.dataset.storyUid)) return;
                     event.preventDefault();
                     event.stopPropagation();
@@ -16894,6 +16893,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 story.ownerName || 'Marketplace member';
             document.getElementById('storyViewerAvatar').textContent =
                 String(story.ownerName || 'S').charAt(0).toUpperCase();
+            document.getElementById('storyViewerAvatar').dataset.avatarProfileTarget =
+                story.ownerUid || '';
+            document.getElementById('storyViewerOwner').parentElement.dataset.avatarProfileTarget =
+                story.ownerUid || '';
             const expiresAt = storyTimestampMs(story.expiresAt);
             const active = expiresAt > Date.now() && story.expired !== true;
             document.getElementById('storyViewerTime').textContent = active
