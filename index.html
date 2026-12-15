@@ -2111,9 +2111,7 @@
             body:has(#communityPostsPage:not(.hidden)),
             body:has(#chatPage:not(.hidden))
         ) > header #headerCartButton:not(.hidden) {
-            position: absolute;
-            z-index: 2;
-            right: 38px;
+            position: relative;
             display: flex;
             width: 28px;
             height: 28px;
@@ -2161,7 +2159,7 @@
             body:has(#recentlyViewedPage:not(.hidden)),
             body:has(#communityPostsPage:not(.hidden)),
             body:has(#chatPage:not(.hidden))
-        ):has(#headerCartButton:not(.hidden)) > header #authNavSection > div > button:first-child {
+        ) > header #authNavSection > div > button:first-child {
             margin-right: 30px;
         }
         :is(
@@ -2170,6 +2168,36 @@
             body:has(#chatPage:not(.hidden))
         ) > header #authNavSection > div > button:first-child span {
             max-width: 54px !important;
+        }
+        body:is(
+            :has(#recentlyViewedPage:not(.hidden)),
+            :has(#communityPostsPage:not(.hidden)),
+            :has(#chatPage:not(.hidden))
+        ) > header #headerNotificationButton {
+            display: flex !important;
+            position: absolute;
+            z-index: 2;
+            right: 38px;
+            width: 28px;
+            height: 28px;
+            align-items: center;
+            justify-content: center;
+            border-radius: 9999px;
+            color: #9ca3af;
+        }
+        body:is(
+            :has(#recentlyViewedPage:not(.hidden)),
+            :has(#communityPostsPage:not(.hidden)),
+            :has(#chatPage:not(.hidden))
+        ) > header #notificationMenuUnreadCount {
+            position: absolute;
+            top: -5px;
+            right: -5px;
+            min-width: 16px;
+            height: 16px;
+            padding: 0 2px;
+            font-size: 8px;
+            line-height: 16px;
         }
         :is(
             body:has(#recentlyViewedPage:not(.hidden)),
@@ -2194,6 +2222,266 @@
             body:has(#chatPage:not(.hidden))
         ) > header > div > div:last-child > button[onclick="openGuidanceModal()"] {
             display: none !important;
+        }
+        body:has(
+            #marketplaceMain:not(.hidden),
+            #recentlyViewedPage:not(.hidden),
+            #communityPostsPage:not(.hidden),
+            #chatPage:not(.hidden),
+            #accountPage:not(.hidden)
+        ) > header #headerCartButton {
+            display: flex;
+            width: 28px;
+            height: 28px;
+            flex-shrink: 0;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+        }
+        body:has(
+            #marketplaceMain:not(.hidden),
+            #recentlyViewedPage:not(.hidden),
+            #communityPostsPage:not(.hidden),
+            #chatPage:not(.hidden),
+            #accountPage:not(.hidden)
+        ) > header #headerNotificationButton {
+            display: flex !important;
+            position: absolute;
+            z-index: 2;
+            right: 38px;
+            width: 28px;
+            height: 28px;
+            align-items: center;
+            justify-content: center;
+            border-radius: 9999px;
+            color: #9ca3af;
+        }
+        body:has(
+            #marketplaceMain:not(.hidden),
+            #recentlyViewedPage:not(.hidden),
+            #communityPostsPage:not(.hidden),
+            #chatPage:not(.hidden),
+            #accountPage:not(.hidden)
+        ) > header > div > div:last-child {
+            position: relative;
+        }
+        body:has(
+            #marketplaceMain:not(.hidden),
+            #recentlyViewedPage:not(.hidden),
+            #communityPostsPage:not(.hidden),
+            #chatPage:not(.hidden),
+            #accountPage:not(.hidden)
+        ) > header #authNavSection > div > button:first-child {
+            margin-right: 30px;
+        }
+        body:has(
+            #marketplaceMain:not(.hidden),
+            #recentlyViewedPage:not(.hidden),
+            #communityPostsPage:not(.hidden),
+            #chatPage:not(.hidden),
+            #accountPage:not(.hidden)
+        ) > header #notificationMenuUnreadCount {
+            position: absolute;
+            top: -5px;
+            right: -5px;
+            min-width: 16px;
+            height: 16px;
+            padding: 0 2px;
+            font-size: 8px;
+            line-height: 16px;
+        }
+        @media (max-width: 640px) {
+            body:has(
+                #marketplaceMain:not(.hidden),
+                #recentlyViewedPage:not(.hidden),
+                #communityPostsPage:not(.hidden),
+                #chatPage:not(.hidden),
+                #accountPage:not(.hidden)
+            ) > header > div {
+                flex-wrap: nowrap;
+                gap: 6px;
+                padding: 8px 10px;
+            }
+            body:has(
+                #marketplaceMain:not(.hidden),
+                #recentlyViewedPage:not(.hidden),
+                #communityPostsPage:not(.hidden),
+                #chatPage:not(.hidden),
+                #accountPage:not(.hidden)
+            ) > header > div > div:first-child {
+                flex: 1 1 auto;
+                min-width: 0;
+            }
+            body:has(
+                #marketplaceMain:not(.hidden),
+                #recentlyViewedPage:not(.hidden),
+                #communityPostsPage:not(.hidden),
+                #chatPage:not(.hidden),
+                #accountPage:not(.hidden)
+            ) > header > div > div:last-child {
+                flex: 0 0 auto;
+                gap: 4px;
+                margin-left: auto;
+            }
+            body:has(
+                #marketplaceMain:not(.hidden),
+                #recentlyViewedPage:not(.hidden),
+                #communityPostsPage:not(.hidden),
+                #chatPage:not(.hidden),
+                #accountPage:not(.hidden)
+            ) > header #authNavSection > div > button:first-child span {
+                max-width: 48px !important;
+            }
+            body:has(
+                #marketplaceMain:not(.hidden),
+                #accountPage:not(.hidden)
+            ) > header > div {
+                flex-wrap: wrap !important;
+            }
+            body:has(
+                #marketplaceMain:not(.hidden),
+                #accountPage:not(.hidden)
+            ) > header > div > div:first-child {
+                flex: 0 1 auto;
+                gap: 3px;
+            }
+            body:has(
+                #marketplaceMain:not(.hidden),
+                #accountPage:not(.hidden)
+            ) > header > div > div:first-child > button {
+                width: 28px;
+                height: 28px;
+            }
+            body:has(
+                #marketplaceMain:not(.hidden),
+                #accountPage:not(.hidden)
+            ) > header > div > div:first-child > div {
+                gap: 3px;
+            }
+            body:has(
+                #marketplaceMain:not(.hidden),
+                #accountPage:not(.hidden)
+            ) > header > div > div:first-child img {
+                width: 24px;
+                height: 24px;
+            }
+            body:has(
+                #marketplaceMain:not(.hidden),
+                #accountPage:not(.hidden)
+            ) > header > div > div:first-child img + div > span:first-child {
+                max-width: 68px;
+                overflow: hidden;
+                font-size: 10px;
+                text-overflow: ellipsis;
+            }
+            body:has(
+                #marketplaceMain:not(.hidden),
+                #accountPage:not(.hidden)
+            ) > header > div > div:first-child img + div > span:nth-child(2) {
+                display: none;
+            }
+            body:has(
+                #marketplaceMain:not(.hidden),
+                #accountPage:not(.hidden)
+            ) > header #marketplaceSearchForm {
+                order: 3;
+                flex-basis: 100%;
+            }
+            body:has(#accountPage:not(.hidden)) > header #marketplaceSearchForm {
+                display: none;
+            }
+            @media (max-width: 360px) {
+                body:has(
+                    #marketplaceMain:not(.hidden),
+                    #recentlyViewedPage:not(.hidden),
+                    #communityPostsPage:not(.hidden),
+                    #chatPage:not(.hidden),
+                    #accountPage:not(.hidden)
+                ) > header #authNavSection > div {
+                    gap: 2px !important;
+                    padding: 2px !important;
+                }
+                body:has(
+                    #marketplaceMain:not(.hidden),
+                    #recentlyViewedPage:not(.hidden),
+                    #communityPostsPage:not(.hidden),
+                    #chatPage:not(.hidden),
+                    #accountPage:not(.hidden)
+                ) > header #authNavSection > div > button:first-child {
+                    gap: 2px;
+                    margin-right: 24px;
+                }
+                body:has(
+                    #marketplaceMain:not(.hidden),
+                    #recentlyViewedPage:not(.hidden),
+                    #communityPostsPage:not(.hidden),
+                    #chatPage:not(.hidden),
+                    #accountPage:not(.hidden)
+                ) > header #authNavSection > div > button:first-child [data-story-profile-uid] {
+                    width: 22px;
+                    height: 22px;
+                }
+                body:has(
+                    #marketplaceMain:not(.hidden),
+                    #recentlyViewedPage:not(.hidden),
+                    #communityPostsPage:not(.hidden),
+                    #chatPage:not(.hidden),
+                    #accountPage:not(.hidden)
+                ) > header #authNavSection > div > button:first-child span {
+                    max-width: 28px !important;
+                }
+                body:has(
+                    #marketplaceMain:not(.hidden),
+                    #recentlyViewedPage:not(.hidden),
+                    #communityPostsPage:not(.hidden),
+                    #chatPage:not(.hidden),
+                    #accountPage:not(.hidden)
+                ) > header #authNavSection > div > button:last-child {
+                    width: 24px;
+                    height: 24px;
+                }
+                body:has(
+                    #marketplaceMain:not(.hidden),
+                    #recentlyViewedPage:not(.hidden),
+                    #communityPostsPage:not(.hidden),
+                    #chatPage:not(.hidden),
+                    #accountPage:not(.hidden)
+                ) > header #headerNotificationButton {
+                    right: 28px;
+                    width: 24px;
+                    height: 24px;
+                }
+            }
+            body:has(
+                #marketplaceMain:not(.hidden),
+                #recentlyViewedPage:not(.hidden),
+                #communityPostsPage:not(.hidden),
+                #chatPage:not(.hidden),
+                #accountPage:not(.hidden)
+            ) > header > div > div:last-child > button[onclick="handlePostProductClick()"],
+            body:has(
+                #marketplaceMain:not(.hidden),
+                #recentlyViewedPage:not(.hidden),
+                #communityPostsPage:not(.hidden),
+                #chatPage:not(.hidden),
+                #accountPage:not(.hidden)
+            ) > header > div > div:last-child > a[href="./football.html"],
+            body:has(
+                #marketplaceMain:not(.hidden),
+                #recentlyViewedPage:not(.hidden),
+                #communityPostsPage:not(.hidden),
+                #chatPage:not(.hidden),
+                #accountPage:not(.hidden)
+            ) > header > div > div:last-child > button[aria-label="App Settings"],
+            body:has(
+                #marketplaceMain:not(.hidden),
+                #recentlyViewedPage:not(.hidden),
+                #communityPostsPage:not(.hidden),
+                #chatPage:not(.hidden),
+                #accountPage:not(.hidden)
+            ) > header > div > div:last-child > button[onclick="openGuidanceModal()"] {
+                display: none !important;
+            }
         }
     </style>
 </head>
@@ -2230,6 +2518,10 @@
                         </div>
                     </div>
                 </div>
+                <button id="headerCartButton" type="button" onclick="openCartModal()" class="relative flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg border border-gold/50 text-gold transition hover:bg-gold/10" aria-label="Open shopping cart">
+                    <i class="fa-solid fa-cart-shopping"></i>
+                    <span id="cartItemCount" class="absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-gold px-0.5 text-[8px] text-black">0</span>
+                </button>
             </div>
 
             <!-- Search Bar -->
@@ -2248,10 +2540,9 @@
             <!-- Action Navigation Buttons -->
             <div class="ml-auto flex flex-shrink-0 items-center gap-2 sm:gap-4">
 
-                <button id="headerCartButton" type="button" onclick="openCartModal()" class="relative flex-shrink-0 px-3 py-2 text-xs font-bold rounded-lg border border-gold/50 text-gold hover:bg-gold/10 transition" aria-label="Open shopping cart">
-                    <i class="fa-solid fa-cart-shopping"></i>
-                    <span class="hidden sm:inline ml-1">Cart</span>
-                    <span id="cartItemCount" class="absolute -top-2 -right-2 min-w-5 h-5 px-1 rounded-full bg-gold text-black text-[10px] flex items-center justify-center">0</span>
+                <button id="headerNotificationButton" type="button" onclick="openNotificationsModal()" class="hidden relative flex-shrink-0 text-gray-400 transition hover:text-gold" aria-label="Open notifications">
+                    <i class="fa-solid fa-bell"></i>
+                    <span id="notificationMenuUnreadCount" class="hidden rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-extrabold text-white" aria-live="polite"></span>
                 </button>
 
                 <!-- Post Product Button -->
@@ -2324,7 +2615,6 @@
                 </button>
                 <button type="button" onclick="toggleSideMenu(false); openNotificationsModal()" class="w-full flex items-center gap-3 rounded-xl px-3 py-3 text-left text-sm text-gray-200 hover:bg-darkBg hover:text-gold">
                     <i class="fa-solid fa-bell w-5 text-center"></i> Notifications
-                    <span id="notificationMenuUnreadCount" class="ml-auto hidden rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-extrabold text-white" aria-live="polite"></span>
                 </button>
                 <button type="button" onclick="toggleSideMenu(false); openGoldenCoinUtilities()" class="w-full flex items-center gap-3 rounded-xl px-3 py-3 text-left text-sm text-gray-200 hover:bg-darkBg hover:text-gold">
                     <i class="fa-solid fa-circle-info w-5 text-center"></i> How Golden Coins work
