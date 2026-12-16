@@ -71,6 +71,8 @@
       .top .brand .header-spinner{display:inline-flex!important;width:13px;font-size:.7rem!important}
       .top .header-cart{width:24px;height:24px;font-size:.68rem}
       .top .header-icon{width:23px;height:23px;font-size:.66rem}
+      .top .brand-cluster .header-groups{display:inline-flex;min-width:0;gap:.2rem;padding:.28rem .35rem!important;font-size:.56rem;line-height:1;white-space:nowrap}
+      .top .brand-cluster .header-groups i{font-size:.62rem}
       .top>nav{display:flex!important;min-width:0;gap:.18rem!important;overflow:visible!important}
       .top>nav .marketplace-link{display:inline-flex!important;align-items:center;padding:.3rem .4rem!important;font-size:.6rem!important;line-height:1}
       .top>nav .active{display:none!important}
@@ -80,6 +82,8 @@
       .top .user-box .account-user-name{max-width:39px;font-size:.58rem}
       .top .user-box .header-icon svg{width:13px;height:13px}
     }
+    .top .header-groups{display:inline-flex;align-items:center;gap:.3rem;flex:0 0 auto;padding:.38rem .55rem;font-size:.68rem;line-height:1;white-space:nowrap}
+    .top .header-groups i{font-size:.72rem}
   </style>
 </head>
 <body>
@@ -88,6 +92,7 @@
       <a id="footballHomeBrand" class="brand" href="./football.html"><img src="./Image/app-logo.jpg" alt="Golden Eagle"><span>GOLDEN EAGLE <span class="gold">FOOTBALL</span></span><span class="football-spinner header-spinner" aria-hidden="true">⚽</span></a>
       <a class="pill header-cart" href="./index.html" aria-label="Open shopping cart" title="Shopping cart">🛒</a>
       <a class="header-icon" href="./index.html" aria-label="Open notifications" title="Notifications">🔔</a>
+      <a class="pill header-groups" href="./index.html?groups=1" aria-label="Open community groups" title="Community Groups"><span aria-hidden="true">👥</span><span>Groups <span data-football-group-count>(0)</span></span></a>
     </div>
     <nav class="row" aria-label="Golden Eagle sections">
       <a class="pill marketplace-link" href="./index.html">Marketplace</a>
@@ -375,6 +380,13 @@
     const db = firebase.firestore();
     const storage = firebase.storage();
     const functions = firebase.functions();
+    db.collection("communityGroups").limit(100).onSnapshot(snapshot => {
+      document.querySelectorAll("[data-football-group-count]").forEach(count => {
+        count.textContent = `(${snapshot.size})`;
+      });
+    }, error => {
+      console.warn("Unable to update Football Hub group count.", error);
+    });
     let messaging = null;
     if ("serviceWorker" in navigator && firebase.messaging.isSupported()) messaging = firebase.messaging();
     if ("serviceWorker" in navigator && location.protocol === "https:") {
