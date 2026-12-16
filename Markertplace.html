@@ -14,8 +14,17 @@
         .redirect-header h1 { margin: 0 0 12px; color: #fff; font-size: 20px; }
         .redirect-header a { display: inline-flex; align-items: center; justify-content: center; min-height: 42px; padding: 0 18px; border: 0; border-radius: 10px; background: #ffd700; color: #111827; font: 700 14px Arial, sans-serif; text-decoration: none; cursor: pointer; }
         .redirect-header p { margin: 0 0 18px; color: #9ca3af; font-size: 13px; }
+        #goldenOfflineOverlay { position: fixed; inset: 0; z-index: 2147483647; display: none; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box; background: #000; color: #9ca3af; font: 13px/1.6 Arial, sans-serif; text-align: center; }
+        body.golden-offline #goldenOfflineOverlay { display: flex; }
+        body.golden-offline { overflow: hidden; }
     </style>
     <script>
+        function syncGoldenOfflineState() {
+            document.body.classList.toggle('golden-offline', navigator.onLine === false);
+        }
+        window.addEventListener('offline', syncGoldenOfflineState);
+        window.addEventListener('online', syncGoldenOfflineState);
+        document.addEventListener('DOMContentLoaded', syncGoldenOfflineState, { once: true });
         if ('serviceWorker' in navigator && /^https:$/.test(location.protocol)) {
             navigator.serviceWorker.register('/sw.js', { scope: '/' })
                 .catch(error => console.error('Unable to register the Golden Eagle service worker.', error));
@@ -24,6 +33,7 @@
     </script>
 </head>
 <body>
+    <div id="goldenOfflineOverlay" role="status" aria-live="assertive">You’re offline. Check your internet connection and try again.</div>
     <header class="redirect-header">
         <img src="Image/app-logo.jpg" alt="Golden Eagle Marketplace">
         <h1>GOLDEN EAGLE</h1>

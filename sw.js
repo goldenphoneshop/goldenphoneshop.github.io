@@ -1,8 +1,5 @@
-const CACHE_NAME = "golden-eagle-pwa-v5";
+const CACHE_NAME = "golden-eagle-pwa-v6";
 const APP_SHELL = [
-  "/",
-  "/index.html",
-  "/Markertplace.html",
   "/football.html",
   "/market-square.html",
   "/manifest.json",
@@ -19,6 +16,20 @@ const RUNTIME_ORIGINS = new Set([
   "https://fonts.gstatic.com",
   "https://cdn.jsdelivr.net"
 ]);
+const OFFLINE_PAGE = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Offline</title>
+  <style>
+    html,body{margin:0;min-height:100%;background:#000;color:#9ca3af}
+    body{display:flex;min-height:100dvh;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;font-family:Arial,sans-serif}
+    p{margin:0;text-align:center;font-size:13px;line-height:1.6}
+  </style>
+</head>
+<body><p>You’re offline. Check your internet connection and try again.</p></body>
+</html>`;
 
 async function cacheResponse(cacheName, request, response) {
   if (response && (response.ok || response.type === "opaque")) {
@@ -63,10 +74,13 @@ self.addEventListener("fetch", event => {
   if (requestUrl.origin !== self.location.origin &&
       !RUNTIME_ORIGINS.has(requestUrl.origin)) return;
   if (event.request.mode === "navigate") {
-    event.respondWith(staleWhileRevalidate(event.request)
-      .then(response => response.type === "error"
-        ? caches.match("/index.html")
-        : response));
+    event.respondWith(fetch(event.request).catch(() => new Response(OFFLINE_PAGE, {
+      status: 503,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store"
+      }
+    })));
     return;
   }
   if (requestUrl.origin !== self.location.origin) {
