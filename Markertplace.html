@@ -15,7 +15,13 @@
         .redirect-header a { display: inline-flex; align-items: center; justify-content: center; min-height: 42px; padding: 0 18px; border: 0; border-radius: 10px; background: #ffd700; color: #111827; font: 700 14px Arial, sans-serif; text-decoration: none; cursor: pointer; }
         .redirect-header p { margin: 0 0 18px; color: #9ca3af; font-size: 13px; }
     </style>
-    <script>window.location.replace("/" + window.location.search + window.location.hash);</script>
+    <script>
+        if ('serviceWorker' in navigator && /^https:$/.test(location.protocol)) {
+            navigator.serviceWorker.register('/sw.js', { scope: '/' })
+                .catch(error => console.error('Unable to register the Golden Eagle service worker.', error));
+        }
+        window.location.replace("/" + window.location.search + window.location.hash);
+    </script>
 </head>
 <body>
     <header class="redirect-header">
