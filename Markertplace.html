@@ -6,9 +6,23 @@
     <title>Redirecting to Golden Eagle Marketplace</title>
     <meta http-equiv="refresh" content="0; url=/">
     <link rel="canonical" href="/">
+    <style>
+        html, body { margin: 0; min-height: 100%; background: #0b0f19; color: #f3f4f6; font-family: Arial, sans-serif; }
+        body { display: grid; min-height: 100dvh; place-items: center; padding: 24px; box-sizing: border-box; }
+        .redirect-header { width: min(100%, 420px); padding: 24px; box-sizing: border-box; border: 1px solid #263248; border-radius: 16px; background: #111318; text-align: center; }
+        .redirect-header img { display: block; width: 120px; max-width: 100%; height: auto; margin: 0 auto 18px; border-radius: 50%; object-fit: contain; }
+        .redirect-header h1 { margin: 0 0 12px; color: #fff; font-size: 20px; }
+        .redirect-header a { display: inline-flex; align-items: center; justify-content: center; min-height: 42px; padding: 0 18px; border: 0; border-radius: 10px; background: #ffd700; color: #111827; font: 700 14px Arial, sans-serif; text-decoration: none; cursor: pointer; }
+        .redirect-header p { margin: 0 0 18px; color: #9ca3af; font-size: 13px; }
+    </style>
     <script>window.location.replace("/" + window.location.search + window.location.hash);</script>
 </head>
 <body>
-    <p><a href="/">Open Golden Eagle Marketplace</a></p>
+    <header class="redirect-header">
+        <img src="Image/app-logo.jpg" alt="Golden Eagle Marketplace">
+        <h1>GOLDEN EAGLE</h1>
+        <p>Opening the marketplace…</p>
+        <a href="/">Open Golden Eagle Marketplace</a>
+    </header>
 </body>
 </html>

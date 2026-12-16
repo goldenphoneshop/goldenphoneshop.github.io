@@ -11,6 +11,30 @@
     <link rel="manifest" href="/manifest.json">
     <link rel="icon" type="image/png" sizes="192x192" href="./Image/icon-192.png">
     <link rel="apple-touch-icon" sizes="512x512" href="./Image/icon-512.png">
+    <style>
+        html { background: #0b0f19; color-scheme: dark; }
+        body { margin: 0; min-height: 100vh; background: #0b0f19; color: #f3f4f6; }
+        body > header {
+            display: block;
+            width: 100%;
+            background: rgba(17, 19, 24, .96);
+            border-bottom: 1px solid #263248;
+        }
+        body > header > div > div:first-child img {
+            width: 40px;
+            height: 40px;
+            max-width: 100%;
+            object-fit: cover;
+        }
+        button, [role="button"] {
+            box-sizing: border-box;
+            border: 0;
+            font: inherit;
+            cursor: pointer;
+        }
+        img, video { max-width: 100%; }
+        .hidden, [hidden] { display: none !important; }
+    </style>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- FontAwesome Icons -->
@@ -3055,7 +3079,7 @@
                 <p id="memberSearchStatus" class="mt-3 hidden text-xs text-gray-300" role="status" aria-live="polite"></p>
                 <div id="memberSearchResults" class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"></div>
             </section>
-            <section class="mb-6" aria-labelledby="communityReelsHeading">
+            <section id="communityReelsSection" class="hidden mb-6" aria-labelledby="communityReelsHeading">
                 <div class="mb-3 flex items-center justify-between gap-3">
                     <h3 id="communityReelsHeading" class="flex items-center gap-2 text-sm font-extrabold text-white">
                         <i class="fa-solid fa-clapperboard text-gold"></i> Reels
@@ -6425,6 +6449,11 @@ function initializeFirebaseAuth() {
 
     firebaseAuth.onAuthStateChanged(async (user) => {
         const revision = ++authStateRevision;
+        if (!user || user.emailVerified !== true) {
+            stopAllReelsMedia();
+            closeReelsViewer();
+            document.getElementById('communityReelsSection')?.classList.add('hidden');
+        }
         if (!user) {
             currentUserProfileUnsubscribe?.();
             currentUserProfileUnsubscribe = null;
@@ -6564,6 +6593,10 @@ function initializeFirebaseAuth() {
             ...getAccountProfileFields(localProfile),
             isAdmin: false
         };
+        document.getElementById('communityReelsSection')?.classList.toggle(
+            'hidden',
+            firebaseAuth.currentUser?.emailVerified !== true
+        );
         subscribeSharedProducts();
         subscribeCommunityPosts();
         subscribeToGoldenChatUnread();
@@ -12478,6 +12511,17 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function openReelsViewer(reelId = '', category = 'All', searchQuery = '') {
+            if (!firebaseAuth.currentUser || firebaseAuth.currentUser.emailVerified !== true) {
+                stopAllReelsMedia();
+                closeReelsViewer();
+                toggleSideMenu(false);
+                document.getElementById('communityReelsSection')?.classList.add('hidden');
+                openAuthModal('signin');
+                if (firebaseAuth.currentUser) {
+                    showToast('Verify your email before opening Reels.', 'info');
+                }
+                return;
+            }
             if (!reelsViewerState) {
                 reelsReturnState = {
                     scrollX: window.scrollX,
