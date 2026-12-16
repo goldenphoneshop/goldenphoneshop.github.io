@@ -68,7 +68,12 @@
     </div>
   </header>
   <main>
-    <div id="marketSquareLiveBar" style="margin:0 1rem .75rem"></div>
+    <div class="filters" id="categoryFilters"></div>
+    <div class="search">
+      <input id="productSearch" class="search-input" type="search" placeholder="Search Market Square products…">
+      <button class="button" id="clearSearch" type="button">Clear</button>
+    </div>
+    <div id="marketSquareLiveBar" style="margin:.75rem 1rem .75rem"></div>
     <section class="hero">
       <p class="eyebrow muted">ALL GOLDEN EAGLE MARKET SQUARE</p>
       <h1>Discover more than phones</h1>
@@ -77,11 +82,6 @@
       <p class="notice vendor-notice hidden" id="vendorWarning"><strong>Vendor Anti-Fraud Warning:</strong> Fraud, scams, fake or counterfeit items, and off-platform payment manipulation can result in permanent account restriction or ban.</p>
       <div class="hero-action" style="flex-wrap:wrap;gap:.5rem"><button class="button primary hidden" id="sellButton" type="button"><i class="fa-solid fa-circle-plus"></i> List an other product</button></div>
     </section>
-    <div class="filters" id="categoryFilters"></div>
-    <div class="search">
-      <input id="productSearch" class="search-input" type="search" placeholder="Search Market Square products…">
-      <button class="button" id="clearSearch" type="button">Clear</button>
-    </div>
     <p class="status listing-count muted" id="status">Loading Market Square…</p>
     <section id="productGrid" class="grid"></section>
     <p class="footer-note">Reports, seller verification, anti-spam checks, Golden Chat, Flutterwave checkout, escrow, and dispute rules are shared with the main marketplace.</p>
