@@ -76,6 +76,19 @@
             navigator.serviceWorker.register('/sw.js', { scope: '/' })
                 .catch(error => console.error('Unable to register the Golden Eagle service worker.', error));
         }
+        document.addEventListener('DOMContentLoaded', () => {
+            if (new URLSearchParams(location.search).get('settings') !== 'app') return;
+            let attempts = 0;
+            const openSettingsWhenReady = window.setInterval(() => {
+                attempts += 1;
+                if (typeof openAccountPage === 'function' && currentUser) {
+                    window.clearInterval(openSettingsWhenReady);
+                    openAccountPage('app');
+                } else if (attempts >= 100) {
+                    window.clearInterval(openSettingsWhenReady);
+                }
+            }, 100);
+        }, { once: true });
 
         function startActiveGoldenChatCall(type) {
             if (isActiveGoldenChatBlocked()) {
@@ -4075,7 +4088,7 @@
                     <div id="vendorVerificationAdminList" class="mt-4 space-y-4" aria-live="polite"></div>
                 </section>
                 <div class="mt-8 max-w-lg border-t border-darkBorder pt-5">
-                    <button type="button" onclick="handleSignOut(this)" class="flex w-full items-center justify-center gap-2 rounded-lg border border-red-500/30 px-4 py-3 text-xs font-bold text-red-300 hover:bg-red-500/10 hover:text-red-200" aria-label="Sign out of your account">
+                    <button type="button" onclick="if (window.confirm('Are you sure you want to sign out?')) handleSignOut(this)" class="flex w-full items-center justify-center gap-2 rounded-lg border border-red-500/30 px-4 py-3 text-xs font-bold text-red-300 hover:bg-red-500/10 hover:text-red-200" aria-label="Sign out of your account">
                         <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
                         <span>Sign out</span>
                     </button>
@@ -7427,7 +7440,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                             <span class="block text-[9px] text-gold font-semibold uppercase">${escapeHtml(currentUser.role)}</span>
                         </div>
                         </button>
-                        <button type="button" class="ml-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-gray-400 hover:text-gold text-xs" title="Signed in" aria-label="Signed in">
+                        <button type="button" onclick="event.stopPropagation(); openAccountPage('app')" class="ml-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-gray-400 hover:text-gold text-xs" title="Signed in" aria-label="Open App Settings">
                             <i class="fa-solid fa-right-to-bracket"></i>
                         </button>
                     </div>
