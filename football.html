@@ -73,8 +73,10 @@
       .top .header-icon{width:23px;height:23px;font-size:.66rem}
       .top .brand-cluster .header-groups{display:inline-flex;min-width:0;gap:.2rem;padding:.28rem .35rem!important;font-size:.56rem;line-height:1;white-space:nowrap}
       .top .brand-cluster .header-groups i{font-size:.62rem}
-      .top>nav{display:flex!important;min-width:0;gap:.18rem!important;overflow:visible!important}
-      .top>nav .marketplace-link{display:inline-flex!important;align-items:center;padding:.3rem .4rem!important;font-size:.6rem!important;line-height:1}
+      .top>nav{display:flex!important;min-width:0;gap:.34rem!important;overflow:visible!important}
+      .top>nav .marketplace-link,
+      .top .brand-cluster .header-groups{display:inline-flex!important;height:28px;min-height:28px;align-items:center;justify-content:center;border-radius:999px;padding:.38rem .48rem!important;font-size:.62rem!important;line-height:1;white-space:nowrap}
+      .top .brand-cluster{gap:.3rem}
       .top>nav .active{display:none!important}
       .top .user-box{gap:.08rem;padding:.08rem}
       .top .user-box #accountButton.account-user-chip{gap:.2rem;padding:.1rem .15rem!important}
@@ -84,6 +86,11 @@
     }
     .top .header-groups{display:inline-flex;align-items:center;gap:.3rem;flex:0 0 auto;padding:.38rem .55rem;font-size:.68rem;line-height:1;white-space:nowrap}
     .top .header-groups i{font-size:.72rem}
+    @media(min-width:641px){
+      .top>nav{gap:.4rem}
+      .top .brand-cluster{gap:.35rem}
+      .top .header-groups,.top>nav .marketplace-link{height:34px;min-height:34px;align-items:center;border-radius:999px;padding:.48rem .7rem;font-size:.74rem;white-space:nowrap}
+    }
   </style>
 </head>
 <body>

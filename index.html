@@ -6298,12 +6298,20 @@
             renderProducts();
             renderCart();
             const groupPageMode = new URLSearchParams(location.search).get('groups');
-            if ((groupPageMode === '1' || groupPageMode === 'blocked') && !currentUser) {
-                showMarketplacePage();
-                openAuthModal('signin');
-            } else if (groupPageMode === '1' || groupPageMode === 'blocked') {
-                showBlockedCommunityGroups = groupPageMode === 'blocked';
-                window.setTimeout(openCommunityGroupsPage, 0);
+            if (groupPageMode === '1' || groupPageMode === 'blocked') {
+                let attempts = 0;
+                const openGroupsWhenAuthenticated = window.setInterval(() => {
+                    attempts += 1;
+                    if (currentUser) {
+                        window.clearInterval(openGroupsWhenAuthenticated);
+                        showBlockedCommunityGroups = groupPageMode === 'blocked';
+                        openCommunityGroupsPage();
+                    } else if (attempts >= 30 && !firebaseAuth.currentUser) {
+                        window.clearInterval(openGroupsWhenAuthenticated);
+                        showMarketplacePage();
+                        openAuthModal('signin');
+                    }
+                }, 100);
             } else if (new URLSearchParams(location.search).get('communityPost') === 'create') {
                 if (!currentUser) {
                     showMarketplacePage();
