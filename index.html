@@ -2825,6 +2825,34 @@
         body:has(#memberProfileSection:not(.hidden)) #accountSignOutButton {
             display: none !important;
         }
+        #detailContent button:is(
+            [onclick*="openChatPage"],
+            [onclick*="addToCart"],
+            [onclick*="startEscrowCheckout"],
+            [onclick*="askAiAboutItem"],
+            [onclick*="openComplaintModal"]
+        ):active,
+        #detailContent button:is(
+            [onclick*="openChatPage"],
+            [onclick*="addToCart"],
+            [onclick*="startEscrowCheckout"],
+            [onclick*="askAiAboutItem"],
+            [onclick*="openComplaintModal"]
+        ).is-tapped {
+            transform: translateY(1px);
+            box-shadow: 0 0 0 3px rgba(250, 204, 21, .45),
+                inset 0 8px 20px rgba(0, 0, 0, .75),
+                0 0 20px rgba(250, 204, 21, .22);
+        }
+        #detailContent button:is(
+            [onclick*="openChatPage"],
+            [onclick*="addToCart"],
+            [onclick*="startEscrowCheckout"],
+            [onclick*="askAiAboutItem"],
+            [onclick*="openComplaintModal"]
+        ) {
+            transition: transform .08s ease, box-shadow .08s ease;
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col justify-between antialiased">
@@ -6336,7 +6364,17 @@
             } else if (new URLSearchParams(location.search).get('chat')) {
                 const chatId = new URLSearchParams(location.search).get('chat');
                 const productId = new URLSearchParams(location.search).get('product') || '';
-                window.setTimeout(() => openChatPage(chatId, productId), 0);
+                let attempts = 0;
+                const openChatWhenAuthenticated = window.setInterval(() => {
+                    attempts += 1;
+                    if (currentUser) {
+                        window.clearInterval(openChatWhenAuthenticated);
+                        openChatPage(chatId, productId);
+                    } else if (attempts >= 30 && !firebaseAuth.currentUser) {
+                        window.clearInterval(openChatWhenAuthenticated);
+                        openAuthModal('signin');
+                    }
+                }, 100);
             }
             document.getElementById('profilePhotoInput').addEventListener('change', previewProfilePhoto);
             document.getElementById('profileCoverInput').addEventListener('change', previewProfileCover);
