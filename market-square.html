@@ -27,17 +27,18 @@
     .market-sticky-content .filters{padding:.35rem 0 .45rem}
     .market-sticky-content .search{padding-bottom:.45rem}
     .market-sticky-content #marketSquareLiveBar{margin:.1rem 0 0!important}
-    .hero-action #sellButton:not(.hidden){
-      display:inline-flex;
+    .hero-action #sellButton{
+      display:inline-flex!important;
       min-height:34px;
       align-items:center;
       justify-content:center;
       gap:.35rem;
       padding:.45rem .8rem;
       font-size:0;
+      visibility:visible!important;
       white-space:nowrap;
     }
-    .hero-action #sellButton:not(.hidden)::after{
+    .hero-action #sellButton::after{
       content:"Publish Product";
       font-size:.72rem;
       font-weight:900;
@@ -133,12 +134,12 @@
   </div>
   <main>
     <section class="hero">
+      <div class="hero-action" style="flex-wrap:wrap;gap:.5rem"><button class="button primary hidden" id="sellButton" type="button"><i class="fa-solid fa-circle-plus"></i> List an other product</button></div>
       <p class="eyebrow muted">ALL GOLDEN EAGLE MARKET SQUARE</p>
       <h1>Discover more than phones</h1>
       <p class="subtitle muted">Electronics, home essentials, fashion, beauty, tools, hardware, and general goods from approved Golden Eagle vendors.</p>
       <p class="notice" id="buyerWarning"><strong>Payment protection:</strong> Never pay a vendor directly. Complete purchases only through Golden Eagle Escrow Protection.</p>
       <p class="notice vendor-notice hidden" id="vendorWarning"><strong>Vendor Anti-Fraud Warning:</strong> Fraud, scams, fake or counterfeit items, and off-platform payment manipulation can result in permanent account restriction or ban.</p>
-      <div class="hero-action" style="flex-wrap:wrap;gap:.5rem"><button class="button primary hidden" id="sellButton" type="button"><i class="fa-solid fa-circle-plus"></i> List an other product</button></div>
     </section>
     <p class="status listing-count muted" id="status">Loading Market Square…</p>
     <section id="productGrid" class="grid"></section>
