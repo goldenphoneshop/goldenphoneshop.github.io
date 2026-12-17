@@ -2725,6 +2725,26 @@
         #geWalletModal:not([hidden]) > .ge-wallet-card {
             padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
         }
+        body > #geWalletModal:not([hidden]) {
+            position: fixed !important;
+            inset: 0 !important;
+            z-index: 9999 !important;
+            width: 100vw !important;
+            height: 100dvh !important;
+            min-height: 100dvh !important;
+            max-width: 100% !important;
+            overflow-y: auto !important;
+            border-radius: 0 !important;
+        }
+        body > #geWalletModal:not([hidden]) > .ge-wallet-card {
+            width: 100% !important;
+            height: 100dvh !important;
+            min-height: 100dvh !important;
+            max-width: 100% !important;
+            margin: 0 !important;
+            overflow-y: auto !important;
+            border-radius: 0 !important;
+        }
         body:has(> main#chatPage:not(.hidden)):not(:has(> main#accountPage:not(.hidden)))
             > main:not(#chatPage),
         body:has(> main#communityPostsPage:not(.hidden)):not(:has(> main#accountPage:not(.hidden))):not(:has(> main#chatPage:not(.hidden)))
