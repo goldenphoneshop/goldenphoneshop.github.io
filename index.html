@@ -6335,7 +6335,8 @@
                 }
             } else if (new URLSearchParams(location.search).get('chat')) {
                 const chatId = new URLSearchParams(location.search).get('chat');
-                window.setTimeout(() => openChatPage(chatId), 0);
+                const productId = new URLSearchParams(location.search).get('product') || '';
+                window.setTimeout(() => openChatPage(chatId, productId), 0);
             }
             document.getElementById('profilePhotoInput').addEventListener('change', previewProfilePhoto);
             document.getElementById('profileCoverInput').addEventListener('change', previewProfileCover);
@@ -24216,7 +24217,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 if (!Number.isSafeInteger(totalKobo)) throw new RangeError('Total price is too large.');
                 return `<div class="mt-2 space-y-1 text-[10px] text-gray-300">
                     <p>Vendor Product Price: ${formatNaira(price)}</p>
-                    <p>Escrow &amp; Service Protection Fee (7.5%): ${formatNaira(fee)}</p>
+                    <p>Escrow &amp; Service Protection Fee: ${formatNaira(fee)}</p>
                     <p class="font-bold text-gold">Estimated Total Payable: ${formatNaira(totalKobo / 100)}</p>
                     <p class="text-gray-500">Estimate excludes delivery or pickup fees; choose fulfillment at checkout.</p>
                 </div>`;
@@ -24345,7 +24346,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                             <div class="flex items-center justify-between gap-2">
                                 <div>
                                     <span class="text-xs text-gray-400 block leading-none">Price</span>
-                                    <span class="text-base font-extrabold text-gold">₦${Number(prod.price).toLocaleString()}</span>
+                                    <span class="text-base font-extrabold text-gold">${formatNaira(
+                                        (Math.round(Number(prod.price) * 100) +
+                                            Math.round(calculateEscrowFee(Number(prod.price)) * 100)) / 100
+                                    )}</span>
                                 </div>
                                 <button onclick="openDetailModal(this.dataset.productId)" data-product-id="${escapeHtml(prod.id)}" class="px-3 py-1.5 text-xs font-bold gold-gradient-bg text-black rounded-xl gold-glow hover:opacity-90 transition flex items-center gap-1">
                                     <span>Order Now</span>

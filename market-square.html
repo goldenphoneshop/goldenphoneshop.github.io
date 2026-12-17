@@ -444,8 +444,8 @@
               ${product.ownerUid&&product.ownerUid!==currentUser?.uid?`<button class="market-follow" type="button" data-follow-vendor="${escapeHtml(product.ownerUid)}" data-vendor-name="${escapeHtml(vendorName)}" aria-pressed="${following}">${following?"Following":"Follow vendor"}</button>`:""}
             </div>
             <div class="market-likes">👍 <span data-market-product-likes="${escapeHtml(product.id)}">—</span> Likes</div>
-            <div class="market-fees"><span>Vendor Product Price: ₦${marketMoney(price)}</span><span>Escrow &amp; Service Protection Fee (7.5%): ₦${marketMoney(fee)}</span><strong>Estimated Total Payable: ₦${marketMoney(total)}</strong></div>
-            <div class="market-order-row" style="flex-wrap:wrap"><div class="price">₦${marketMoney(price)}</div><button class="market-order-button" type="button" data-ask-ai="${escapeHtml(product.title)}"><i class="fa-solid fa-robot"></i> Ask AI</button><button class="market-order-button" type="button" data-add-cart="${escapeHtml(product.id)}" aria-label="Add ${escapeHtml(product.title)} to cart"><i class="fa-solid fa-cart-plus"></i> Cart</button><button class="market-order-button" type="button" data-product-open="${escapeHtml(product.id)}">Order Now <i class="fa-solid fa-chevron-right"></i></button></div>
+            <div class="market-fees"><span>Vendor Product Price: ₦${marketMoney(price)}</span><span>Escrow &amp; Service Protection Fee: ₦${marketMoney(fee)}</span><strong>Estimated Total Payable: ₦${marketMoney(total)}</strong></div>
+            <div class="market-order-row" style="flex-wrap:wrap"><div class="price">₦${marketMoney(total)}</div><button class="market-order-button" type="button" data-ask-ai="${escapeHtml(product.title)}"><i class="fa-solid fa-robot"></i> Ask AI</button><button class="market-order-button" type="button" data-add-cart="${escapeHtml(product.id)}" aria-label="Add ${escapeHtml(product.title)} to cart"><i class="fa-solid fa-cart-plus"></i> Cart</button><button class="market-order-button" type="button" data-product-open="${escapeHtml(product.id)}">Order Now <i class="fa-solid fa-chevron-right"></i></button></div>
           </div>
         </article>`;
       }).join("")||`<div class="empty-state"><strong>No Market Square listings found.</strong><p class="muted">Try another category or clear your search to see all available products.</p><div class="empty-actions"><button class="button" type="button" onclick="showAllCategories()">Show all categories</button><button class="button" type="button" onclick="clearMarketFilters()">Clear filters</button></div></div>`;
@@ -516,7 +516,7 @@
           <span class="market-rating">★ ${Number(product.rating)||5}</span>
           ${product.ownerUid&&product.ownerUid!==currentUser?.uid?`<button class="market-follow" type="button" id="marketDetailFollow"> ${followedVendorIds.has(product.ownerUid)?"Following":"Follow vendor"}</button>`:""}
         </div>
-        <div class="market-fees" style="margin-top:.8rem"><span>Vendor Product Price: ₦${marketMoney(price)}</span><span>Escrow &amp; Service Protection Fee (7.5%): ₦${marketMoney(fee)}</span><strong>Estimated Total Payable: ₦${marketMoney(total)}</strong><span class="muted">Estimate excludes delivery or pickup fees.</span></div>
+        <div class="market-fees" style="margin-top:.8rem"><span>Vendor Product Price: ₦${marketMoney(price)}</span><span>Escrow &amp; Service Protection Fee: ₦${marketMoney(fee)}</span><strong>Estimated Total Payable: ₦${marketMoney(total)}</strong><span class="muted">Estimate excludes delivery or pickup fees.</span></div>
         <div class="market-detail-actions">
           <button class="button" id="marketAskVendor" type="button">Ask Vendor</button>
           <button class="button" id="marketDetailAddCart" type="button">Add to Cart</button>
@@ -574,19 +574,9 @@
     }
     async function askMarketVendor(product){
       if(!currentUser){openMarketAuthModal();return}
-      const text=prompt(`Ask ${product.vendorName||"the vendor"} about ${product.title}:`);
-      if(!text?.trim()||!product.ownerUid)return;
-      try{
-        const created=await functions.httpsCallable("getOrCreateGoldenChat")({
-          otherUid:product.ownerUid,productId:product.id
-        });
-        await functions.httpsCallable("sendGoldenChatMessage")({
-          chatId:created.data.chatId,
-          messageId:crypto.randomUUID().replace(/-/g,"").slice(0,20),
-          type:"text",text:text.trim()
-        });
-        alert("Message sent to the vendor in Golden Chat.");
-      }catch(error){alert(error.message||"The vendor could not be contacted.")}
+      if(!product.ownerUid)return;
+      closeMarketProductModal();
+      location.assign(`./index.html?chat=${encodeURIComponent(product.ownerUid)}&product=${encodeURIComponent(product.id)}`);
     }
     function reportMarketProduct(product){
       if(!currentUser){location.assign("./index.html");return}
