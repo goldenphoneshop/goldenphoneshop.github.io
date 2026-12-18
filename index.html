@@ -4242,6 +4242,22 @@
                         </div>
                     </section>
                 </div>
+                <div id="currentDeviceRemovalModal" class="fixed inset-0 z-[10061] hidden items-center justify-center bg-black/85 p-4" role="dialog" aria-modal="true" aria-labelledby="currentDeviceRemovalTitle" onclick="if (event.target === this) closeCurrentDeviceRemovalConfirmation()">
+                    <section class="w-full max-w-md rounded-2xl border border-gold/30 bg-darkCard p-5 shadow-2xl">
+                        <div class="flex items-start gap-3">
+                            <span class="grid h-10 w-10 flex-shrink-0 place-items-center rounded-full bg-gold/10 text-lg text-gold" aria-hidden="true">⚠️</span>
+                            <div>
+                                <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-gold">Remove this device</p>
+                                <h3 id="currentDeviceRemovalTitle" class="mt-1 text-lg font-bold text-white">Are you sure?</h3>
+                            </div>
+                        </div>
+                        <p class="mt-4 text-sm leading-relaxed text-gray-300">You are about to remove this device from your account. You will need to sign in again with your password or Google account to regain access on this device.</p>
+                        <div class="mt-5 grid grid-cols-2 gap-2">
+                            <button type="button" onclick="closeCurrentDeviceRemovalConfirmation()" class="rounded-xl border border-darkBorder px-3 py-2.5 text-xs font-bold text-gray-300 hover:text-white">Cancel</button>
+                            <button id="currentDeviceRemovalButton" type="button" onclick="confirmCurrentDeviceRemoval(this)" class="rounded-xl gold-gradient-bg px-3 py-2.5 text-xs font-extrabold text-black">Remove this device</button>
+                        </div>
+                    </section>
+                </div>
                 <label for="allowMediaDownloadsToggle" class="mt-3 flex max-w-lg cursor-pointer items-center justify-between gap-4 rounded-xl border border-darkBorder bg-darkBg p-4">
                     <span>
                         <span class="block text-sm font-bold text-white">Allow downloads of my post media</span>
@@ -4427,8 +4443,8 @@
 
             <div id="accountExitSheet" class="fixed inset-0 z-[10050] hidden items-end justify-center bg-black/75 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="accountExitTitle">
                 <section class="w-full max-w-md rounded-t-2xl border border-darkBorder bg-darkCard p-5 shadow-2xl sm:rounded-2xl">
-                    <h3 id="accountExitTitle" class="text-lg font-bold text-white">Leave this account?</h3>
-                    <p class="mt-1 text-xs text-gray-400">Switching keeps only a safe display card on this device. Passwords and session tokens are never saved.</p>
+                    <h3 id="accountExitTitle" class="text-lg font-bold text-white">What would you like to do?</h3>
+                    <p class="mt-1 text-xs text-gray-400">Choose whether to switch accounts or sign out. This device will remain available for your next sign-in.</p>
                     <div class="mt-4 space-y-2">
                         <button type="button" onclick="switchSavedAccount(this)" class="w-full rounded-xl border border-gold/40 bg-gold/10 px-4 py-3 text-sm font-bold text-gold hover:bg-gold/20">
                             <i class="fa-solid fa-users mr-2"></i>Switch Account
@@ -5567,12 +5583,30 @@
         let currentUserProfileUnsubscribe = null;
         let currentDeviceUnsubscribe = null;
         let currentDeviceHeartbeat = null;
-        let freshEmailDeviceSignInInProgress = false;
+        let freshDeviceSignInInProgress = googleRedirectSignInPending();
+        let removingCurrentDevice = false;
+        let pendingCurrentDeviceId = '';
         let pendingDeviceRemoval = null;
         let checkingRemovedDevice = false;
         let signingOutRemovedDevice = false;
         let deviceRemovalPhoneVerifier = null;
         let deviceRemovalPhoneVerificationId = '';
+        function setGoogleRedirectSignInPending(pending) {
+            try {
+                if (pending) sessionStorage.setItem('ge_google_signin_pending', '1');
+                else sessionStorage.removeItem('ge_google_signin_pending');
+            } catch (error) {
+                console.warn('Google sign-in recovery state could not be saved.', error);
+            }
+        }
+        function googleRedirectSignInPending() {
+            try {
+                return sessionStorage.getItem('ge_google_signin_pending') === '1';
+            } catch (error) {
+                console.warn('Google sign-in recovery state could not be read.', error);
+                return false;
+            }
+        }
         let globalSearchTimer = null;
         const pendingSignupReferralCode = (new URLSearchParams(window.location.search).get('ref') || '').trim().slice(0, 32);
         let referralInfoRequestRevision = 0;
@@ -6566,11 +6600,31 @@
         window.onload = function() {
             initializeAppSettings();
             firebaseAuth.getRedirectResult().then(async result => {
-                if (!result?.user) return;
-                await syncSocialAuthProfile(result.user);
-                closeAuthModal();
-                showToast('You are signed in to Golden Eagle.', 'success');
+                if (!result?.user) {
+                    freshDeviceSignInInProgress = false;
+                    setGoogleRedirectSignInPending(false);
+                    return;
+                }
+                freshDeviceSignInInProgress = true;
+                try {
+                    await syncSocialAuthProfile(result.user);
+                    try {
+                        await reactivateFreshlySignedInDevice(result.user);
+                    } catch (reactivationError) {
+                        await firebaseAuth.signOut();
+                        throw reactivationError;
+                    }
+                    freshDeviceSignInInProgress = false;
+                    await updateCurrentDeviceSession();
+                    closeAuthModal();
+                    showToast('You are signed in to Golden Eagle.', 'success');
+                } finally {
+                    freshDeviceSignInInProgress = false;
+                    setGoogleRedirectSignInPending(false);
+                }
             }).catch(error => {
+                freshDeviceSignInInProgress = false;
+                setGoogleRedirectSignInPending(false);
                 if (error?.code) showAuthError(socialAuthErrorMessage(error));
             });
             loadProductsData();
@@ -21365,8 +21419,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function openAccountExitSheet() {
-            document.getElementById('accountExitSheet').classList.remove('hidden');
-            document.getElementById('accountExitSheet').classList.add('flex');
+            const sheet = document.getElementById('accountExitSheet');
+            if (sheet.parentElement !== document.body) document.body.appendChild(sheet);
+            sheet.classList.remove('hidden');
+            sheet.classList.add('flex');
         }
 
         function closeAccountExitSheet() {
@@ -21426,7 +21482,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         async function updateCurrentDeviceSession() {
             const user = firebaseAuth.currentUser;
             if (!user) return;
-            if (freshEmailDeviceSignInInProgress) return;
+            if (freshDeviceSignInInProgress || removingCurrentDevice) return;
             const deviceId = getCurrentDeviceId();
             const ref = firebaseFirestore.collection('users').doc(user.uid)
                 .collection('devices').doc(deviceId);
@@ -21449,7 +21505,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 currentDeviceUnsubscribe?.();
                 currentDeviceUnsubscribe = ref.onSnapshot(snapshot => {
                     if (snapshot.exists && snapshot.data()?.revoked === true &&
-                        firebaseAuth.currentUser?.uid === user.uid) {
+                        firebaseAuth.currentUser?.uid === user.uid &&
+                        !removingCurrentDevice) {
                         void signOutRemovedDevice();
                     }
                 }, error => console.warn('Device session updates could not be watched.', error));
@@ -21513,7 +21570,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     row.innerHTML = `<div class="flex items-start justify-between gap-3"><div class="min-w-0"><strong class="block text-xs text-white">${escapeHtml(label)}${device.id === currentId ? ' · This device' : ''}</strong><span class="mt-1 block text-[10px] text-gray-400">${lastActive ? `Last active ${escapeHtml(lastActive.toLocaleString())}` : 'Last active unavailable'}</span></div><button type="button" class="rounded-lg border border-red-500/30 px-2 py-1 text-[10px] font-bold text-red-300">${device.id === currentId ? 'Sign out this device' : 'Remove'}</button></div>`;
                     row.querySelector('button').addEventListener('click', () => {
                         if (device.id === currentId) {
-                            void removeLoggedInDevice(device.id);
+                            openCurrentDeviceRemovalConfirmation(device.id);
                         } else {
                             openDeviceRemovalModal(device.id, label);
                         }
@@ -21567,6 +21624,42 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             modal.classList.remove('hidden');
             modal.classList.add('flex');
             window.setTimeout(() => document.getElementById('deviceRemovalPassword')?.focus(), 0);
+        }
+
+        function openCurrentDeviceRemovalConfirmation(deviceId) {
+            if (!firebaseAuth.currentUser || !deviceId ||
+                deviceId !== getCurrentDeviceId()) return;
+            pendingCurrentDeviceId = deviceId;
+            const modal = document.getElementById('currentDeviceRemovalModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            window.setTimeout(() =>
+                document.getElementById('currentDeviceRemovalButton')?.focus(), 0);
+        }
+
+        function closeCurrentDeviceRemovalConfirmation() {
+            const modal = document.getElementById('currentDeviceRemovalModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            pendingCurrentDeviceId = '';
+        }
+
+        async function confirmCurrentDeviceRemoval(button) {
+            if (button?.disabled || !pendingCurrentDeviceId) return;
+            if (button) {
+                button.disabled = true;
+                button.textContent = 'Removing…';
+            }
+            const deviceId = pendingCurrentDeviceId;
+            try {
+                await removeLoggedInDevice(deviceId);
+                closeCurrentDeviceRemovalConfirmation();
+            } finally {
+                if (button) {
+                    button.disabled = false;
+                    button.textContent = 'Remove this device';
+                }
+            }
         }
 
         function closeDeviceRemovalModal(removed = false) {
@@ -21826,13 +21919,21 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         async function removeLoggedInDevice(deviceId) {
             const user = firebaseAuth.currentUser;
             if (!user || !deviceId) return;
+            const isCurrentDevice = deviceId === getCurrentDeviceId();
+            if (isCurrentDevice) {
+                removingCurrentDevice = true;
+                currentDeviceUnsubscribe?.();
+                currentDeviceUnsubscribe = null;
+                if (currentDeviceHeartbeat) clearInterval(currentDeviceHeartbeat);
+                currentDeviceHeartbeat = null;
+            }
             try {
                 await firebaseFirestore.collection('users').doc(user.uid)
                     .collection('devices').doc(deviceId).set({
                         revoked: true,
                         revokedAt: firebase.firestore.FieldValue.serverTimestamp()
                     }, { merge: true });
-                if (deviceId === getCurrentDeviceId()) {
+                if (isCurrentDevice) {
                     await handleSignOut();
                 } else {
                     await loadLoggedInDevices();
@@ -21840,17 +21941,26 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             } catch (error) {
                 document.getElementById('loggedInDevicesStatus').textContent =
                     error.message || 'This device could not be removed.';
+                if (isCurrentDevice) {
+                    removingCurrentDevice = false;
+                }
+                if (isCurrentDevice && firebaseAuth.currentUser) {
+                    await updateCurrentDeviceSession();
+                }
+            } finally {
+                removingCurrentDevice = false;
             }
         }
 
         async function checkCurrentDeviceRevocation() {
             const user = firebaseAuth.currentUser;
-            if (!user || checkingRemovedDevice || freshEmailDeviceSignInInProgress) return;
+            if (!user || checkingRemovedDevice || freshDeviceSignInInProgress ||
+                removingCurrentDevice) return;
             checkingRemovedDevice = true;
             try {
                 const snapshot = await firebaseFirestore.collection('users').doc(user.uid)
                     .collection('devices').doc(getCurrentDeviceId()).get();
-                if (!freshEmailDeviceSignInInProgress &&
+                if (!freshDeviceSignInInProgress && !removingCurrentDevice &&
                     snapshot.exists && snapshot.data()?.revoked === true) {
                     await signOutRemovedDevice();
                 }
@@ -21863,7 +21973,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         async function signOutRemovedDevice() {
             const user = firebaseAuth.currentUser;
-            if (!user || signingOutRemovedDevice || freshEmailDeviceSignInInProgress) return;
+            if (!user || signingOutRemovedDevice || freshDeviceSignInInProgress ||
+                removingCurrentDevice) return;
             signingOutRemovedDevice = true;
             currentDeviceUnsubscribe?.();
             currentDeviceUnsubscribe = null;
@@ -21874,7 +21985,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 await firebaseAuth.signOut();
                 stopPresenceHeartbeat();
                 openAuthModal('signin');
-                const message = 'This device was removed. Sign in with your latest password and verification code.';
+                const message = 'This device was removed. Sign in again with your password or Google account.';
                 document.getElementById('authHelpText').textContent = message;
                 const successStatus = document.getElementById('authStatusMessage');
                 successStatus.classList.add('hidden');
@@ -22054,6 +22165,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             status.classList.remove('hidden');
             const provider = new firebase.auth.GoogleAuthProvider();
             provider.addScope('email');
+            freshDeviceSignInInProgress = true;
             try {
                 if (!await authPersistenceReady) {
                     throw new Error('Sign-in could not save your session. Enable browser storage and try again.');
@@ -22067,6 +22179,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         'auth/operation-not-supported-in-this-environment',
                         'auth/web-storage-unsupported'
                     ].includes(popupError?.code)) throw popupError;
+                    setGoogleRedirectSignInPending(true);
                     await firebaseAuth.signInWithRedirect(provider);
                     return;
                 }
@@ -22086,14 +22199,28 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     role: 'Buyer',
                     photoURL: String(result.user.photoURL || '')
                 });
+                try {
+                    await reactivateFreshlySignedInDevice(result.user);
+                } catch (reactivationError) {
+                    await firebaseAuth.signOut();
+                    throw reactivationError;
+                }
+                freshDeviceSignInInProgress = false;
+                await updateCurrentDeviceSession();
                 closeAuthModal();
                 showToast(profile.created
                     ? 'Account created and signed in securely.'
                     : 'You are signed in to Golden Eagle.', 'success');
             } catch (error) {
+                freshDeviceSignInInProgress = false;
+                setGoogleRedirectSignInPending(false);
                 console.error(`${providerName} sign-in failed.`, error);
                 showAuthError(socialAuthErrorMessage(error));
             } finally {
+                if (firebaseAuth.currentUser) {
+                    setGoogleRedirectSignInPending(false);
+                }
+                freshDeviceSignInInProgress = false;
                 status.classList.add('hidden');
             }
         }
@@ -22299,7 +22426,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 }
 
                 allowUnverifiedEmailSession = true;
-                freshEmailDeviceSignInInProgress = true;
+                freshDeviceSignInInProgress = true;
                 try {
                     const credential = await firebaseAuth.signInWithEmailAndPassword(identifier, password);
                     if (!credential.user.emailVerified) {
@@ -22314,11 +22441,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         await firebaseAuth.signOut();
                         throw reactivationError;
                     }
-                    freshEmailDeviceSignInInProgress = false;
+                    freshDeviceSignInInProgress = false;
                     await updateCurrentDeviceSession();
                 } finally {
                     allowUnverifiedEmailSession = false;
-                    freshEmailDeviceSignInInProgress = false;
+                    freshDeviceSignInInProgress = false;
                 }
 
                 closeAuthModal();
