@@ -32,7 +32,6 @@
     .market-search-clear{position:absolute;right:.45rem;top:50%;z-index:2;display:grid;width:1.75rem;height:1.75rem;transform:translateY(-50%);place-items:center;border:0;border-radius:999px;background:transparent;color:var(--muted);font-size:1rem;cursor:pointer}
     body.vendor-account #marketCartButton{display:none!important}
     .hero-action #sellButton{
-      display:inline-flex!important;
       min-height:34px;
       align-items:center;
       justify-content:center;
@@ -41,6 +40,16 @@
       font-size:0;
       visibility:visible!important;
       white-space:nowrap;
+    }
+    .hero-action #sellButton.hidden,
+    body:not(.vendor-account) .hero-action #sellButton,
+    .hero-action #sellButton[hidden] {
+      display:none!important;
+      visibility:hidden!important;
+      pointer-events:none!important;
+    }
+    body.vendor-account .hero-action #sellButton:not(.hidden):not([hidden]) {
+      display:inline-flex!important;
     }
     .hero-action #sellButton::after{
       content:"Sell / Post Products";
@@ -358,9 +367,12 @@
       buyerWarning.classList.toggle("hidden",vendor);
       vendorWarning.classList.toggle("hidden",!vendor);
       sellButton.classList.toggle("hidden",!vendor);
+      sellButton.hidden=!vendor;
       sellButton.disabled=!vendor;
       sellButton.setAttribute("aria-hidden",String(!vendor));
+      sellButton.tabIndex=vendor?0:-1;
       if(vendor)sellButton.innerHTML='<i class="fa-solid fa-circle-plus"></i> Sell / Post Products';
+      else sellButton.textContent="";
     }
     function loadVendorProfiles(){
       const ids=[...new Set(products.map(product=>product.ownerUid).filter(Boolean))]
@@ -1520,7 +1532,9 @@
     sellButton.onclick=()=>{
       if(!isVendorRole()){
         sellButton.classList.add("hidden");
+        sellButton.hidden=true;
         sellButton.disabled=true;
+        sellButton.setAttribute("aria-hidden","true");
         return;
       }
       const existing=document.getElementById("marketPostProductFrame");
