@@ -5567,6 +5567,7 @@
         let currentUserProfileUnsubscribe = null;
         let currentDeviceUnsubscribe = null;
         let currentDeviceHeartbeat = null;
+        let freshEmailDeviceSignInInProgress = false;
         let pendingDeviceRemoval = null;
         let checkingRemovedDevice = false;
         let signingOutRemovedDevice = false;
@@ -21425,6 +21426,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         async function updateCurrentDeviceSession() {
             const user = firebaseAuth.currentUser;
             if (!user) return;
+            if (freshEmailDeviceSignInInProgress) return;
             const deviceId = getCurrentDeviceId();
             const ref = firebaseFirestore.collection('users').doc(user.uid)
                 .collection('devices').doc(deviceId);
@@ -21461,6 +21463,20 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 }, 5 * 60 * 1000);
             } catch (error) {
                 console.warn('This device could not be recorded for login activity.', error);
+            }
+        }
+
+        async function reactivateFreshlySignedInDevice(user) {
+            if (!user) return;
+            const ref = firebaseFirestore.collection('users').doc(user.uid)
+                .collection('devices').doc(getCurrentDeviceId());
+            const snapshot = await ref.get();
+            if (snapshot.exists && snapshot.data()?.revoked === true) {
+                await ref.set({
+                    revoked: false,
+                    revokedAt: firebase.firestore.FieldValue.delete(),
+                    lastActiveAt: firebase.firestore.FieldValue.serverTimestamp()
+                }, { merge: true });
             }
         }
 
@@ -21829,12 +21845,13 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         async function checkCurrentDeviceRevocation() {
             const user = firebaseAuth.currentUser;
-            if (!user || checkingRemovedDevice) return;
+            if (!user || checkingRemovedDevice || freshEmailDeviceSignInInProgress) return;
             checkingRemovedDevice = true;
             try {
                 const snapshot = await firebaseFirestore.collection('users').doc(user.uid)
                     .collection('devices').doc(getCurrentDeviceId()).get();
-                if (snapshot.exists && snapshot.data()?.revoked === true) {
+                if (!freshEmailDeviceSignInInProgress &&
+                    snapshot.exists && snapshot.data()?.revoked === true) {
                     await signOutRemovedDevice();
                 }
             } catch (error) {
@@ -21846,7 +21863,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         async function signOutRemovedDevice() {
             const user = firebaseAuth.currentUser;
-            if (!user || signingOutRemovedDevice) return;
+            if (!user || signingOutRemovedDevice || freshEmailDeviceSignInInProgress) return;
             signingOutRemovedDevice = true;
             currentDeviceUnsubscribe?.();
             currentDeviceUnsubscribe = null;
@@ -21859,6 +21876,16 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 openAuthModal('signin');
                 const message = 'This device was removed. Sign in with your latest password and verification code.';
                 document.getElementById('authHelpText').textContent = message;
+                const successStatus = document.getElementById('authStatusMessage');
+                successStatus.classList.add('hidden');
+                successStatus.textContent = '';
+                document.getElementById('toastContainer')
+                    ?.querySelectorAll('[data-toast-type="success"]')
+                    .forEach(toast => {
+                        if (toast.textContent.includes('You are signed in to Golden Eagle.')) {
+                            toast.remove();
+                        }
+                    });
                 showToast(message, 'error');
             } catch (error) {
                 console.error('A revoked device could not be signed out.', error);
@@ -22272,6 +22299,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 }
 
                 allowUnverifiedEmailSession = true;
+                freshEmailDeviceSignInInProgress = true;
                 try {
                     const credential = await firebaseAuth.signInWithEmailAndPassword(identifier, password);
                     if (!credential.user.emailVerified) {
@@ -22280,8 +22308,17 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         showAuthError('Verify your email using the link we just sent, then sign in again.');
                         return;
                     }
+                    try {
+                        await reactivateFreshlySignedInDevice(credential.user);
+                    } catch (reactivationError) {
+                        await firebaseAuth.signOut();
+                        throw reactivationError;
+                    }
+                    freshEmailDeviceSignInInProgress = false;
+                    await updateCurrentDeviceSession();
                 } finally {
                     allowUnverifiedEmailSession = false;
+                    freshEmailDeviceSignInInProgress = false;
                 }
 
                 closeAuthModal();
@@ -27931,6 +27968,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (type === 'error') { icon = 'fa-circle-exclamation'; borderCol = 'border-red-500'; }
 
             toast.className = `pointer-events-auto bg-darkCard border ${borderCol} text-white text-xs px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2 transform transition duration-300 translate-y-2 opacity-0 max-w-sm`;
+            toast.dataset.toastType = type;
             toast.innerHTML = `<i class="fa-solid ${icon} text-gold"></i> <span>${escapeHtml(message)}</span>`;
 
             container.appendChild(toast);
