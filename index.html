@@ -164,10 +164,6 @@
                     'e.g. Oud Perfume Spray, Air Fryer, Wireless Earbuds';
                 document.getElementById('postShortDesc').placeholder =
                     'e.g. Sealed 100ml bottle, 6-months warranty, ready for dispatch';
-                document.querySelector('#postModal [onclick="closePostModal()"]')
-                    ?.addEventListener('click', () => {
-                        window.parent.postMessage({ type: 'market-square-product-modal-closed' }, '*');
-                    }, { once: true });
                 const complaintTarget = new URLSearchParams(location.search).get('complaint');
                 if (complaintTarget !== null) {
                     document.getElementById('complaintTarget').value = complaintTarget;
@@ -22977,6 +22973,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('postModal').classList.add('hidden');
             closeProductMediaSheet();
             clearProductMediaSelection();
+            if (new URLSearchParams(location.search).get('marketSquareEmbed') === '1') {
+                window.parent.postMessage({ type: 'market-square-product-modal-closed' }, '*');
+            }
         }
 
         function openProductMediaSheet() {

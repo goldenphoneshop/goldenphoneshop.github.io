@@ -349,7 +349,8 @@
       return vendorIsVerified(uid,product)?'<span class="verified-vendor" title="Verified by Golden Eagle KYC"><i class="fa-solid fa-circle-check"></i> Verified Vendor</span>':"";
     }
     function isVendorRole(){
-      return String(currentProfile?.role||"").toLowerCase()==="vendor";
+      return Boolean(currentUser)&&
+        String(currentProfile?.role||"").toLowerCase()==="vendor";
     }
     function renderRoleControls(){
       const vendor=isVendorRole();
@@ -358,7 +359,8 @@
       vendorWarning.classList.toggle("hidden",!vendor);
       sellButton.classList.toggle("hidden",!vendor);
       sellButton.disabled=!vendor;
-      if(vendor)sellButton.innerHTML='<i class="fa-solid fa-circle-plus"></i> List an other product';
+      sellButton.setAttribute("aria-hidden",String(!vendor));
+      if(vendor)sellButton.innerHTML='<i class="fa-solid fa-circle-plus"></i> Sell / Post Products';
     }
     function loadVendorProfiles(){
       const ids=[...new Set(products.map(product=>product.ownerUid).filter(Boolean))]
@@ -1516,12 +1518,18 @@
       productSearch.focus();
     };
     sellButton.onclick=()=>{
+      if(!isVendorRole()){
+        sellButton.classList.add("hidden");
+        sellButton.disabled=true;
+        return;
+      }
       const existing=document.getElementById("marketPostProductFrame");
       if(existing)existing.remove();
       const frame=document.createElement("iframe");
       frame.id="marketPostProductFrame";
       frame.title="Post New Product";
       frame.src="./index.html?postProduct=1&marketSquareEmbed=1";
+      frame.setAttribute("allow","microphone; camera");
       document.body.append(frame);
     };
     window.addEventListener("message",event=>{
@@ -1531,6 +1539,7 @@
       }
       if(event.data?.type!=="market-square-product-modal-closed")return;
       document.getElementById("marketPostProductFrame")?.remove();
+      document.body.style.overflow="";
     });
     function clearMediaSelection(){selectedFiles=[];selectedFileUrls.forEach(url=>URL.revokeObjectURL(url));selectedFileUrls.clear();media.value="";sellerMediaPreview.replaceChildren();sellerMediaStatus.textContent=""}
     function renderMediaSelection(){
