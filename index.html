@@ -4931,16 +4931,16 @@
     </div>
 
     <!-- MODAL 3: PRODUCT DETAIL MODAL -->
-    <div id="detailModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4 overflow-y-auto">
-        <div class="bg-darkCard border border-darkBorder w-full max-w-3xl rounded-2xl p-6 shadow-2xl relative my-8 max-h-[90vh] overflow-y-auto">
-            <button onclick="closeDetailModal()" class="absolute top-4 right-4 text-gray-400 hover:text-white text-lg z-10">
+    <div id="detailModal" class="fixed inset-0 z-50 hidden h-[100dvh] w-screen overflow-hidden bg-darkCard sm:bg-black/80 sm:backdrop-blur-sm">
+        <div class="relative h-[100dvh] w-full overflow-y-auto overscroll-contain scroll-smooth border-0 bg-darkCard p-0 shadow-2xl sm:mx-auto sm:my-6 sm:h-[calc(100dvh-3rem)] sm:max-w-3xl sm:rounded-2xl sm:border sm:border-darkBorder sm:p-6">
+            <button onclick="closeDetailModal()" class="sticky right-4 top-4 z-20 float-right mr-3 mt-3 grid h-10 w-10 place-items-center rounded-full border border-darkBorder bg-darkCard/95 text-gray-300 shadow-lg hover:text-white sm:absolute sm:m-0">
                 <i class="fa-solid fa-xmark"></i>
             </button>
 
-            <div id="detailContent" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div id="detailContent" class="grid grid-cols-1 gap-4 pt-14 sm:gap-6 sm:pt-0 md:grid-cols-2">
                 <!-- Content dynamically populated -->
             </div>
-            <section id="productDiscussion" class="mt-6 border-t border-darkBorder pt-5" aria-labelledby="discussionHeading">
+            <section id="productDiscussion" class="mt-6 border-t border-darkBorder px-3 pb-[max(2rem,env(safe-area-inset-bottom))] pt-5 sm:px-0 sm:pb-0" aria-labelledby="discussionHeading">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h3 id="discussionHeading" class="text-lg font-extrabold text-white">Product discussion</h3>
@@ -4955,7 +4955,7 @@
                         </button>
                     </div>
                 </div>
-                <div id="productDiscussionComments" class="mt-4 max-h-72 space-y-3 overflow-y-auto rounded-xl bg-darkBg/60 p-3" aria-live="polite">
+                <div id="productDiscussionComments" class="mt-4 space-y-3 rounded-xl bg-darkBg/60 p-2 sm:p-3" aria-live="polite">
                     <p class="text-xs text-gray-500">Loading discussion…</p>
                 </div>
                 <div id="productDiscussionLogin" class="hidden mt-4 rounded-xl border border-darkBorder bg-darkBg p-4 text-center">
@@ -4989,7 +4989,12 @@
                     <p id="voiceRecordStatus" class="hidden text-[11px] text-gray-400" role="status" aria-live="polite"></p>
                     <div id="pendingProductVoice" class="hidden flex items-center gap-2 rounded-xl border border-darkBorder bg-darkBg p-2">
                         <audio id="pendingProductVoiceAudio" controls controlslist="nodownload" oncontextmenu="return false" class="h-9 min-w-0 flex-1"></audio>
-                        <button type="button" onclick="clearPendingProductVoice()" class="text-xs text-red-400" aria-label="Remove voice recording">Remove</button>
+                        <button type="button" onclick="startProductVoiceRecording()" class="flex-shrink-0 rounded-lg border border-darkBorder px-2.5 py-2 text-[10px] font-bold text-gray-300 hover:border-gold/40 hover:text-gold" aria-label="Record voice note again">
+                            <i class="fa-solid fa-microphone mr-1" aria-hidden="true"></i>Record again
+                        </button>
+                        <button type="button" onclick="clearPendingProductVoice()" class="grid h-9 w-9 flex-shrink-0 place-items-center rounded-full border border-red-500/30 bg-red-500/10 text-lg font-bold text-red-300 hover:bg-red-500/20" aria-label="Delete voice note preview" title="Delete voice note">
+                            <span aria-hidden="true">×</span>
+                        </button>
                     </div>
                 </form>
                 <p class="mt-2 text-[10px] text-gray-500">Voice notes have no time limit; each upload is limited to 25 MB. Only signed-in users can post.</p>
@@ -5920,6 +5925,7 @@
         let discussionCommentsUnsubscribe = null;
         let discussionStatsUnsubscribe = null;
         let myReactionUnsubscribe = null;
+        const discussionCommentLikeUnsubscribers = new Map();
         const profileProductStatsUnsubscribers = new Map();
         const feedProductStatsSubscriptions = new Map();
         const discussionAudioUrls = new Map();
@@ -26063,6 +26069,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
             renderProductImageGallery();
             document.getElementById('detailModal').classList.remove('hidden');
+            document.getElementById('detailModal').firstElementChild.scrollTop = 0;
             subscribeToProductDiscussion(prod.id);
         }
 
@@ -26433,6 +26440,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (discussionCommentsUnsubscribe) discussionCommentsUnsubscribe();
             if (discussionStatsUnsubscribe) discussionStatsUnsubscribe();
             if (myReactionUnsubscribe) myReactionUnsubscribe();
+            discussionCommentLikeUnsubscribers.forEach(unsubscribe => unsubscribe());
+            discussionCommentLikeUnsubscribers.clear();
 
             if (discussionProductId !== productId) cancelProductCommentReply();
             discussionProductId = productId;
@@ -27272,8 +27281,124 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('productCommentInput').focus();
         }
 
+        function getProductCommentDepth(commentId, byId, visited = new Set()) {
+            if (visited.has(commentId)) return 0;
+            visited.add(commentId);
+            const parentId = byId.get(commentId)?.data().parentCommentId;
+            if (!parentId || !byId.has(parentId)) return 0;
+            return 1 + getProductCommentDepth(parentId, byId, visited);
+        }
+
+        function subscribeToProductCommentLikes(commentDoc, button) {
+            const unsubscribe = commentDoc.ref.collection('likes').onSnapshot(snapshot => {
+                if (!button.isConnected) return;
+                const liked = currentUser?.uid
+                    ? snapshot.docs.some(doc => doc.id === currentUser.uid)
+                    : false;
+                button.textContent = `${liked ? '♥' : 'Like'} · ${snapshot.size}`;
+                button.classList.toggle('text-gold', liked);
+                button.classList.toggle('border-gold/40', liked);
+            }, error => {
+                console.warn('Product comment likes could not be loaded.', error);
+                if (button.isConnected) button.textContent = 'Like · 0';
+            });
+            discussionCommentLikeUnsubscribers.set(commentDoc.id, unsubscribe);
+        }
+
+        async function toggleProductCommentLike(commentDoc, button) {
+            if (!currentUser) {
+                showToast('Sign in to like comments and replies.', 'info');
+                openAuthModal('signin');
+                return;
+            }
+            if (button.disabled) return;
+            button.disabled = true;
+            const likeRef = commentDoc.ref.collection('likes').doc(currentUser.uid);
+            try {
+                const snapshot = await likeRef.get();
+                if (snapshot.exists) await likeRef.delete();
+                else await likeRef.set({
+                    authorUid: currentUser.uid,
+                    createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+            } catch (error) {
+                console.error('Unable to update product comment like.', error);
+                showToast('This comment like could not be saved.', 'error');
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        function editProductDiscussionComment(commentDoc, row, body) {
+            if (row.querySelector('[data-product-comment-edit]')) return;
+            const originalText = String(commentDoc.data().text || '');
+            const form = document.createElement('form');
+            form.dataset.productCommentEdit = 'true';
+            form.className = 'mt-2 space-y-2';
+            const input = document.createElement('textarea');
+            input.rows = 2;
+            input.maxLength = 2000;
+            input.required = !commentDoc.data().voicePath;
+            input.value = originalText;
+            input.className = 'w-full resize-y rounded-lg border border-gold/40 bg-darkBg px-3 py-2 text-xs text-white outline-none';
+            input.setAttribute('aria-label', 'Edit comment text');
+            const actions = document.createElement('div');
+            actions.className = 'flex justify-end gap-2';
+            const cancel = document.createElement('button');
+            cancel.type = 'button';
+            cancel.className = 'rounded-lg border border-darkBorder px-3 py-1.5 text-[10px] font-bold text-gray-300';
+            cancel.textContent = 'Cancel';
+            const save = document.createElement('button');
+            save.type = 'submit';
+            save.className = 'rounded-lg gold-gradient-bg px-3 py-1.5 text-[10px] font-bold text-black';
+            save.textContent = 'Save';
+            actions.append(cancel, save);
+            form.append(input, actions);
+            body?.classList.add('hidden');
+            row.querySelector('audio')?.classList.add('mt-2');
+            const insertionPoint = row.querySelector('audio') || body || row.querySelector(':scope > div.mt-2');
+            if (insertionPoint) row.insertBefore(form, insertionPoint);
+            else row.append(form);
+            cancel.addEventListener('click', () => {
+                form.remove();
+                body?.classList.remove('hidden');
+            });
+            form.addEventListener('submit', async event => {
+                event.preventDefault();
+                const text = input.value.trim();
+                if (!text && !commentDoc.data().voicePath) {
+                    showToast('A comment cannot be empty.', 'info');
+                    return;
+                }
+                save.disabled = true;
+                save.textContent = 'Saving…';
+                try {
+                    await commentDoc.ref.update({ text });
+                } catch (error) {
+                    console.error('Unable to edit product discussion comment.', error);
+                    showToast('This comment could not be updated.', 'error');
+                    save.disabled = false;
+                    save.textContent = 'Save';
+                }
+            });
+            input.focus();
+            input.setSelectionRange(input.value.length, input.value.length);
+        }
+
+        async function deleteProductDiscussionComment(commentDoc) {
+            if (!window.confirm('Delete this comment?')) return;
+            try {
+                await commentDoc.ref.delete();
+            } catch (error) {
+                console.error('Unable to delete product discussion comment.', error);
+                showToast('This comment could not be deleted.', 'error');
+            }
+        }
+
         function renderProductDiscussionComments(commentDocs) {
             const container = document.getElementById('productDiscussionComments');
+            discussionCommentLikeUnsubscribers.forEach(unsubscribe => unsubscribe());
+            discussionCommentLikeUnsubscribers.clear();
             container.replaceChildren();
             if (commentDocs.length === 0) {
                 const empty = document.createElement('p');
@@ -27287,14 +27412,31 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             ordered.forEach(commentDoc => {
                 const comment = commentDoc.data();
                 const row = document.createElement('article');
-                row.className = 'rounded-xl border border-darkBorder bg-darkCard p-3';
+                row.className = 'relative rounded-xl border border-darkBorder bg-darkCard p-3';
+                row.dataset.productCommentId = commentDoc.id;
                 appendCommentReplyReference(row, comment, byId);
+                const depth = getProductCommentDepth(commentDoc.id, byId);
+                if (depth > 0) {
+                    row.classList.remove('ml-4', 'sm:ml-8');
+                    const indent = Math.min(depth, 4) * 12;
+                    row.style.marginLeft = `${indent}px`;
+                    row.style.width = `calc(100% - ${indent}px)`;
+                }
                 const author = document.createElement('p');
-                author.className = 'mb-1 text-[11px] font-bold text-gold';
+                author.className = 'mb-1 pr-10 text-[11px] font-bold text-gold';
                 author.textContent = comment.authorName || 'Marketplace member';
                 const body = document.createElement('p');
                 body.className = 'whitespace-pre-wrap break-words text-xs text-gray-200';
                 body.textContent = comment.text || '';
+                const menuButton = document.createElement('button');
+                menuButton.type = 'button';
+                menuButton.className = 'absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full text-lg text-gray-400 hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-35';
+                menuButton.textContent = '⋮';
+                menuButton.setAttribute('aria-label', `Comment options for ${comment.authorName || 'Marketplace member'}`);
+                const canManage = currentUser?.uid === comment.authorUid || currentUser?.isAdmin === true;
+                menuButton.disabled = !canManage;
+                menuButton.title = canManage ? 'Comment options' : 'Only the author or an admin can edit or delete this comment';
+                row.append(menuButton);
                 row.append(author);
                 if (comment.text) row.append(body);
 
@@ -27320,35 +27462,60 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     row.append(audio);
                 }
 
-                const date = document.createElement('p');
-                date.className = 'mt-2 text-[9px] text-gray-500';
+                const footer = document.createElement('div');
+                footer.className = 'mt-2 flex flex-wrap items-center gap-2';
+                const date = document.createElement('span');
+                date.className = 'mr-auto text-[9px] text-gray-500';
                 const createdAt = comment.createdAt?.toDate?.();
                 date.textContent = createdAt ? createdAt.toLocaleString() : 'Just now';
-                row.append(date);
+                footer.append(date);
+                const likeButton = document.createElement('button');
+                likeButton.type = 'button';
+                likeButton.className = 'rounded-lg border border-darkBorder px-2.5 py-1 text-[10px] font-semibold text-gray-300 hover:border-gold/50 hover:text-gold';
+                likeButton.textContent = 'Like · 0';
+                likeButton.addEventListener('click', () => toggleProductCommentLike(commentDoc, likeButton));
+                footer.append(likeButton);
                 const replyButton = document.createElement('button');
                 replyButton.type = 'button';
-                replyButton.className = 'mt-2 rounded-lg border border-darkBorder px-2.5 py-1 text-[10px] font-semibold text-gray-300 hover:border-gold/50 hover:text-gold';
+                replyButton.className = 'rounded-lg border border-darkBorder px-2.5 py-1 text-[10px] font-semibold text-gray-300 hover:border-gold/50 hover:text-gold';
                 replyButton.textContent = 'Reply';
                 replyButton.addEventListener('click', () => selectProductCommentReply(commentDoc));
-                row.append(replyButton);
-                if (currentUser?.uid === comment.authorUid) {
+                footer.append(replyButton);
+                row.append(footer);
+                subscribeToProductCommentLikes(commentDoc, likeButton);
+
+                if (canManage) {
+                    const menu = document.createElement('div');
+                    menu.className = 'absolute right-2 top-10 z-10 hidden w-28 overflow-hidden rounded-lg border border-darkBorder bg-darkCard p-1 shadow-xl';
+                    const edit = document.createElement('button');
+                    edit.type = 'button';
+                    edit.className = 'w-full rounded-md px-3 py-2 text-left text-[10px] font-bold text-gray-200 hover:bg-white/5';
+                    edit.textContent = 'Edit';
+                    edit.addEventListener('click', () => {
+                        menu.classList.add('hidden');
+                        editProductDiscussionComment(commentDoc, row, body);
+                    });
                     const remove = document.createElement('button');
                     remove.type = 'button';
-                    remove.className = 'ml-2 mt-2 text-[10px] text-red-300 hover:text-red-200';
-                    remove.textContent = 'Delete my comment';
-                    remove.addEventListener('click', async () => {
-                        try {
-                            await commentDoc.ref.delete();
-                        } catch (error) {
-                            console.error('Unable to delete your product comment.', error);
-                            showToast('Your comment could not be deleted.', 'error');
-                        }
+                    remove.className = 'w-full rounded-md px-3 py-2 text-left text-[10px] font-bold text-red-300 hover:bg-red-500/10';
+                    remove.textContent = 'Delete';
+                    remove.addEventListener('click', () => {
+                        menu.classList.add('hidden');
+                        void deleteProductDiscussionComment(commentDoc);
                     });
-                    row.append(remove);
+                    menu.append(edit, remove);
+                    row.append(menu);
+                    menuButton.addEventListener('click', event => {
+                        event.stopPropagation();
+                        container.querySelectorAll('[data-product-comment-menu]').forEach(other =>
+                            other.classList.add('hidden'));
+                        menu.dataset.productCommentMenu = 'true';
+                        menu.classList.toggle('hidden');
+                    });
                 }
                 container.append(row);
             });
-            container.scrollTop = container.scrollHeight;
+            container.querySelectorAll('audio').forEach(audio => configureVoicePlayback(audio));
         }
 
         function insertProductCommentText(text) {
@@ -27635,6 +27802,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function closeDetailModal() {
+            discussionCommentLikeUnsubscribers.forEach(unsubscribe => unsubscribe());
+            discussionCommentLikeUnsubscribers.clear();
             stopProductVoiceRecording(true);
             if (discussionCommentsUnsubscribe) discussionCommentsUnsubscribe();
             if (discussionStatsUnsubscribe) discussionStatsUnsubscribe();

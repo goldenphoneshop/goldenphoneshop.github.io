@@ -2234,8 +2234,26 @@ service cloud.firestore {
             && exists(/databases/$(database)/documents/productDiscussions/$(productId)/comments/$(request.resource.data.parentCommentId))))
         && (request.resource.data.text.size() > 0
           || request.resource.data.voicePath.size() > 0);
-      allow update: if false;
-      allow delete: if verifiedAccount() && resource.data.authorUid == request.auth.uid;
+      allow update: if verifiedAccount()
+        && (resource.data.authorUid == request.auth.uid || ownerAdmin())
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text'])
+        && request.resource.data.text is string
+        && request.resource.data.text.size() <= 2000
+        && (request.resource.data.text.size() > 0
+          || request.resource.data.voicePath.size() > 0);
+      allow delete: if verifiedAccount()
+        && (resource.data.authorUid == request.auth.uid || ownerAdmin());
+
+      match /likes/{userId} {
+        allow read: if true;
+        allow create: if verifiedAccount()
+          && request.auth.uid == userId
+          && request.resource.data.keys().hasOnly(['authorUid', 'createdAt'])
+          && request.resource.data.authorUid == request.auth.uid
+          && request.resource.data.createdAt == request.time;
+        allow update: if false;
+        allow delete: if verifiedAccount() && request.auth.uid == userId;
+      }
     }
 
     match /_reactionEvents/{eventId} {
