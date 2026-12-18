@@ -101,6 +101,21 @@
             document.documentElement.classList.add('market-square-embed');
             document.addEventListener('DOMContentLoaded', () => {
                 document.body.classList.add('market-square-embed');
+                const categorySelect = document.getElementById('postCategory');
+                if (categorySelect) {
+                    categorySelect.innerHTML = [
+                        'Electronics',
+                        'Home & Appliances',
+                        'Fashion',
+                        'Beauty & Personal Care',
+                        'Tools & Hardware',
+                        'Food & Groceries',
+                        'Health & Wellness',
+                        'General Goods'
+                    ].map(category =>
+                        `<option value="${category}">${category}</option>`
+                    ).join('');
+                }
                 document.querySelector('#postModal [onclick="closePostModal()"]')
                     ?.addEventListener('click', () => {
                         window.parent.postMessage({ type: 'market-square-product-modal-closed' }, '*');
@@ -5788,6 +5803,8 @@
             'Fashion',
             'Beauty & Personal Care',
             'Tools & Hardware',
+            'Food & Groceries',
+            'Health & Wellness',
             'General Goods'
         ]);
 
@@ -23982,6 +23999,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const music = musicSelection;
             const newProd = {
                 id: productId,
+                ...(new URLSearchParams(location.search).get('marketSquareEmbed') === '1'
+                    ? { marketplace: 'market_square', isMarketSquareOnly: true }
+                    : {}),
                 title: document.getElementById('postTitle').value.trim(),
                 category: document.getElementById('postCategory').value,
                 price: parseFloat(document.getElementById('postPrice').value),
@@ -24338,8 +24358,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
             const sourceProducts = selectedProductFeed === 'following'
                 ? products.filter(product => product.ownerUid && followedVendorIds.has(product.ownerUid) &&
+                    product.marketplace !== 'market_square' &&
+                    product.isMarketSquareOnly !== true &&
                     !MARKET_SQUARE_CATEGORIES.has(product.category))
-                : products.filter(product => !MARKET_SQUARE_CATEGORIES.has(product.category));
+                : products.filter(product => product.marketplace !== 'market_square' &&
+                    product.isMarketSquareOnly !== true &&
+                    !MARKET_SQUARE_CATEGORIES.has(product.category));
             loadVendorVerificationProfiles(sourceProducts.map(product => product.ownerUid));
             const now = Date.now();
             if (productBoostExpiryTimer) {

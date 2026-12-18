@@ -265,7 +265,7 @@
     const firebaseConfig={apiKey:"AIzaSyAuEIGypz6qdsHfTYuSg4nS-CloXcqDGGc",authDomain:"golden-eagle-marketplace.firebaseapp.com",projectId:"golden-eagle-marketplace",storageBucket:"golden-eagle-marketplace.firebasestorage.app",messagingSenderId:"120512676475",appId:"1:120512676475:web:9f451f54ff3d36771258de"};
     firebase.initializeApp(firebaseConfig);
     const auth=firebase.auth(),db=firebase.firestore(),storage=firebase.storage(),functions=firebase.functions();
-    const MARKET_CATEGORIES=["Electronics","Home & Appliances","Fashion","Beauty & Personal Care","Tools & Hardware","General Goods"];
+    const MARKET_CATEGORIES=["Electronics","Home & Appliances","Fashion","Beauty & Personal Care","Tools & Hardware","Food & Groceries","Health & Wellness","General Goods"];
     const PHONE_CATEGORIES=new Set(["Smartphones & Feature Phones","GSM Repair Tools & Parts","Mobile Accessories","Tablets & Wearables","Network & SIM Equipment"]);
     const $=id=>document.getElementById(id);
     const categoryFilters=$("categoryFilters"),productSearch=$("productSearch"),
@@ -1205,7 +1205,10 @@
           .limit(500).onSnapshot(snapshot=>{
             if(!currentUser)return;
             liveMarketProducts=snapshot.docs.map(doc=>({id:doc.id,...doc.data()}))
-              .filter(product=>product&&typeof product==="object");
+              .filter(product=>product&&typeof product==="object"&&
+                (product.marketplace==="market_square"||
+                  product.isMarketSquareOnly===true||
+                  MARKET_CATEGORIES.includes(product.category)));
             products=liveMarketProducts;
             renderFilters();renderProducts();
           },error=>{console.error(error);status.textContent="Market Square products could not load."});
