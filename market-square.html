@@ -1299,8 +1299,8 @@
     renderRoleControls();
     productSearch.oninput=renderProducts;clearSearch.onclick=clearMarketFilters;
     sellButton.onclick=()=>{
-      if(!currentUser||!isVendorRole())return;
-      sellerModal.hidden=false;
+      if(!currentUser){location.assign("./index.html?postProduct=1");return}
+      location.assign("./index.html?postProduct=1");
     };
     function clearMediaSelection(){selectedFiles=[];selectedFileUrls.forEach(url=>URL.revokeObjectURL(url));selectedFileUrls.clear();media.value="";sellerMediaPreview.replaceChildren();sellerMediaStatus.textContent=""}
     function renderMediaSelection(){

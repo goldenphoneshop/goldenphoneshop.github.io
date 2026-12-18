@@ -6369,6 +6369,18 @@
                 }
             } else if (new URLSearchParams(location.search).get('story') === 'create') {
                 window.setTimeout(openStoryComposer, 0);
+            } else if (new URLSearchParams(location.search).get('postProduct') === '1') {
+                let attempts = 0;
+                const openProductModalWhenReady = window.setInterval(() => {
+                    attempts += 1;
+                    if (currentUser) {
+                        window.clearInterval(openProductModalWhenReady);
+                        handlePostProductClick();
+                    } else if (attempts >= 30 && !firebaseAuth.currentUser) {
+                        window.clearInterval(openProductModalWhenReady);
+                        handlePostProductClick();
+                    }
+                }, 100);
             } else if (new URLSearchParams(location.search).get('group')) {
                 const groupId = new URLSearchParams(location.search).get('group');
                 if (!currentUser) {
