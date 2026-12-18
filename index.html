@@ -4159,6 +4159,89 @@
                     </div>
                     <p id="loggedInDevicesStatus" class="mt-2 text-[10px] text-gray-400"></p>
                 </section>
+                <div id="deviceRemovalModal" class="fixed inset-0 z-[10060] hidden items-center justify-center overflow-y-auto bg-black/85 p-4" role="dialog" aria-modal="true" aria-labelledby="deviceRemovalTitle" onclick="if (event.target === this) closeDeviceRemovalModal()">
+                    <section class="w-full max-w-md rounded-2xl border border-gold/30 bg-darkCard p-5 shadow-2xl">
+                        <div class="flex items-start justify-between gap-4">
+                            <div class="min-w-0">
+                                <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-gold">Account security</p>
+                                <h3 id="deviceRemovalTitle" class="mt-1 text-lg font-bold text-white">Remove device</h3>
+                            </div>
+                            <button type="button" onclick="closeDeviceRemovalModal()" class="grid h-9 w-9 flex-shrink-0 place-items-center rounded-full border border-darkBorder text-gray-400 hover:text-white" aria-label="Close device removal">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+
+                        <form id="deviceRemovalVerifyStep" class="mt-4 space-y-4" onsubmit="verifyAndRemoveDevice(event)">
+                            <p id="deviceRemovalPasswordPrompt" class="text-sm leading-relaxed text-gray-300"></p>
+                            <div>
+                                <label for="deviceRemovalPassword" class="mb-1 block text-xs font-semibold text-gray-300">Account password</label>
+                                <div class="relative">
+                                    <input id="deviceRemovalPassword" type="password" required autocomplete="current-password" class="w-full rounded-xl border border-darkBorder bg-darkBg px-3 py-2.5 pr-12 text-sm text-white outline-none focus:border-gold/60" placeholder="Enter your password">
+                                    <button type="button" onclick="toggleDeviceRemovalPassword('deviceRemovalPassword', this)" class="absolute inset-y-0 right-0 grid w-11 place-items-center text-gray-400 hover:text-gold" aria-label="Show password" aria-pressed="false">
+                                        <i class="fa-solid fa-eye" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <p id="deviceRemovalError" class="hidden text-xs text-red-300" role="alert"></p>
+                            <div class="grid grid-cols-2 gap-2">
+                                <button type="button" onclick="closeDeviceRemovalModal()" class="rounded-xl border border-darkBorder px-3 py-2.5 text-xs font-bold text-gray-300 hover:text-white">Cancel</button>
+                                <button id="deviceRemovalVerifyButton" type="submit" class="rounded-xl gold-gradient-bg px-3 py-2.5 text-xs font-extrabold text-black">Verify &amp; Remove</button>
+                            </div>
+                        </form>
+
+                        <div id="deviceRemovalSuccessStep" class="mt-4 hidden space-y-4">
+                            <div class="rounded-xl border border-green-500/25 bg-green-500/10 p-3 text-xs leading-relaxed text-green-200">
+                                Device removed successfully. Do you want to change your account password now so that device must use the new password and a verification code to sign back in?
+                            </div>
+                            <div class="grid gap-2 sm:grid-cols-2">
+                                <button type="button" onclick="showDevicePasswordChangeStep()" class="rounded-xl gold-gradient-bg px-3 py-2.5 text-xs font-extrabold text-black">Yes, Change Password</button>
+                                <button type="button" onclick="closeDeviceRemovalModal(true)" class="rounded-xl border border-darkBorder px-3 py-2.5 text-xs font-bold text-gray-300 hover:text-white">No, Keep Current Password</button>
+                            </div>
+                        </div>
+
+                        <form id="deviceRemovalPasswordStep" class="mt-4 hidden space-y-4" onsubmit="changePasswordAfterDeviceRemoval(event)">
+                            <p class="text-sm leading-relaxed text-gray-300">Choose a new password for this account. It must contain at least 8 characters.</p>
+                            <div>
+                                <label for="deviceRemovalNewPassword" class="mb-1 block text-xs font-semibold text-gray-300">New password</label>
+                                <div class="relative">
+                                    <input id="deviceRemovalNewPassword" type="password" minlength="8" required autocomplete="new-password" class="w-full rounded-xl border border-darkBorder bg-darkBg px-3 py-2.5 pr-12 text-sm text-white outline-none focus:border-gold/60">
+                                    <button type="button" onclick="toggleDeviceRemovalPassword('deviceRemovalNewPassword', this)" class="absolute inset-y-0 right-0 grid w-11 place-items-center text-gray-400 hover:text-gold" aria-label="Show password" aria-pressed="false">
+                                        <i class="fa-solid fa-eye" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div>
+                                <label for="deviceRemovalConfirmPassword" class="mb-1 block text-xs font-semibold text-gray-300">Confirm new password</label>
+                                <input id="deviceRemovalConfirmPassword" type="password" minlength="8" required autocomplete="new-password" class="w-full rounded-xl border border-darkBorder bg-darkBg px-3 py-2.5 text-sm text-white outline-none focus:border-gold/60">
+                            </div>
+                            <p id="deviceRemovalPasswordError" class="hidden text-xs text-red-300" role="alert"></p>
+                            <div class="grid grid-cols-2 gap-2">
+                                <button type="button" onclick="closeDeviceRemovalModal(true)" class="rounded-xl border border-darkBorder px-3 py-2.5 text-xs font-bold text-gray-300 hover:text-white">Cancel</button>
+                                <button id="deviceRemovalPasswordButton" type="submit" class="rounded-xl gold-gradient-bg px-3 py-2.5 text-xs font-extrabold text-black">Change Password</button>
+                            </div>
+                        </form>
+
+                        <div id="deviceRemovalCompleteStep" class="mt-4 hidden space-y-4">
+                            <div class="rounded-xl border border-gold/25 bg-gold/10 p-3">
+                                <p class="text-xs font-bold text-gold">Password changed successfully</p>
+                                <p class="mt-1 text-[11px] leading-relaxed text-gray-300">The removed session remains revoked. If it tries to return, it will be signed out and asked to sign in with the latest password and account verification.</p>
+                            </div>
+                            <div id="deviceRemovalVerificationOptions" class="space-y-2">
+                                <p class="text-[11px] text-gray-400">Send an existing account verification message now to a linked contact:</p>
+                                <button id="deviceRemovalEmailVerificationButton" type="button" onclick="sendDeviceRemovalEmailVerification()" class="hidden w-full rounded-xl border border-gold/30 bg-gold/10 px-3 py-2.5 text-left text-xs font-bold text-gold"></button>
+                                <button id="deviceRemovalPhoneVerificationButton" type="button" onclick="sendDeviceRemovalPhoneVerification()" class="hidden w-full rounded-xl border border-gold/30 bg-gold/10 px-3 py-2.5 text-left text-xs font-bold text-gold"></button>
+                                <div id="deviceRemovalPhoneRecaptcha"></div>
+                                <form id="deviceRemovalPhoneCodeForm" class="hidden space-y-2" onsubmit="verifyDeviceRemovalPhoneCode(event)">
+                                    <label for="deviceRemovalPhoneCode" class="block text-[11px] font-semibold text-gray-300">SMS verification code</label>
+                                    <input id="deviceRemovalPhoneCode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required class="w-full rounded-xl border border-darkBorder bg-darkBg px-3 py-2.5 text-sm text-white outline-none focus:border-gold/60" placeholder="Enter the 6-digit code">
+                                    <button id="deviceRemovalPhoneCodeButton" type="submit" class="w-full rounded-xl gold-gradient-bg px-3 py-2.5 text-xs font-extrabold text-black">Verify Code</button>
+                                </form>
+                            </div>
+                            <p id="deviceRemovalCompleteStatus" class="hidden text-[11px] text-green-300" role="status" aria-live="polite"></p>
+                            <button type="button" onclick="closeDeviceRemovalModal(true)" class="w-full rounded-xl border border-darkBorder px-3 py-2.5 text-xs font-bold text-gray-300 hover:text-white">Done</button>
+                        </div>
+                    </section>
+                </div>
                 <label for="allowMediaDownloadsToggle" class="mt-3 flex max-w-lg cursor-pointer items-center justify-between gap-4 rounded-xl border border-darkBorder bg-darkBg p-4">
                     <span>
                         <span class="block text-sm font-bold text-white">Allow downloads of my post media</span>
@@ -5484,6 +5567,11 @@
         let currentUserProfileUnsubscribe = null;
         let currentDeviceUnsubscribe = null;
         let currentDeviceHeartbeat = null;
+        let pendingDeviceRemoval = null;
+        let checkingRemovedDevice = false;
+        let signingOutRemovedDevice = false;
+        let deviceRemovalPhoneVerifier = null;
+        let deviceRemovalPhoneVerificationId = '';
         let globalSearchTimer = null;
         const pendingSignupReferralCode = (new URLSearchParams(window.location.search).get('ref') || '').trim().slice(0, 32);
         let referralInfoRequestRevision = 0;
@@ -21342,6 +21430,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 .collection('devices').doc(deviceId);
             try {
                 const existing = await ref.get();
+                if (existing.exists && existing.data()?.revoked === true) {
+                    await signOutRemovedDevice();
+                    return;
+                }
                 const fields = {
                     deviceId,
                     ...currentDeviceSummary(),
@@ -21356,16 +21448,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 currentDeviceUnsubscribe = ref.onSnapshot(snapshot => {
                     if (snapshot.exists && snapshot.data()?.revoked === true &&
                         firebaseAuth.currentUser?.uid === user.uid) {
-                        currentDeviceUnsubscribe?.();
-                        currentDeviceUnsubscribe = null;
-                        handleSignOut();
+                        void signOutRemovedDevice();
                     }
                 }, error => console.warn('Device session updates could not be watched.', error));
                 if (currentDeviceHeartbeat) clearInterval(currentDeviceHeartbeat);
                 currentDeviceHeartbeat = window.setInterval(() => {
+                    if (document.visibilityState === 'visible') void checkCurrentDeviceRevocation();
                     ref.set({
-                        lastActiveAt: firebase.firestore.FieldValue.serverTimestamp(),
-                        revoked: false
+                        lastActiveAt: firebase.firestore.FieldValue.serverTimestamp()
                     }, { merge: true }).catch(error =>
                         console.warn('Device activity could not be refreshed.', error));
                 }, 5 * 60 * 1000);
@@ -21403,9 +21493,15 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     const row = document.createElement('div');
                     row.className = 'rounded-lg border border-darkBorder bg-darkCard p-3';
                     const lastActive = device.lastActiveAt?.toDate?.();
-                    row.innerHTML = `<div class="flex items-start justify-between gap-3"><div class="min-w-0"><strong class="block text-xs text-white">${escapeHtml(device.label || 'Web session')}${device.id === currentId ? ' · This device' : ''}</strong><span class="mt-1 block text-[10px] text-gray-400">${lastActive ? `Last active ${escapeHtml(lastActive.toLocaleString())}` : 'Last active unavailable'}</span></div><button type="button" class="rounded-lg border border-red-500/30 px-2 py-1 text-[10px] font-bold text-red-300">${device.id === currentId ? 'Sign out this device' : 'Remove'}</button></div>`;
-                    row.querySelector('button').addEventListener('click', () =>
-                        removeLoggedInDevice(device.id));
+                    const label = String(device.label || 'Web session');
+                    row.innerHTML = `<div class="flex items-start justify-between gap-3"><div class="min-w-0"><strong class="block text-xs text-white">${escapeHtml(label)}${device.id === currentId ? ' · This device' : ''}</strong><span class="mt-1 block text-[10px] text-gray-400">${lastActive ? `Last active ${escapeHtml(lastActive.toLocaleString())}` : 'Last active unavailable'}</span></div><button type="button" class="rounded-lg border border-red-500/30 px-2 py-1 text-[10px] font-bold text-red-300">${device.id === currentId ? 'Sign out this device' : 'Remove'}</button></div>`;
+                    row.querySelector('button').addEventListener('click', () => {
+                        if (device.id === currentId) {
+                            void removeLoggedInDevice(device.id);
+                        } else {
+                            openDeviceRemovalModal(device.id, label);
+                        }
+                    });
                     list.appendChild(row);
                 });
             } catch (error) {
@@ -21423,6 +21519,291 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     list.innerHTML = '<p class="text-xs text-gray-400">Device history is temporarily unavailable. This browser is still the active device.</p>';
                     status.textContent = error.message || 'Try Refresh when the connection is restored.';
                 }
+            }
+        }
+
+        function openDeviceRemovalModal(deviceId, deviceLabel) {
+            const user = firebaseAuth.currentUser;
+            if (!user || !deviceId || deviceId === getCurrentDeviceId()) return;
+            pendingDeviceRemoval = {
+                id: deviceId,
+                label: String(deviceLabel || 'Web session').slice(0, 160)
+            };
+            document.getElementById('deviceRemovalTitle').textContent = 'Remove device';
+            document.getElementById('deviceRemovalPasswordPrompt').textContent =
+                `Confirm your password to remove ${pendingDeviceRemoval.label}`;
+            document.getElementById('deviceRemovalPassword').value = '';
+            document.getElementById('deviceRemovalNewPassword').value = '';
+            document.getElementById('deviceRemovalConfirmPassword').value = '';
+            document.getElementById('deviceRemovalError').classList.add('hidden');
+            document.getElementById('deviceRemovalPasswordError').classList.add('hidden');
+            document.getElementById('deviceRemovalCompleteStatus').classList.add('hidden');
+            document.getElementById('deviceRemovalCompleteStatus').classList.remove('text-red-300');
+            document.getElementById('deviceRemovalCompleteStatus').classList.add('text-green-300');
+            document.getElementById('deviceRemovalPhoneCodeForm').classList.add('hidden');
+            document.getElementById('deviceRemovalPhoneCode').value = '';
+            clearDeviceRemovalPhoneVerification();
+            document.getElementById('deviceRemovalVerifyStep').classList.remove('hidden');
+            document.getElementById('deviceRemovalSuccessStep').classList.add('hidden');
+            document.getElementById('deviceRemovalPasswordStep').classList.add('hidden');
+            document.getElementById('deviceRemovalCompleteStep').classList.add('hidden');
+            const modal = document.getElementById('deviceRemovalModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            window.setTimeout(() => document.getElementById('deviceRemovalPassword')?.focus(), 0);
+        }
+
+        function closeDeviceRemovalModal(removed = false) {
+            const modal = document.getElementById('deviceRemovalModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            document.getElementById('deviceRemovalPassword').value = '';
+            document.getElementById('deviceRemovalNewPassword').value = '';
+            document.getElementById('deviceRemovalConfirmPassword').value = '';
+            pendingDeviceRemoval = null;
+            clearDeviceRemovalPhoneVerification();
+            if (removed) void loadLoggedInDevices();
+        }
+
+        function toggleDeviceRemovalPassword(inputId, button) {
+            const input = document.getElementById(inputId);
+            if (!input || !button) return;
+            const show = input.type === 'password';
+            input.type = show ? 'text' : 'password';
+            button.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+            button.setAttribute('aria-pressed', String(show));
+            button.innerHTML = `<i class="fa-solid fa-${show ? 'eye-slash' : 'eye'}" aria-hidden="true"></i>`;
+            input.focus();
+        }
+
+        function showDeviceRemovalError(message, passwordChange = false) {
+            const error = document.getElementById(passwordChange
+                ? 'deviceRemovalPasswordError'
+                : 'deviceRemovalError');
+            error.textContent = message;
+            error.classList.remove('hidden');
+        }
+
+        async function verifyAndRemoveDevice(event) {
+            event.preventDefault();
+            const user = firebaseAuth.currentUser;
+            const target = pendingDeviceRemoval;
+            const button = document.getElementById('deviceRemovalVerifyButton');
+            const password = document.getElementById('deviceRemovalPassword').value;
+            const error = document.getElementById('deviceRemovalError');
+            error.classList.add('hidden');
+            if (!user || !target || target.id === getCurrentDeviceId()) return;
+            if (!user.email) {
+                showDeviceRemovalError('This account has no email/password credential. Add an account password before removing another device.');
+                return;
+            }
+            if (!password) {
+                showDeviceRemovalError('Enter your account password.');
+                return;
+            }
+
+            button.disabled = true;
+            button.textContent = 'Verifying…';
+            try {
+                const credential = firebase.auth.EmailAuthProvider.credential(user.email, password);
+                await user.reauthenticateWithCredential(credential);
+                await firebaseFirestore.collection('users').doc(user.uid)
+                    .collection('devices').doc(target.id).set({
+                        revoked: true,
+                        revokedAt: firebase.firestore.FieldValue.serverTimestamp()
+                    }, { merge: true });
+                document.getElementById('deviceRemovalVerifyStep').classList.add('hidden');
+                document.getElementById('deviceRemovalSuccessStep').classList.remove('hidden');
+                document.getElementById('deviceRemovalTitle').textContent = 'Device removed';
+                await loadLoggedInDevices();
+            } catch (authError) {
+                const wrongPassword = [
+                    'auth/wrong-password',
+                    'auth/invalid-credential',
+                    'auth/invalid-login-credentials'
+                ].includes(authError?.code);
+                showDeviceRemovalError(wrongPassword
+                    ? 'That password is incorrect. The device remains active.'
+                    : getAuthErrorMessage(authError));
+            } finally {
+                document.getElementById('deviceRemovalPassword').value = '';
+                button.disabled = false;
+                button.textContent = 'Verify & Remove';
+            }
+        }
+
+        function showDevicePasswordChangeStep() {
+            document.getElementById('deviceRemovalSuccessStep').classList.add('hidden');
+            document.getElementById('deviceRemovalPasswordStep').classList.remove('hidden');
+            document.getElementById('deviceRemovalTitle').textContent = 'Change account password';
+            document.getElementById('deviceRemovalPasswordError').classList.add('hidden');
+            document.getElementById('deviceRemovalNewPassword').focus();
+        }
+
+        async function changePasswordAfterDeviceRemoval(event) {
+            event.preventDefault();
+            const user = firebaseAuth.currentUser;
+            const newPassword = document.getElementById('deviceRemovalNewPassword').value;
+            const confirmation = document.getElementById('deviceRemovalConfirmPassword').value;
+            const button = document.getElementById('deviceRemovalPasswordButton');
+            document.getElementById('deviceRemovalPasswordError').classList.add('hidden');
+            if (!user) {
+                showDeviceRemovalError('Your session ended. Sign in again to change the password.', true);
+                return;
+            }
+            if (newPassword.length < 8) {
+                showDeviceRemovalError('Use at least 8 characters for the new password.', true);
+                return;
+            }
+            if (newPassword !== confirmation) {
+                showDeviceRemovalError('The two passwords do not match.', true);
+                return;
+            }
+
+            button.disabled = true;
+            button.textContent = 'Changing…';
+            try {
+                await user.updatePassword(newPassword);
+                document.getElementById('deviceRemovalPasswordStep').classList.add('hidden');
+                document.getElementById('deviceRemovalCompleteStep').classList.remove('hidden');
+                document.getElementById('deviceRemovalTitle').textContent = 'Account secured';
+                const emailButton = document.getElementById('deviceRemovalEmailVerificationButton');
+                const phoneButton = document.getElementById('deviceRemovalPhoneVerificationButton');
+                if (user.email) {
+                    emailButton.textContent = `Email verification link · ${maskEmailAddress(user.email)}`;
+                    emailButton.classList.remove('hidden');
+                } else {
+                    emailButton.classList.add('hidden');
+                }
+                if (user.phoneNumber) {
+                    phoneButton.textContent = `SMS verification code · ${maskPhoneNumber(user.phoneNumber)}`;
+                    phoneButton.classList.remove('hidden');
+                } else {
+                    phoneButton.classList.add('hidden');
+                }
+                document.getElementById('deviceRemovalVerificationOptions').classList.remove('hidden');
+                if (!user.email && !user.phoneNumber) {
+                    document.getElementById('deviceRemovalVerificationOptions').classList.add('hidden');
+                }
+            } catch (error) {
+                showDeviceRemovalError(getAuthErrorMessage(error), true);
+            } finally {
+                document.getElementById('deviceRemovalNewPassword').value = '';
+                document.getElementById('deviceRemovalConfirmPassword').value = '';
+                button.disabled = false;
+                button.textContent = 'Change Password';
+            }
+        }
+
+        function maskEmailAddress(email) {
+            const [name = '', domain = ''] = String(email).split('@');
+            if (!domain) return 'registered email';
+            const visible = name.slice(0, Math.min(2, name.length));
+            return `${visible}${'•'.repeat(Math.max(2, Math.min(6, name.length - visible.length)))}@${domain}`;
+        }
+
+        function maskPhoneNumber(phone) {
+            const normalized = String(phone || '');
+            return normalized.length > 6
+                ? `${normalized.slice(0, 3)}••••••${normalized.slice(-3)}`
+                : 'registered phone';
+        }
+
+        async function sendDeviceRemovalEmailVerification() {
+            const user = firebaseAuth.currentUser;
+            const button = document.getElementById('deviceRemovalEmailVerificationButton');
+            if (!user?.email) return;
+            button.disabled = true;
+            try {
+                await user.sendEmailVerification();
+                const status = document.getElementById('deviceRemovalCompleteStatus');
+                status.classList.remove('text-red-300');
+                status.classList.add('text-green-300');
+                status.textContent =
+                    `A verification link was sent to ${maskEmailAddress(user.email)} using the existing email verification flow.`;
+                status.classList.remove('hidden');
+            } catch (error) {
+                const status = document.getElementById('deviceRemovalCompleteStatus');
+                status.textContent = getAuthErrorMessage(error);
+                status.classList.remove('hidden');
+                status.classList.replace('text-green-300', 'text-red-300');
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        function clearDeviceRemovalPhoneVerification() {
+            if (deviceRemovalPhoneVerifier) {
+                deviceRemovalPhoneVerifier.clear();
+                deviceRemovalPhoneVerifier = null;
+            }
+            deviceRemovalPhoneVerificationId = '';
+            const container = document.getElementById('deviceRemovalPhoneRecaptcha');
+            if (container) container.replaceChildren();
+        }
+
+        async function sendDeviceRemovalPhoneVerification() {
+            const user = firebaseAuth.currentUser;
+            const button = document.getElementById('deviceRemovalPhoneVerificationButton');
+            const status = document.getElementById('deviceRemovalCompleteStatus');
+            if (!user?.phoneNumber) return;
+            button.disabled = true;
+            status.classList.add('hidden');
+            try {
+                clearDeviceRemovalPhoneVerification();
+                deviceRemovalPhoneVerifier = new firebase.auth.RecaptchaVerifier(
+                    'deviceRemovalPhoneRecaptcha',
+                    { size: 'invisible' }
+                );
+                const provider = new firebase.auth.PhoneAuthProvider();
+                deviceRemovalPhoneVerificationId = await provider.verifyPhoneNumber(
+                    user.phoneNumber,
+                    deviceRemovalPhoneVerifier
+                );
+                document.getElementById('deviceRemovalPhoneCodeForm').classList.remove('hidden');
+                document.getElementById('deviceRemovalPhoneCode').focus();
+                status.textContent = `A verification code was sent to ${maskPhoneNumber(user.phoneNumber)}.`;
+                status.classList.remove('text-red-300');
+                status.classList.add('text-green-300');
+                status.classList.remove('hidden');
+            } catch (error) {
+                clearDeviceRemovalPhoneVerification();
+                status.textContent = getAuthErrorMessage(error);
+                status.classList.remove('text-green-300');
+                status.classList.add('text-red-300');
+                status.classList.remove('hidden');
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        async function verifyDeviceRemovalPhoneCode(event) {
+            event.preventDefault();
+            const user = firebaseAuth.currentUser;
+            const code = document.getElementById('deviceRemovalPhoneCode').value.trim();
+            const button = document.getElementById('deviceRemovalPhoneCodeButton');
+            const status = document.getElementById('deviceRemovalCompleteStatus');
+            if (!user || !deviceRemovalPhoneVerificationId || !/^\d{6}$/.test(code)) return;
+            button.disabled = true;
+            try {
+                const credential = firebase.auth.PhoneAuthProvider.credential(
+                    deviceRemovalPhoneVerificationId,
+                    code
+                );
+                await user.reauthenticateWithCredential(credential);
+                status.textContent = 'Phone verification code confirmed successfully.';
+                status.classList.remove('text-red-300');
+                status.classList.add('text-green-300');
+                status.classList.remove('hidden');
+                document.getElementById('deviceRemovalPhoneCodeForm').classList.add('hidden');
+                clearDeviceRemovalPhoneVerification();
+            } catch (error) {
+                status.textContent = getAuthErrorMessage(error);
+                status.classList.remove('text-green-300');
+                status.classList.add('text-red-300');
+                status.classList.remove('hidden');
+            } finally {
+                button.disabled = false;
             }
         }
 
@@ -21445,6 +21826,52 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     error.message || 'This device could not be removed.';
             }
         }
+
+        async function checkCurrentDeviceRevocation() {
+            const user = firebaseAuth.currentUser;
+            if (!user || checkingRemovedDevice) return;
+            checkingRemovedDevice = true;
+            try {
+                const snapshot = await firebaseFirestore.collection('users').doc(user.uid)
+                    .collection('devices').doc(getCurrentDeviceId()).get();
+                if (snapshot.exists && snapshot.data()?.revoked === true) {
+                    await signOutRemovedDevice();
+                }
+            } catch (error) {
+                console.warn('This device revocation status could not be checked.', error);
+            } finally {
+                checkingRemovedDevice = false;
+            }
+        }
+
+        async function signOutRemovedDevice() {
+            const user = firebaseAuth.currentUser;
+            if (!user || signingOutRemovedDevice) return;
+            signingOutRemovedDevice = true;
+            currentDeviceUnsubscribe?.();
+            currentDeviceUnsubscribe = null;
+            if (currentDeviceHeartbeat) clearInterval(currentDeviceHeartbeat);
+            currentDeviceHeartbeat = null;
+            try {
+                if (presenceUserUid) writePresenceState(false, presenceUserUid);
+                await firebaseAuth.signOut();
+                stopPresenceHeartbeat();
+                openAuthModal('signin');
+                const message = 'This device was removed. Sign in with your latest password and verification code.';
+                document.getElementById('authHelpText').textContent = message;
+                showToast(message, 'error');
+            } catch (error) {
+                console.error('A revoked device could not be signed out.', error);
+                showToast('This device was removed, but sign-out failed. Close the app and sign in again.', 'error');
+            } finally {
+                signingOutRemovedDevice = false;
+            }
+        }
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') void checkCurrentDeviceRevocation();
+        });
+        window.addEventListener('focus', checkCurrentDeviceRevocation);
 
         function openAuthModal(tab = 'signin') {
             renderSavedAccounts();
