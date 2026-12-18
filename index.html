@@ -51,7 +51,29 @@
         body.golden-offline #goldenOfflineOverlay { display: flex; }
         body.golden-offline { overflow: hidden; }
         body.market-square-embed > #postModal {
+            display: flex !important;
+            align-items: center;
+            justify-content: center;
+            background: #0b0f19 !important;
+            backdrop-filter: none !important;
             z-index: 10001 !important;
+        }
+        body.market-square-embed > :not(#postModal) {
+            display: none !important;
+        }
+        body.market-square-embed {
+            min-height: 100dvh;
+            overflow: hidden;
+            background: #0b0f19;
+        }
+        body.market-square-embed #postModal > div {
+            width: 100%;
+            height: 100dvh;
+            max-width: 100%;
+            max-height: 100dvh;
+            margin: 0;
+            border: 0;
+            border-radius: 0;
         }
     </style>
     <!-- Tailwind CSS CDN -->
@@ -79,6 +101,10 @@
             document.documentElement.classList.add('market-square-embed');
             document.addEventListener('DOMContentLoaded', () => {
                 document.body.classList.add('market-square-embed');
+                document.querySelector('#postModal [onclick="closePostModal()"]')
+                    ?.addEventListener('click', () => {
+                        window.parent.postMessage({ type: 'market-square-product-modal-closed' }, '*');
+                    }, { once: true });
             }, { once: true });
         }
         if ('serviceWorker' in navigator && /^https:$/.test(location.protocol)) {

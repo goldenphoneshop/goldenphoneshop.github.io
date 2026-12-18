@@ -1205,7 +1205,7 @@
           .limit(500).onSnapshot(snapshot=>{
             if(!currentUser)return;
             liveMarketProducts=snapshot.docs.map(doc=>({id:doc.id,...doc.data()}))
-              .filter(product=>!PHONE_CATEGORIES.has(product.category));
+              .filter(product=>product&&typeof product==="object");
             products=liveMarketProducts;
             renderFilters();renderProducts();
           },error=>{console.error(error);status.textContent="Market Square products could not load."});
@@ -1309,6 +1309,10 @@
       frame.src="./index.html?postProduct=1&marketSquareEmbed=1";
       document.body.append(frame);
     };
+    window.addEventListener("message",event=>{
+      if(event.data?.type!=="market-square-product-modal-closed")return;
+      document.getElementById("marketPostProductFrame")?.remove();
+    });
     function clearMediaSelection(){selectedFiles=[];selectedFileUrls.forEach(url=>URL.revokeObjectURL(url));selectedFileUrls.clear();media.value="";sellerMediaPreview.replaceChildren();sellerMediaStatus.textContent=""}
     function renderMediaSelection(){
       selectedFileUrls.forEach(url=>URL.revokeObjectURL(url));selectedFileUrls.clear();sellerMediaPreview.replaceChildren();
