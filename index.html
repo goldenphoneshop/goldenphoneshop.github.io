@@ -21409,8 +21409,20 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     list.appendChild(row);
                 });
             } catch (error) {
-                list.innerHTML = '<p class="text-xs text-red-300">Device activity could not load. Check your connection and permissions.</p>';
-                status.textContent = error.message || '';
+                console.warn('Logged-in device history could not be loaded.', error);
+                if (error?.code === 'permission-denied' ||
+                    error?.code === 'firestore/permission-denied' ||
+                    /permission|insufficient permissions/i.test(String(error?.message || ''))) {
+                    const summary = currentDeviceSummary();
+                    const row = document.createElement('div');
+                    row.className = 'rounded-lg border border-darkBorder bg-darkCard p-3';
+                    row.innerHTML = `<div class="flex items-start justify-between gap-3"><div class="min-w-0"><strong class="block text-xs text-white">${escapeHtml(summary.label)} · This device</strong><span class="mt-1 block text-[10px] text-green-300">Active now</span></div><span class="rounded-lg border border-darkBorder px-2 py-1 text-[10px] font-bold text-gray-300">Current browser</span></div>`;
+                    list.replaceChildren(row);
+                    status.textContent = 'Other device sessions will appear when permissions are available.';
+                } else {
+                    list.innerHTML = '<p class="text-xs text-gray-400">Device history is temporarily unavailable. This browser is still the active device.</p>';
+                    status.textContent = error.message || 'Try Refresh when the connection is restored.';
+                }
             }
         }
 

@@ -1491,6 +1491,39 @@ service cloud.firestore {
         && request.resource.data.edits is map
         && (!request.resource.data.keys().hasAny(['musicTrack'])
           || validMusicTrack(request.resource.data.musicTrack))
+      }
+
+      match /devices/{deviceId} {
+        allow read, delete: if signedIn() && request.auth.uid == userId;
+        allow create, update: if signedIn()
+        && request.auth.uid == userId
+        && deviceId.matches('^[A-Za-z0-9_-]{8,128}$')
+        && request.resource.data.keys().hasOnly([
+          'deviceId',
+          'platform',
+          'browser',
+          'label',
+          'createdAt',
+          'lastActiveAt',
+          'revoked',
+          'revokedAt'
+        ])
+        && request.resource.data.deviceId == deviceId
+        && request.resource.data.platform is string
+        && request.resource.data.platform.size() <= 80
+        && request.resource.data.browser is string
+        && request.resource.data.browser.size() <= 80
+        && request.resource.data.label is string
+        && request.resource.data.label.size() <= 160
+        && (request.resource.data.lastActiveAt == request.time
+          || request.resource.data.lastActiveAt == resource.data.lastActiveAt)
+        && request.resource.data.revoked is bool
+        && (!request.resource.data.keys().hasAny(['createdAt'])
+          || request.resource.data.createdAt == request.time
+          || request.resource.data.createdAt == resource.data.createdAt)
+          || request.resource.data.createdAt == resource.data.createdAt)
+        && (!request.resource.data.keys().hasAny(['revokedAt'])
+          || request.resource.data.revokedAt == request.time);
         && request.resource.data.viewCount == 0
         && request.resource.data.commentsCount == 0
         && request.resource.data.createdAt == request.time
