@@ -3947,7 +3947,7 @@
                 <button type="button" onclick="showMarketplacePage()" class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg border border-darkBorder text-gray-300 hover:text-gold" aria-label="Back to marketplace">
                     <i class="fa-solid fa-arrow-left"></i>
                 </button>
-                <button id="accountSignOutButton" type="button" onclick="handleSignOut(this)" class="flex h-10 items-center gap-2 rounded-lg border border-red-500/30 px-3 text-xs font-bold text-red-300 hover:bg-red-500/10 hover:text-red-200" aria-label="Sign out of your account">
+                <button id="accountSignOutButton" type="button" onclick="openAccountExitSheet(this)" class="flex h-10 items-center gap-2 rounded-lg border border-red-500/30 px-3 text-xs font-bold text-red-300 hover:bg-red-500/10 hover:text-red-200" aria-label="Sign out or switch account">
                     <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
                     <span>Sign out</span>
                 </button>
@@ -4146,6 +4146,19 @@
             <section id="appSettingsSection" class="hidden p-4 sm:p-6">
                 <h2 class="mb-1 text-base font-bold text-white">App Settings</h2>
                 <p class="mb-5 text-xs text-gray-400">Choose how Golden Eagle Marketplace looks on this device.</p>
+                <section class="mb-6 max-w-lg rounded-xl border border-darkBorder bg-darkBg p-4" aria-labelledby="loggedInDevicesHeading">
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <h3 id="loggedInDevicesHeading" class="text-sm font-bold text-white">Where this account is logged in</h3>
+                            <p class="mt-1 text-[11px] text-gray-400">Review the devices recorded for this account.</p>
+                        </div>
+                        <button type="button" onclick="loadLoggedInDevices()" class="rounded-lg border border-darkBorder px-3 py-1.5 text-[10px] font-bold text-gray-300 hover:text-gold">Refresh</button>
+                    </div>
+                    <div id="loggedInDevicesList" class="mt-3 space-y-2" role="status" aria-live="polite">
+                        <p class="text-xs text-gray-500">Loading devices…</p>
+                    </div>
+                    <p id="loggedInDevicesStatus" class="mt-2 text-[10px] text-gray-400"></p>
+                </section>
                 <label for="allowMediaDownloadsToggle" class="mt-3 flex max-w-lg cursor-pointer items-center justify-between gap-4 rounded-xl border border-darkBorder bg-darkBg p-4">
                     <span>
                         <span class="block text-sm font-bold text-white">Allow downloads of my post media</span>
@@ -4244,7 +4257,7 @@
                     <div id="vendorVerificationAdminList" class="mt-4 space-y-4" aria-live="polite"></div>
                 </section>
                 <div class="mt-8 max-w-lg border-t border-darkBorder pt-5">
-                    <button type="button" onclick="if (window.confirm('Are you sure you want to sign out?')) handleSignOut(this)" class="flex w-full items-center justify-center gap-2 rounded-lg border border-red-500/30 px-4 py-3 text-xs font-bold text-red-300 hover:bg-red-500/10 hover:text-red-200" aria-label="Sign out of your account">
+                    <button type="button" onclick="openAccountExitSheet(this)" class="flex w-full items-center justify-center gap-2 rounded-lg border border-red-500/30 px-4 py-3 text-xs font-bold text-red-300 hover:bg-red-500/10 hover:text-red-200" aria-label="Sign out or switch account">
                         <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
                         <span>Sign out</span>
                     </button>
@@ -4315,11 +4328,34 @@
                 <h3 id="authModalTitle" class="text-xl font-bold text-white">Welcome to Golden Eagle</h3>
                 <p id="authModalSubtitle" class="text-xs text-gray-400 mt-1">Use your email, phone, or social account to sign in or create an account.</p>
             </div>
+            <section id="savedAccountsSection" class="mb-5 hidden rounded-xl border border-darkBorder bg-darkBg/80 p-3" aria-labelledby="savedAccountsHeading">
+                <div class="flex items-center justify-between gap-2">
+                    <h4 id="savedAccountsHeading" class="text-xs font-bold text-white">Saved on this device</h4>
+                    <span class="text-[9px] text-gray-500">No passwords stored</span>
+                </div>
+                <div id="savedAccountsList" class="mt-2 space-y-2"></div>
+            </section>
 
             <!-- Tab Switcher -->
             <div class="flex bg-darkBg rounded-lg p-1 mb-6 border border-darkBorder">
                 <button id="tabSignInBtn" onclick="setAuthTab('signin')" class="flex-1 py-1.5 text-xs font-bold rounded-md bg-gold text-black transition">Sign In</button>
                 <button id="tabRegisterBtn" onclick="setAuthTab('register')" class="flex-1 py-1.5 text-xs font-bold rounded-md text-gray-400 hover:text-white transition">Create Account</button>
+            </div>
+
+            <div id="accountExitSheet" class="fixed inset-0 z-[10050] hidden items-end justify-center bg-black/75 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="accountExitTitle">
+                <section class="w-full max-w-md rounded-t-2xl border border-darkBorder bg-darkCard p-5 shadow-2xl sm:rounded-2xl">
+                    <h3 id="accountExitTitle" class="text-lg font-bold text-white">Leave this account?</h3>
+                    <p class="mt-1 text-xs text-gray-400">Switching keeps only a safe display card on this device. Passwords and session tokens are never saved.</p>
+                    <div class="mt-4 space-y-2">
+                        <button type="button" onclick="switchSavedAccount(this)" class="w-full rounded-xl border border-gold/40 bg-gold/10 px-4 py-3 text-sm font-bold text-gold hover:bg-gold/20">
+                            <i class="fa-solid fa-users mr-2"></i>Switch Account
+                        </button>
+                        <button type="button" onclick="signOutFromSheet(this)" class="w-full rounded-xl border border-red-500/35 bg-red-500/10 px-4 py-3 text-sm font-bold text-red-300 hover:bg-red-500/20">
+                            <i class="fa-solid fa-right-from-bracket mr-2"></i>Sign Out
+                        </button>
+                        <button type="button" onclick="closeAccountExitSheet()" class="w-full rounded-xl border border-darkBorder px-4 py-3 text-sm font-bold text-gray-300 hover:text-white">Cancel</button>
+                    </div>
+                </section>
             </div>
 
             <div class="grid grid-cols-2 gap-2 mb-4">
@@ -5446,6 +5482,8 @@
         let productBoostExpiryTimer = null;
         let currentUser = null;
         let currentUserProfileUnsubscribe = null;
+        let currentDeviceUnsubscribe = null;
+        let currentDeviceHeartbeat = null;
         let globalSearchTimer = null;
         const pendingSignupReferralCode = (new URLSearchParams(window.location.search).get('ref') || '').trim().slice(0, 32);
         let referralInfoRequestRevision = 0;
@@ -6689,6 +6727,10 @@ function initializeFirebaseAuth() {
             document.getElementById('communityReelsSection')?.classList.add('hidden');
         }
         if (!user) {
+            currentDeviceUnsubscribe?.();
+            currentDeviceUnsubscribe = null;
+            if (currentDeviceHeartbeat) clearInterval(currentDeviceHeartbeat);
+            currentDeviceHeartbeat = null;
             currentUserProfileUnsubscribe?.();
             currentUserProfileUnsubscribe = null;
             goldenCalls.stop();
@@ -6902,6 +6944,8 @@ function initializeFirebaseAuth() {
         }
 
         if (revision === authStateRevision && firebaseAuth.currentUser?.uid === user.uid) {
+            saveCurrentAccountCard();
+            void updateCurrentDeviceSession();
             void confirmFlutterwaveReturn();
             void offerPublishRecovery();
             startPresenceHeartbeat(user.uid);
@@ -7638,7 +7682,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                             <span class="block text-[9px] text-gold font-semibold uppercase">${escapeHtml(currentUser.role)}</span>
                         </div>
                         </button>
-                        <button type="button" onclick="event.stopPropagation(); openAccountPage('app')" class="ml-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-gray-400 hover:text-gold text-xs" title="Signed in" aria-label="Open App Settings">
+                        <button type="button" onclick="event.stopPropagation(); openAccountExitSheet(this)" class="ml-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-gray-400 hover:text-gold text-xs" title="Signed in" aria-label="Sign out or switch account">
                             <i class="fa-solid fa-right-to-bracket"></i>
                         </button>
                     </div>
@@ -15419,6 +15463,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             );
             document.getElementById('profileSettingsSection').classList.toggle('hidden', !isEdit);
             document.getElementById('appSettingsSection').classList.toggle('hidden', !isAppSettings);
+            if (isAppSettings) void loadLoggedInDevices();
             document.getElementById('escrowOrdersSection').classList.toggle('hidden', !isEscrow);
             document.getElementById('quizAdminSection').classList.toggle(
                 'hidden',
@@ -21148,7 +21193,249 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             modal.classList.remove('flex');
         }
 
+        const SAVED_ACCOUNTS_KEY = 'ge_saved_accounts_v1';
+        const DEVICE_ID_KEY = 'ge_device_id_v1';
+
+        function readSavedAccounts() {
+            try {
+                const value = JSON.parse(localStorage.getItem(SAVED_ACCOUNTS_KEY) || '[]');
+                return Array.isArray(value)
+                    ? value.filter(account => account &&
+                        typeof account.uid === 'string' &&
+                        typeof account.email === 'string')
+                    : [];
+            } catch (error) {
+                console.warn('Saved account cards could not be loaded.', error);
+                return [];
+            }
+        }
+
+        function writeSavedAccounts(accounts) {
+            try {
+                localStorage.setItem(SAVED_ACCOUNTS_KEY, JSON.stringify(accounts));
+            } catch (error) {
+                console.warn('Saved account cards could not be updated.', error);
+            }
+        }
+
+        function saveCurrentAccountCard() {
+            const authUser = firebaseAuth.currentUser;
+            if (!authUser?.uid && !currentUser?.uid) return;
+            const uid = currentUser?.uid || authUser.uid;
+            const accounts = readSavedAccounts().filter(account => account.uid !== uid);
+            accounts.unshift({
+                uid,
+                email: String(currentUser?.email || authUser?.email || '').slice(0, 320),
+                displayName: String(currentUser?.name || authUser?.displayName || '').slice(0, 120),
+                role: currentUser?.role === 'Vendor' ? 'Vendor' : 'Buyer',
+                photoURL: /^https:\/\//i.test(String(currentUser?.photoURL || authUser?.photoURL || ''))
+                    ? String(currentUser?.photoURL || authUser?.photoURL).slice(0, 2048)
+                    : '',
+                lastUsedAt: Date.now()
+            });
+            writeSavedAccounts(accounts.slice(0, 8));
+        }
+
+        function removeSavedAccount(uid) {
+            writeSavedAccounts(readSavedAccounts().filter(account => account.uid !== uid));
+            renderSavedAccounts();
+        }
+
+        function renderSavedAccounts() {
+            const section = document.getElementById('savedAccountsSection');
+            const list = document.getElementById('savedAccountsList');
+            if (!section || !list) return;
+            const accounts = readSavedAccounts().sort((a, b) =>
+                Number(b.lastUsedAt || 0) - Number(a.lastUsedAt || 0));
+            section.classList.toggle('hidden', accounts.length === 0);
+            list.replaceChildren();
+            accounts.forEach(account => {
+                const card = document.createElement('div');
+                card.className = 'flex items-center gap-2 rounded-lg border border-darkBorder bg-darkCard p-2';
+                const avatar = document.createElement('button');
+                avatar.type = 'button';
+                avatar.className = 'flex min-w-0 flex-1 items-center gap-2 text-left';
+                avatar.innerHTML = `<span class="grid h-9 w-9 flex-shrink-0 place-items-center overflow-hidden rounded-full border border-gold/30 bg-darkBg text-xs font-black text-gold">${account.photoURL
+                    ? `<img src="${escapeHtml(account.photoURL)}" alt="" class="h-full w-full object-cover">`
+                    : escapeHtml(String(account.displayName || account.email || 'G').charAt(0).toUpperCase())}</span><span class="min-w-0"><strong class="block truncate text-xs text-white">${escapeHtml(account.displayName || 'Saved account')}</strong><small class="block truncate text-[10px] text-gray-400">${escapeHtml(account.email)}</small></span>`;
+                avatar.addEventListener('click', () => {
+                    setAuthTab('signin');
+                    setAuthMethod('email');
+                    document.getElementById('authIdentifier').value = account.email;
+                    document.getElementById('authIdentifier').focus();
+                });
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'rounded-lg px-2 py-1 text-[9px] font-bold text-red-300 hover:bg-red-500/10';
+                remove.textContent = 'Remove';
+                remove.setAttribute('aria-label', `Remove ${account.email} from this device`);
+                remove.addEventListener('click', () => removeSavedAccount(account.uid));
+                card.append(avatar, remove);
+                list.appendChild(card);
+            });
+        }
+
+        function openAccountExitSheet() {
+            document.getElementById('accountExitSheet').classList.remove('hidden');
+            document.getElementById('accountExitSheet').classList.add('flex');
+        }
+
+        function closeAccountExitSheet() {
+            document.getElementById('accountExitSheet').classList.add('hidden');
+            document.getElementById('accountExitSheet').classList.remove('flex');
+        }
+
+        async function switchSavedAccount(button) {
+            if (button) button.disabled = true;
+            saveCurrentAccountCard();
+            closeAccountExitSheet();
+            await handleSignOut();
+            renderSavedAccounts();
+            openAuthModal('signin');
+            if (button) button.disabled = false;
+        }
+
+        async function signOutFromSheet(button) {
+            if (button) button.disabled = true;
+            saveCurrentAccountCard();
+            closeAccountExitSheet();
+            await handleSignOut();
+            if (button) button.disabled = false;
+        }
+
+        function getCurrentDeviceId() {
+            let id = '';
+            try {
+                id = localStorage.getItem(DEVICE_ID_KEY) || '';
+                if (!id) {
+                    id = typeof crypto.randomUUID === 'function'
+                        ? crypto.randomUUID()
+                        : `device-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+                    localStorage.setItem(DEVICE_ID_KEY, id);
+                }
+            } catch (error) {
+                id = `device-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+            }
+            return id;
+        }
+
+        function currentDeviceSummary() {
+            const userAgent = navigator.userAgent || 'Unknown browser';
+            const platform = navigator.userAgentData?.platform || navigator.platform || 'Web';
+            const browser = /Edg\//i.test(userAgent) ? 'Microsoft Edge'
+                : /Chrome\//i.test(userAgent) ? 'Google Chrome'
+                    : /Firefox\//i.test(userAgent) ? 'Mozilla Firefox'
+                        : /Safari\//i.test(userAgent) ? 'Safari'
+                            : 'Web browser';
+            return {
+                platform: String(platform).slice(0, 80),
+                browser: String(browser).slice(0, 80),
+                label: `${browser} on ${platform}`.slice(0, 160)
+            };
+        }
+
+        async function updateCurrentDeviceSession() {
+            const user = firebaseAuth.currentUser;
+            if (!user) return;
+            const deviceId = getCurrentDeviceId();
+            const ref = firebaseFirestore.collection('users').doc(user.uid)
+                .collection('devices').doc(deviceId);
+            try {
+                const existing = await ref.get();
+                const fields = {
+                    deviceId,
+                    ...currentDeviceSummary(),
+                    lastActiveAt: firebase.firestore.FieldValue.serverTimestamp(),
+                    revoked: false,
+                    ...(existing.exists ? {} : {
+                        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                    })
+                };
+                await ref.set(fields, { merge: true });
+                currentDeviceUnsubscribe?.();
+                currentDeviceUnsubscribe = ref.onSnapshot(snapshot => {
+                    if (snapshot.exists && snapshot.data()?.revoked === true &&
+                        firebaseAuth.currentUser?.uid === user.uid) {
+                        currentDeviceUnsubscribe?.();
+                        currentDeviceUnsubscribe = null;
+                        handleSignOut();
+                    }
+                }, error => console.warn('Device session updates could not be watched.', error));
+                if (currentDeviceHeartbeat) clearInterval(currentDeviceHeartbeat);
+                currentDeviceHeartbeat = window.setInterval(() => {
+                    ref.set({
+                        lastActiveAt: firebase.firestore.FieldValue.serverTimestamp(),
+                        revoked: false
+                    }, { merge: true }).catch(error =>
+                        console.warn('Device activity could not be refreshed.', error));
+                }, 5 * 60 * 1000);
+            } catch (error) {
+                console.warn('This device could not be recorded for login activity.', error);
+            }
+        }
+
+        async function loadLoggedInDevices() {
+            const list = document.getElementById('loggedInDevicesList');
+            const status = document.getElementById('loggedInDevicesStatus');
+            if (!list || !status) return;
+            if (!firebaseAuth.currentUser) {
+                list.innerHTML = '<p class="text-xs text-gray-500">Sign in to review devices.</p>';
+                return;
+            }
+            list.innerHTML = '<p class="text-xs text-gray-400">Loading devices…</p>';
+            status.textContent = '';
+            try {
+                const snapshot = await firebaseFirestore.collection('users')
+                    .doc(firebaseAuth.currentUser.uid).collection('devices').get();
+                list.replaceChildren();
+                const currentId = getCurrentDeviceId();
+                const devices = snapshot.docs
+                    .map(doc => ({ id: doc.id, ...doc.data() }))
+                    .filter(device => device.revoked !== true);
+                if (!devices.length) {
+                    list.innerHTML = '<p class="text-xs text-gray-500">No device sessions recorded yet.</p>';
+                    return;
+                }
+                devices.sort((a, b) =>
+                    (b.lastActiveAt?.toMillis?.() || 0) -
+                    (a.lastActiveAt?.toMillis?.() || 0));
+                devices.forEach(device => {
+                    const row = document.createElement('div');
+                    row.className = 'rounded-lg border border-darkBorder bg-darkCard p-3';
+                    const lastActive = device.lastActiveAt?.toDate?.();
+                    row.innerHTML = `<div class="flex items-start justify-between gap-3"><div class="min-w-0"><strong class="block text-xs text-white">${escapeHtml(device.label || 'Web session')}${device.id === currentId ? ' · This device' : ''}</strong><span class="mt-1 block text-[10px] text-gray-400">${lastActive ? `Last active ${escapeHtml(lastActive.toLocaleString())}` : 'Last active unavailable'}</span></div><button type="button" class="rounded-lg border border-red-500/30 px-2 py-1 text-[10px] font-bold text-red-300">${device.id === currentId ? 'Sign out this device' : 'Remove'}</button></div>`;
+                    row.querySelector('button').addEventListener('click', () =>
+                        removeLoggedInDevice(device.id));
+                    list.appendChild(row);
+                });
+            } catch (error) {
+                list.innerHTML = '<p class="text-xs text-red-300">Device activity could not load. Check your connection and permissions.</p>';
+                status.textContent = error.message || '';
+            }
+        }
+
+        async function removeLoggedInDevice(deviceId) {
+            const user = firebaseAuth.currentUser;
+            if (!user || !deviceId) return;
+            try {
+                await firebaseFirestore.collection('users').doc(user.uid)
+                    .collection('devices').doc(deviceId).set({
+                        revoked: true,
+                        revokedAt: firebase.firestore.FieldValue.serverTimestamp()
+                    }, { merge: true });
+                if (deviceId === getCurrentDeviceId()) {
+                    await handleSignOut();
+                } else {
+                    await loadLoggedInDevices();
+                }
+            } catch (error) {
+                document.getElementById('loggedInDevicesStatus').textContent =
+                    error.message || 'This device could not be removed.';
+            }
+        }
+
         function openAuthModal(tab = 'signin') {
+            renderSavedAccounts();
             document.getElementById('authTermsAgreement').checked = false;
             document.getElementById('authTermsError').classList.add('hidden');
             const password = document.getElementById('authPassword');
