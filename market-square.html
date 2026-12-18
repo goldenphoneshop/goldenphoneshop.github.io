@@ -27,6 +27,9 @@
     .market-sticky-content .filters{padding:.35rem 0 .45rem}
     .market-sticky-content .search{padding-bottom:.45rem}
     .market-sticky-content #marketSquareLiveBar{margin:.1rem 0 0!important}
+    .market-search-wrap{position:relative;min-width:0;flex:1}
+    .market-search-wrap .search-input{width:100%;padding-right:2.2rem}
+    .market-search-clear{position:absolute;right:.45rem;top:50%;z-index:2;display:grid;width:1.75rem;height:1.75rem;transform:translateY(-50%);place-items:center;border:0;border-radius:999px;background:transparent;color:var(--muted);font-size:1rem;cursor:pointer}
     body.vendor-account #marketCartButton{display:none!important}
     .hero-action #sellButton{
       display:inline-flex!important;
@@ -40,11 +43,12 @@
       white-space:nowrap;
     }
     .hero-action #sellButton::after{
-      content:"Publish Product";
+      content:"Sell / Post Products";
       font-size:.72rem;
       font-weight:900;
     }
-    #marketPostProductFrame{position:fixed;inset:0;z-index:10000;width:100vw;height:100dvh;border:0;background:#0b0f19}
+    .market-sticky-publish{display:flex;justify-content:flex-start;margin:.35rem 0 0;padding:0}
+    #marketPostProductFrame,#marketComplaintFrame{position:fixed;inset:0;z-index:10050;width:100vw;height:100dvh;border:0;background:#0b0f19}
     .nav{display:flex;align-items:center;justify-content:space-between;gap:.75rem;max-width:1180px;margin:auto;padding:.8rem 1rem}
     .brand-cluster{display:flex;min-width:0;align-items:center;gap:.4rem}.user-box{display:flex;min-width:0;align-items:center;gap:.25rem;border:1px solid var(--line);border-radius:999px;background:var(--card2);padding:.18rem .25rem}.header-icon{position:relative;display:grid;width:30px;height:30px;flex:0 0 auto;place-items:center;border:0;border-radius:50%;background:transparent;color:var(--muted);font-size:.78rem}.header-icon:hover{color:var(--gold)}.nav #accountButton{border:0;background:transparent}.nav .brand-cluster>.cart-button{width:32px;height:32px;flex:0 0 auto;padding:0}
     .brand{display:flex;align-items:center;gap:.6rem;font-weight:900}.brand img{width:38px;height:38px;border-radius:50%;border:1px solid var(--gold)}
@@ -128,15 +132,18 @@
     <div class="market-sticky-content">
     <div class="filters" id="categoryFilters"></div>
     <div class="search">
-      <input id="productSearch" class="search-input" type="search" placeholder="Search Market Square products…">
-      <button class="button" id="clearSearch" type="button">Clear</button>
+      <div class="market-search-wrap">
+        <input id="productSearch" class="search-input" type="search" placeholder="Search Market Square products…">
+        <button class="market-search-clear" type="button" id="marketSearchClear" aria-label="Clear search">×</button>
+      </div>
+      <button class="button" id="clearSearch" type="button">Search</button>
     </div>
     <div id="marketSquareLiveBar" style="margin:.75rem 1rem .75rem"></div>
+    <div class="hero-action market-sticky-publish"><button class="button primary hidden" id="sellButton" type="button"><i class="fa-solid fa-circle-plus"></i> List an other product</button></div>
     </div>
   </div>
   <main>
     <section class="hero">
-      <div class="hero-action" style="flex-wrap:wrap;gap:.5rem"><button class="button primary hidden" id="sellButton" type="button"><i class="fa-solid fa-circle-plus"></i> List an other product</button></div>
       <p class="eyebrow muted">ALL GOLDEN EAGLE MARKET SQUARE</p>
       <h1>Discover more than phones</h1>
       <p class="subtitle muted">Electronics, home essentials, fashion, beauty, tools, hardware, and general goods from approved Golden Eagle vendors.</p>
@@ -633,15 +640,11 @@
     }
     function reportMarketProduct(product){
       if(!currentUser){location.assign("./index.html");return}
-      const reason=prompt(`Why are you reporting "${product.title}"?`);
-      if(!reason?.trim())return;
-      const reports=JSON.parse(localStorage.getItem("goldenEagle_productReports")||"[]");
-      reports.push({
-        productId:product.id,target:product.title,reason:reason.trim(),
-        reporterId:currentUser.uid,createdAt:new Date().toISOString()
-      });
-      localStorage.setItem("goldenEagle_productReports",JSON.stringify(reports));
-      alert("Report submitted for review.");
+      const frame=document.createElement("iframe");
+      frame.id="marketComplaintFrame";
+      frame.title="Submit a Complaint / Report Listing";
+      frame.src=`./index.html?complaint=${encodeURIComponent(product.title)}&marketSquareEmbed=1`;
+      document.body.append(frame);
     }
     function subscribeMarketDiscussion(productId){
       marketDiscussionUnsubscribe?.();marketDiscussionStatsUnsubscribe?.();marketReactionUnsubscribe?.();
@@ -1304,7 +1307,12 @@
     }
     activeStories.clear();
     renderRoleControls();
-    productSearch.oninput=renderProducts;clearSearch.onclick=clearMarketFilters;
+    productSearch.oninput=renderProducts;clearSearch.onclick=renderProducts;
+    $("marketSearchClear").onclick=()=>{
+      productSearch.value="";
+      renderProducts();
+      productSearch.focus();
+    };
     sellButton.onclick=()=>{
       const existing=document.getElementById("marketPostProductFrame");
       if(existing)existing.remove();
@@ -1315,6 +1323,10 @@
       document.body.append(frame);
     };
     window.addEventListener("message",event=>{
+      if(event.data?.type==="market-square-complaint-modal-closed"){
+        document.getElementById("marketComplaintFrame")?.remove();
+        return;
+      }
       if(event.data?.type!=="market-square-product-modal-closed")return;
       document.getElementById("marketPostProductFrame")?.remove();
     });

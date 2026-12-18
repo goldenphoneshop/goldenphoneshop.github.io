@@ -58,6 +58,12 @@
             backdrop-filter: none !important;
             z-index: 10001 !important;
         }
+        body.market-square-embed > #complaintModal {
+            display: flex !important;
+            z-index: 10050 !important;
+            background: rgba(0,0,0,.9) !important;
+            backdrop-filter: none !important;
+        }
         body.market-square-embed > :not(#postModal) {
             display: none !important;
         }
@@ -162,6 +168,16 @@
                     ?.addEventListener('click', () => {
                         window.parent.postMessage({ type: 'market-square-product-modal-closed' }, '*');
                     }, { once: true });
+                const complaintTarget = new URLSearchParams(location.search).get('complaint');
+                if (complaintTarget !== null) {
+                    document.getElementById('complaintTarget').value = complaintTarget;
+                    document.getElementById('complaintModal').classList.remove('hidden');
+                    document.getElementById('postModal').classList.add('hidden');
+                    document.querySelector('#complaintModal [onclick="closeComplaintModal()"]')
+                        ?.addEventListener('click', () => {
+                            window.parent.postMessage({ type: 'market-square-complaint-modal-closed' }, '*');
+                        }, { once: true });
+                }
             }, { once: true });
         }
         if ('serviceWorker' in navigator && /^https:$/.test(location.protocol)) {
