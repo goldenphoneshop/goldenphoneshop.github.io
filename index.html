@@ -78,7 +78,7 @@
         #productMediaLightbox {
             position: fixed;
             inset: 0;
-            z-index: 10050;
+            z-index: 2147483647;
             display: flex;
             width: 100vw;
             height: 100dvh;
@@ -154,6 +154,10 @@
                         `<option value="${category}">${category}</option>`
                     ).join('');
                 }
+                document.getElementById('postTitle').placeholder =
+                    'e.g. Oud Perfume Spray, Air Fryer, Wireless Earbuds';
+                document.getElementById('postShortDesc').placeholder =
+                    'e.g. Sealed 100ml bottle, 6-months warranty, ready for dispatch';
                 document.querySelector('#postModal [onclick="closePostModal()"]')
                     ?.addEventListener('click', () => {
                         window.parent.postMessage({ type: 'market-square-product-modal-closed' }, '*');
@@ -6513,6 +6517,15 @@
                         ? selectedProductMediaFiles.length - 1
                         : 0);
                 }
+            });
+            document.getElementById('postMediaPreview').addEventListener('click', event => {
+                if (event.target.closest('button')) return;
+                const card = event.target.closest('[data-product-media-index]');
+                if (!card) return;
+                event.preventDefault();
+                event.stopPropagation();
+                const file = selectedProductMediaFiles[Number(card.dataset.productMediaIndex)];
+                if (file) openProductMediaLightbox(file);
             });
             document.getElementById('postMediaCamera').addEventListener('change', async event => {
                 await handleProductMediaSelection(event);
@@ -23920,6 +23933,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 productMediaObjectUrls.add(objectUrl);
                 const item = document.createElement('div');
                 item.className = 'relative overflow-hidden rounded-xl border border-darkBorder bg-darkBg';
+                item.dataset.productMediaIndex = String(index);
                 if (file.type.startsWith('video/')) {
                     const media = document.createElement('video');
                     media.src = objectUrl;
@@ -23927,20 +23941,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     media.muted = true;
                     media.playsInline = true;
                     media.className = 'h-28 w-full bg-black object-contain';
-                    media.addEventListener('click', event => {
-                        event.stopPropagation();
-                        openProductMediaLightbox(file);
-                    });
                     item.appendChild(media);
                 } else {
                     const media = document.createElement('img');
                     media.src = objectUrl;
                     media.alt = file.name;
                     media.className = 'h-28 w-full object-cover';
-                    media.addEventListener('click', event => {
-                        event.stopPropagation();
-                        openProductMediaLightbox(file);
-                    });
                     item.appendChild(media);
                 }
                 const remove = document.createElement('button');
@@ -23969,31 +23975,74 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function openProductMediaLightbox(file) {
-            document.getElementById('productMediaLightbox')?.remove();
-            const lightbox = document.createElement('div');
+            let targetDocument = document;
+            try {
+                if (window.top && window.top !== window && window.top.document) {
+                    targetDocument = window.top.document;
+                }
+            } catch (error) {}
+            targetDocument.getElementById('productMediaLightbox')?.remove();
+            const lightbox = targetDocument.createElement('div');
             lightbox.id = 'productMediaLightbox';
+            Object.assign(lightbox.style, {
+                position: 'fixed',
+                inset: '0',
+                zIndex: '2147483647',
+                display: 'flex',
+                width: '100vw',
+                height: '100dvh',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '2.75rem .75rem .75rem',
+                boxSizing: 'border-box',
+                background: 'rgba(0, 0, 0, .96)'
+            });
             lightbox.setAttribute('role', 'dialog');
             lightbox.setAttribute('aria-modal', 'true');
             lightbox.setAttribute('aria-label', `Preview ${file.name}`);
-            const close = document.createElement('button');
+            const close = targetDocument.createElement('button');
             close.type = 'button';
             close.textContent = '×';
             close.setAttribute('aria-label', 'Close media preview');
+            Object.assign(close.style, {
+                position: 'absolute',
+                right: '.75rem',
+                top: '.75rem',
+                zIndex: '2147483647',
+                display: 'grid',
+                width: '2.5rem',
+                height: '2.5rem',
+                placeItems: 'center',
+                border: '1px solid rgba(255,255,255,.35)',
+                borderRadius: '999px',
+                background: 'rgba(0,0,0,.72)',
+                color: '#fff',
+                fontSize: '1.25rem',
+                cursor: 'pointer'
+            });
             close.addEventListener('click', () => lightbox.remove());
-            const media = document.createElement(file.type.startsWith('video/') ? 'video' : 'img');
+            const media = targetDocument.createElement(file.type.startsWith('video/') ? 'video' : 'img');
             const url = URL.createObjectURL(file);
             if (media.tagName === 'VIDEO') {
                 media.controls = true;
                 media.playsInline = true;
+                media.autoplay = true;
             } else {
                 media.alt = file.name;
             }
             media.src = url;
+            Object.assign(media.style, {
+                width: 'auto',
+                height: 'auto',
+                maxWidth: '100%',
+                maxHeight: '100%',
+                objectFit: 'contain'
+            });
             lightbox.addEventListener('click', event => {
                 if (event.target === lightbox) lightbox.remove();
             });
             lightbox.append(close, media);
-            document.body.appendChild(lightbox);
+            targetDocument.body.appendChild(lightbox);
             lightbox.addEventListener('remove', () => URL.revokeObjectURL(url), { once: true });
             const observer = new MutationObserver(() => {
                 if (!lightbox.isConnected) {
@@ -24001,7 +24050,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     observer.disconnect();
                 }
             });
-            observer.observe(document.body, { childList: true });
+            observer.observe(targetDocument.body, { childList: true });
         }
 
         async function handleProductSubmit(e) {

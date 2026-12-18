@@ -27,6 +27,7 @@
     .market-sticky-content .filters{padding:.35rem 0 .45rem}
     .market-sticky-content .search{padding-bottom:.45rem}
     .market-sticky-content #marketSquareLiveBar{margin:.1rem 0 0!important}
+    body.vendor-account #marketCartButton{display:none!important}
     .hero-action #sellButton{
       display:inline-flex!important;
       min-height:34px;
@@ -345,6 +346,7 @@
     }
     function renderRoleControls(){
       const vendor=isVendorRole();
+      document.body.classList.toggle("vendor-account",vendor);
       buyerWarning.classList.toggle("hidden",vendor);
       vendorWarning.classList.toggle("hidden",!vendor);
       sellButton.classList.toggle("hidden",!vendor);

@@ -85,6 +85,7 @@
       .top .user-box .header-icon svg{width:13px;height:13px}
     }
     .top .header-groups{display:inline-flex;align-items:center;gap:.3rem;flex:0 0 auto;padding:.38rem .55rem;font-size:.68rem;line-height:1;white-space:nowrap}
+    body.vendor-account .top .header-cart{display:none!important}
     .top .header-groups i{font-size:.72rem}
     @media(min-width:641px){
       .top>nav{gap:.4rem}
@@ -705,6 +706,7 @@
       } catch (error) { authStatus.textContent = error.message; }
     };
     auth.onAuthStateChanged(async user => {
+      if (!user) document.body.classList.remove("vendor-account");
       footballProfilePhotoRevision += 1;
       currentAuthUser = user || null;
       currentUser = user && (!user.email || user.emailVerified) ? user : null;
@@ -770,6 +772,8 @@
             const snapshotRevision = ++footballProfilePhotoRevision;
             if (currentUser?.uid !== uid) return;
             const data = snapshot.data() || {};
+            document.body.classList.toggle("vendor-account",
+              String(data.role || "").toLowerCase() === "vendor");
             isFootballUserVerified = Boolean(currentUser && (
               (!currentUser.email || currentUser.emailVerified) &&
               (data.verified === true || data.isVerified === true ||
