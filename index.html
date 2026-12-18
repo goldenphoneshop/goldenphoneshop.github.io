@@ -50,6 +50,9 @@
         }
         body.golden-offline #goldenOfflineOverlay { display: flex; }
         body.golden-offline { overflow: hidden; }
+        body.market-square-embed > #postModal {
+            z-index: 10001 !important;
+        }
     </style>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -72,6 +75,12 @@
         window.addEventListener('offline', syncGoldenOfflineState);
         window.addEventListener('online', syncGoldenOfflineState);
         document.addEventListener('DOMContentLoaded', syncGoldenOfflineState, { once: true });
+        if (new URLSearchParams(location.search).get('marketSquareEmbed') === '1') {
+            document.documentElement.classList.add('market-square-embed');
+            document.addEventListener('DOMContentLoaded', () => {
+                document.body.classList.add('market-square-embed');
+            }, { once: true });
+        }
         if ('serviceWorker' in navigator && /^https:$/.test(location.protocol)) {
             navigator.serviceWorker.register('/sw.js', { scope: '/' })
                 .catch(error => console.error('Unable to register the Golden Eagle service worker.', error));

@@ -43,6 +43,7 @@
       font-size:.72rem;
       font-weight:900;
     }
+    #marketPostProductFrame{position:fixed;inset:0;z-index:10000;width:100vw;height:100dvh;border:0;background:#0b0f19}
     .nav{display:flex;align-items:center;justify-content:space-between;gap:.75rem;max-width:1180px;margin:auto;padding:.8rem 1rem}
     .brand-cluster{display:flex;min-width:0;align-items:center;gap:.4rem}.user-box{display:flex;min-width:0;align-items:center;gap:.25rem;border:1px solid var(--line);border-radius:999px;background:var(--card2);padding:.18rem .25rem}.header-icon{position:relative;display:grid;width:30px;height:30px;flex:0 0 auto;place-items:center;border:0;border-radius:50%;background:transparent;color:var(--muted);font-size:.78rem}.header-icon:hover{color:var(--gold)}.nav #accountButton{border:0;background:transparent}.nav .brand-cluster>.cart-button{width:32px;height:32px;flex:0 0 auto;padding:0}
     .brand{display:flex;align-items:center;gap:.6rem;font-weight:900}.brand img{width:38px;height:38px;border-radius:50%;border:1px solid var(--gold)}
@@ -1192,6 +1193,7 @@
         profileUnsubscribe=db.collection("users").doc(user.uid).onSnapshot(async profile=>{
           if(currentUser?.uid!==user.uid)return;
           currentProfile=profile.exists?profile.data()||{}:{};
+          renderRoleControls();
           renderMarketAccountChip(user,currentProfile,
             await marketProfilePhotoUrl(user,currentProfile));
         },error=>console.warn("Market Square profile could not load.",error));
@@ -1299,8 +1301,13 @@
     renderRoleControls();
     productSearch.oninput=renderProducts;clearSearch.onclick=clearMarketFilters;
     sellButton.onclick=()=>{
-      if(!currentUser){location.assign("./index.html?postProduct=1");return}
-      location.assign("./index.html?postProduct=1");
+      const existing=document.getElementById("marketPostProductFrame");
+      if(existing)existing.remove();
+      const frame=document.createElement("iframe");
+      frame.id="marketPostProductFrame";
+      frame.title="Post New Product";
+      frame.src="./index.html?postProduct=1&marketSquareEmbed=1";
+      document.body.append(frame);
     };
     function clearMediaSelection(){selectedFiles=[];selectedFileUrls.forEach(url=>URL.revokeObjectURL(url));selectedFileUrls.clear();media.value="";sellerMediaPreview.replaceChildren();sellerMediaStatus.textContent=""}
     function renderMediaSelection(){
