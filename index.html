@@ -11130,8 +11130,28 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             postSourceKind = postEditorKind;
         }
 
+        function resetPostEditorLayers() {
+            [
+                'postEditorMusicSheet',
+                'musicCropper',
+                'productCropEditor',
+                'productEmojiSheet',
+                'productPreviewMusicSheet'
+            ].forEach(id => {
+                const layer = document.getElementById(id);
+                layer?.classList.add('hidden');
+                layer?.classList.remove('flex');
+            });
+            document.querySelectorAll(
+                '#productMediaPreviewStage [data-dragging="true"],#productCropStage [data-dragging="true"]'
+            ).forEach(element => delete element.dataset.dragging);
+            document.documentElement.style.overflow = '';
+            document.body.style.overflow = '';
+        }
+
         function exitMediaEditor() {
             stopAllEditorMusic();
+            resetPostEditorLayers();
             cancelPublishProgress();
             window.clearTimeout(editorPublishTimeoutId);
             editorPublishTimeoutId = 0;
@@ -24012,6 +24032,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         function openProductMediaPreview(index, reviewOnly = false) {
             const file = selectedProductMediaFiles[index];
             if (!file) return;
+            document.getElementById('productMediaPreviewStage').style.pointerEvents = 'auto';
             if (postEditorKind && postEditorKind !== 'product') {
                 postEditorIndex = index;
             }
@@ -24066,6 +24087,20 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             preview.classList.add('flex');
             document.getElementById('productMediaSheet').classList.add('hidden');
         }
+
+        document.addEventListener('keydown', event => {
+            if (event.key !== 'Escape') return;
+            const cropper = document.getElementById('productCropEditor');
+            if (cropper && !cropper.classList.contains('hidden')) {
+                closeProductCropEditor();
+                return;
+            }
+            const preview = document.getElementById('productMediaPreview');
+            if (preview && !preview.classList.contains('hidden')) {
+                event.preventDefault();
+                exitMediaEditor();
+            }
+        }, true);
 
         function currentEditorMusicTrack() {
             return postEditorKind && postEditorKind !== 'product'
@@ -24145,10 +24180,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             source.playsInline = true;
             source.preload = 'auto';
             try {
-                await new Promise((resolve, reject) => {
+                await promiseWithTimeout(new Promise((resolve, reject) => {
                     source.addEventListener('loadeddata', resolve, { once: true });
                     source.addEventListener('error', reject, { once: true });
-                });
+                }), 10000, 'Video preview loading timed out.');
                 const count = 8;
                 const canvas = document.createElement('canvas');
                 canvas.width = 112;
@@ -24159,10 +24194,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     const targetTime = Math.min(source.duration - 0.05,
                         source.duration * index / count);
                     if (index > 0 && Math.abs(source.currentTime - targetTime) > 0.01) {
-                        await new Promise(resolve => {
+                        await promiseWithTimeout(new Promise((resolve, reject) => {
                             source.addEventListener('seeked', resolve, { once: true });
+                            source.addEventListener('error', reject, { once: true });
                             source.currentTime = targetTime;
-                        });
+                        }), 5000, 'Video thumbnail seeking timed out.');
                     }
                     const scale = Math.max(canvas.width / source.videoWidth,
                         canvas.height / source.videoHeight);
@@ -24266,6 +24302,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         function closeProductMediaPreview() {
             stopAllEditorMusic();
+            resetPostEditorLayers();
             editorMusicPreviewTrack = null;
             updateEditorMusicChip();
             if (postEditorKind && postEditorKind !== 'product') {
@@ -25667,21 +25704,33 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const objectUrl = URL.createObjectURL(file);
             return new Promise((resolve, reject) => {
                 const video = document.createElement('video');
-                video.preload = 'metadata';
-                video.onloadedmetadata = () => {
-                    const duration = video.duration;
+                let settled = false;
+                const cleanup = () => {
+                    window.clearTimeout(timeoutId);
                     URL.revokeObjectURL(objectUrl);
                     video.removeAttribute('src');
                     video.load();
+                };
+                const finish = (callback, value) => {
+                    if (settled) return;
+                    settled = true;
+                    cleanup();
+                    callback(value);
+                };
+                const timeoutId = window.setTimeout(() => finish(reject,
+                    new Error('Reading the selected video timed out. Choose the file again or use a smaller MP4/WebM video.')
+                ), 15000);
+                video.preload = 'metadata';
+                video.onloadedmetadata = () => {
+                    const duration = video.duration;
                     if (!Number.isFinite(duration) || duration <= 0) {
-                        reject(new Error('The selected video duration could not be read.'));
+                        finish(reject, new Error('The selected video duration could not be read.'));
                         return;
                     }
-                    resolve(duration);
+                    finish(resolve, duration);
                 };
                 video.onerror = () => {
-                    URL.revokeObjectURL(objectUrl);
-                    reject(new Error('The selected video could not be opened. Choose an MP4, WebM, or MOV file.'));
+                    finish(reject, new Error('The selected video could not be opened. Choose an MP4, WebM, or MOV file.'));
                 };
                 video.src = objectUrl;
             });
