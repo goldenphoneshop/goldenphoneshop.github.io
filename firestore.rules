@@ -1110,7 +1110,8 @@ service cloud.firestore {
         && request.resource.data.matchMode in ['off', 'invite', 'live']
         && request.resource.data.viewerCount is number
         && request.resource.data.viewerCount >= 0
-        && (!request.resource.data.keys().hasAny(['lastHeartbeatAt'])
+        && (!request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['lastHeartbeatAt'])
           || request.resource.data.lastHeartbeatAt == request.time)
         && (request.resource.data.pinnedProduct == null
           || request.resource.data.pinnedProduct is map)
@@ -1698,6 +1699,29 @@ service cloud.firestore {
             allow delete: if signedIn() && likerUid == request.auth.uid;
           }
         }
+      }
+
+      match /reports/{reportId} {
+        allow read: if ownerAdmin();
+        allow create: if signedIn()
+          && reportId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && request.resource.data.keys().hasOnly([
+            'reporterUid',
+            'reason',
+            'details',
+            'status',
+            'createdAt'
+          ])
+          && request.resource.data.reporterUid == request.auth.uid
+          && request.resource.data.reason is string
+          && request.resource.data.reason.size() > 0
+          && request.resource.data.reason.size() <= 100
+          && request.resource.data.details is string
+          && request.resource.data.details.size() > 0
+          && request.resource.data.details.size() <= 2000
+          && request.resource.data.status == 'open'
+          && request.resource.data.createdAt == request.time;
+        allow update, delete: if ownerAdmin();
       }
     }
 

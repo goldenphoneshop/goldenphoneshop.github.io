@@ -64,9 +64,14 @@
             background: rgba(0,0,0,.9) !important;
             backdrop-filter: none !important;
         }
-        html.market-square-embed body > :not(#postModal):not(#complaintModal),
-        body.market-square-embed > :not(#postModal):not(#complaintModal) {
+        html.market-square-embed body > :not(#postModal):not(#complaintModal):not(#authModal),
+        body.market-square-embed > :not(#postModal):not(#complaintModal):not(#authModal) {
             display: none !important;
+        }
+        html.market-square-embed body > #authModal {
+            position: fixed;
+            inset: 0;
+            z-index: 10060;
         }
         html.market-square-post-embed body > #complaintModal,
         html.market-square-complaint-embed body > #postModal {
@@ -929,6 +934,33 @@
             border-radius: 999px;
             background: #ffd700;
             box-shadow: 0 1px 5px #000;
+        }
+        .community-post-viewer-tools {
+            position: absolute;
+            right: .75rem;
+            top: .75rem;
+            z-index: 6;
+            display: flex;
+            gap: .4rem;
+        }
+        .community-post-viewer-tool {
+            display: grid;
+            width: 2.5rem;
+            height: 2.5rem;
+            place-items: center;
+            border: 1px solid rgba(255,255,255,.35);
+            border-radius: 999px;
+            background: rgba(0,0,0,.72);
+            color: #fff;
+            font-size: .8rem;
+            cursor: pointer;
+            backdrop-filter: blur(8px);
+        }
+        [data-post-gallery-stage]:fullscreen {
+            width: 100vw;
+            height: 100dvh;
+            min-height: 100dvh;
+            background: #000;
         }
         [data-community-post-viewer-progress] {
             right: 1rem;
@@ -6964,7 +6996,7 @@ function initializeFirebaseAuth() {
 
     firebaseAuth.onAuthStateChanged(async (user) => {
         const revision = ++authStateRevision;
-        if (!user || user.emailVerified !== true) {
+        if (!user || (user.emailVerified !== true && !user.phoneNumber)) {
             stopAllReelsMedia();
             closeReelsViewer();
             document.getElementById('communityReelsSection')?.classList.add('hidden');
@@ -7114,7 +7146,7 @@ function initializeFirebaseAuth() {
         };
         document.getElementById('communityReelsSection')?.classList.toggle(
             'hidden',
-            firebaseAuth.currentUser?.emailVerified !== true
+            !user || (user.emailVerified !== true && !user.phoneNumber)
         );
         subscribeSharedProducts();
         subscribeCommunityPosts();
@@ -10626,23 +10658,48 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 const item = items[activeIndex];
                 stage.replaceChildren();
                 const media = document.createElement(item.type === 'video' ? 'video' : 'img');
+                let progress = null;
+                let tools = null;
                 media.src = item.url;
                 media.className = 'max-h-[72dvh] max-w-full object-contain';
                 if (media.tagName === 'VIDEO') {
                     media.controls = true;
+                    media.autoplay = true;
+                    media.muted = true;
                     media.playsInline = true;
                     media.preload = 'auto';
-                    const progress = document.createElement('div');
+                    progress = document.createElement('div');
                     progress.className = 'community-post-video-progress';
                     progress.dataset.communityPostViewerProgress = '';
                     progress.innerHTML = '<input type="range" min="0" max="1000" step="1" value="0" aria-label="Seek Community Post video">';
-                    stage.appendChild(progress);
                     bindCommunityPostVideoProgress(media, progress.querySelector('input'));
+                    tools = document.createElement('div');
+                    tools.className = 'community-post-viewer-tools';
+                    tools.innerHTML = '<button type="button" class="community-post-viewer-tool" data-post-viewer-speaker aria-label="Unmute Community Post video"><i class="fa-solid fa-volume-xmark"></i></button><button type="button" class="community-post-viewer-tool" data-post-viewer-fullscreen aria-label="Open video fullscreen"><i class="fa-solid fa-expand"></i></button>';
+                    const speaker = tools.querySelector('[data-post-viewer-speaker]');
+                    speaker.onclick = event => {
+                        event.stopPropagation();
+                        media.muted = !media.muted;
+                        speaker.innerHTML = `<i class="fa-solid ${media.muted ? 'fa-volume-xmark' : 'fa-volume-high'}"></i>`;
+                        speaker.setAttribute('aria-label', media.muted
+                            ? 'Unmute Community Post video'
+                            : 'Mute Community Post video');
+                        if (!media.muted) media.play().catch(() => {});
+                    };
+                    tools.querySelector('[data-post-viewer-fullscreen]').onclick = event => {
+                        event.stopPropagation();
+                        const request = document.fullscreenElement
+                            ? document.exitFullscreen?.()
+                            : stage.requestFullscreen?.();
+                        request?.catch?.(() => {});
+                    };
                 } else media.alt = `Post media ${activeIndex + 1}`;
                 stage.appendChild(media);
-                if (media.tagName === 'VIDEO') stage.appendChild(
-                    stage.querySelector('[data-community-post-viewer-progress]')
-                );
+                if (media.tagName === 'VIDEO') {
+                    stage.appendChild(tools);
+                    stage.appendChild(progress);
+                    media.play().catch(() => {});
+                }
                 modal.querySelector('[data-post-gallery-count]').textContent =
                     `${activeIndex + 1} / ${items.length}`;
             };
@@ -12614,12 +12671,17 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 : CURATED_ONLINE_REELS.filter(reel => reel.category === category);
             const firestoreReels = remoteFirestoreReels
                 .filter(post => getCommunityReelMedia(post).url)
-                .map(post => ({
-                    ...post,
-                    sourceType: getYouTubeVideoId(post.videoUrl) ? 'youtube' : 'video',
-                    category: post.reelCategory || post.category || 'All',
-                    curated: false
-                }));
+                .map(post => {
+                    const media = getCommunityReelMedia(post);
+                    return {
+                        ...post,
+                        sourceType: getYouTubeVideoId(post.videoUrl)
+                            ? 'youtube'
+                            : media.type,
+                        category: post.reelCategory || post.category || 'All',
+                        curated: false
+                    };
+                });
             const remoteForCategory = category === 'All'
                 ? firestoreReels
                 : firestoreReels.filter(reel => reel.category === category);
@@ -13214,14 +13276,16 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function openReelsViewer(reelId = '', category = 'All', searchQuery = '') {
-            if (!firebaseAuth.currentUser || firebaseAuth.currentUser.emailVerified !== true) {
+            const viewerUser = firebaseAuth.currentUser;
+            if (!viewerUser ||
+                (viewerUser.emailVerified !== true && !viewerUser.phoneNumber)) {
                 stopAllReelsMedia();
                 closeReelsViewer();
                 toggleSideMenu(false);
                 document.getElementById('communityReelsSection')?.classList.add('hidden');
                 openAuthModal('signin');
-                if (firebaseAuth.currentUser) {
-                    showToast('Verify your email before opening Reels.', 'info');
+                if (viewerUser) {
+                    showToast('Verify your account before opening Reels.', 'info');
                 }
                 return;
             }
@@ -13562,7 +13626,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const likeCount = Number.isSafeInteger(subscription?.count) ? subscription.count : 0;
             const liked = subscription?.isLiked === true;
             const youtubeId = post.youtubeId || getYouTubeVideoId(post.videoUrl || '');
-            const curated = post.sourceType === 'youtube' || post.curated === true;
+            const curated = post.curated === true ||
+                String(post.id || '').startsWith('curated-');
             const reelLikeId = stableReelLikeId(post);
             const reelMedia = getCommunityReelMedia(post);
             const imageUrl = getReelThumbnailUrl(post);
@@ -15140,11 +15205,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         event.stopPropagation();
                         if (video.muted) {
                             communityAudioUnmuted = true;
-                            video.currentTime = 0;
                             video.muted = false;
                             videos.forEach(other => {
                                 if (other === video) return;
-                                other.muted = false;
+                                other.muted = true;
                                 syncCommunityPostSpeakerButton(other);
                             });
                             video.play().catch(error =>
@@ -15167,6 +15231,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     if (entry.isIntersecting && entry.intersectionRatio >= .6 &&
                         !document.getElementById('communityPostsPage').classList.contains('hidden') &&
                         !document.getElementById('publishedPostGallery')) {
+                        videos.forEach(other => {
+                            if (other !== video) other.pause();
+                        });
                         video.muted = !communityAudioUnmuted;
                         syncCommunityPostSpeakerButton(video);
                         video.play().catch(() => {});
@@ -23138,6 +23205,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             }
 
             try {
+                freshDeviceSignInInProgress = true;
                 const credential = await phoneConfirmationResult.confirm(code);
                 const user = credential.user;
                 if (credential.additionalUserInfo?.isNewUser && rememberSignupReferral(user.uid)) {
@@ -23151,12 +23219,22 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 } else if (!loadAccountProfile(user.uid)) {
                     saveAccountProfile(user.uid, { name: user.phoneNumber, role: 'Buyer' });
                 }
+                try {
+                    await reactivateFreshlySignedInDevice(user);
+                } catch (reactivationError) {
+                    await firebaseAuth.signOut();
+                    throw reactivationError;
+                }
+                freshDeviceSignInInProgress = false;
+                await updateCurrentDeviceSession();
                 phoneConfirmationResult = null;
                 pendingPhoneProfile = null;
                 closeAuthModal();
                 showToast('Your phone number is verified and you are signed in.', 'success');
             } catch (error) {
                 showAuthError(getAuthErrorMessage(error));
+            } finally {
+                freshDeviceSignInInProgress = false;
             }
         }
 
@@ -28658,7 +28736,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     return;
                 }
                 try {
-                    const reportRef = firebaseFirestore.collection('communityPosts')
+                    const reportRef = firebaseFirestore.collection('reels')
                         .doc(reelMatch[1]).collection('reports').doc();
                     await reportRef.set({
                         reporterUid: currentUser.uid,

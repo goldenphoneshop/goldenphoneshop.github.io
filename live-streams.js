@@ -416,6 +416,7 @@
       await Promise.all([...staleDocs.values()].map(doc =>
         doc.ref.update({
           status: "ended",
+          lastHeartbeatAt: firestore.FieldValue.serverTimestamp(),
           endedAt: firestore.FieldValue.serverTimestamp(),
           updatedAt: firestore.FieldValue.serverTimestamp()
         }).catch(error => console.warn("Could not end an older live stream.", error))
@@ -1473,6 +1474,7 @@
           const endedFields = {
             status: "ended",
             viewerCount: 0,
+            lastHeartbeatAt: firestore.FieldValue.serverTimestamp(),
             endedAt: firestore.FieldValue.serverTimestamp(),
             updatedAt: firestore.FieldValue.serverTimestamp()
           };
@@ -2022,6 +2024,7 @@
       db.collection("liveStreams").doc(endingStreamId).update({
         status: "ended",
         viewerCount: 0,
+        lastHeartbeatAt: firestore.FieldValue.serverTimestamp(),
         endedAt: firestore.FieldValue.serverTimestamp(),
         updatedAt: firestore.FieldValue.serverTimestamp()
       }).catch(() => {});

@@ -765,6 +765,7 @@
       frame.title="Submit a Complaint / Report Listing";
       frame.src=`./index.html?complaint=${encodeURIComponent(product.title)}&marketSquareMode=complaint`;
       frame.setAttribute("aria-label",`Report ${product.title}`);
+      frame.setAttribute("allow","camera; microphone");
       document.body.append(frame);
     }
     function subscribeMarketDiscussion(productId){
