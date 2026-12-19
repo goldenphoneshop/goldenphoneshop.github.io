@@ -69,7 +69,38 @@
     .market-detail-actions .button:active,.market-detail-actions .button.is-tapped{transform:translateY(1px);box-shadow:0 0 0 3px rgba(250,204,21,.45),inset 0 8px 20px rgba(0,0,0,.75),0 0 20px rgba(250,204,21,.22)}
     .market-detail-actions .button{transition:transform .08s ease,box-shadow .08s ease}
     .cart-modal,.market-detail-modal{width:100%;height:100dvh;min-height:100dvh;max-width:100%;margin:0;padding:0;border-radius:0;background:#080d16}
-    .cart-modal>.cart-drawer,.market-detail-modal>.market-detail-sheet{width:100%;height:100dvh;min-height:100dvh;max-width:100%;max-height:none;margin:0;border:0;border-radius:0;box-shadow:none}
+    .market-detail-modal{
+      position:fixed!important;inset:0!important;z-index:10000!important;
+      width:100vw!important;height:100dvh!important;min-height:100dvh!important;
+      margin:0!important;padding:0!important;overflow:hidden!important;
+      align-items:stretch!important;justify-content:stretch!important;
+      border-radius:0!important;background:#080d16!important;
+    }
+    .market-detail-modal>.market-detail-sheet{
+      width:100%!important;height:100dvh!important;min-height:100dvh!important;
+      max-width:100%!important;max-height:none!important;margin:0!important;
+      overflow-x:hidden!important;overflow-y:auto!important;scroll-behavior:smooth;
+      border:0!important;border-radius:0!important;box-shadow:none!important;
+      overscroll-behavior:contain;
+    }
+    .market-detail-content{
+      padding:1rem 1rem calc(1.5rem + env(safe-area-inset-bottom));
+    }
+    .market-detail-close{position:fixed;z-index:10002}
+    .market-related-products{margin-top:1rem;border-top:1px solid var(--line);padding-top:1rem}
+    .market-related-products h3{margin:0 0 .75rem;font-size:.95rem}
+    .market-related-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}
+    .market-related-card{min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:.75rem;background:#111a2a;color:#fff;padding:0;text-align:left;box-shadow:0 8px 22px #0004}
+    .market-related-media{display:block;width:100%;height:132px;background:#05070d;object-fit:cover}
+    .market-related-copy{display:grid;gap:.2rem;padding:.65rem}
+    .market-related-copy strong{display:-webkit-box;overflow:hidden;font-size:.72rem;line-height:1.35;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+    .market-related-price{color:var(--gold);font-size:.78rem;font-weight:900}
+    .market-related-vendor{overflow:hidden;color:var(--muted);font-size:.62rem;text-overflow:ellipsis;white-space:nowrap}
+    @media(min-width:760px){
+      .market-related-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+      .market-related-media{height:155px}
+    }
+    .cart-modal>.cart-drawer{width:100%;height:100dvh;min-height:100dvh;max-width:100%;max-height:none;margin:0;border:0;border-radius:0;box-shadow:none}
     .market-ai-drawer{inset:0;width:100%;height:100dvh;max-width:100%;max-height:none;margin:0;border:0;border-radius:0}
     .primary{border-color:var(--gold);background:var(--gold);color:#111827}.pill{border-radius:999px}.active{border-color:var(--gold);background:rgba(245,158,11,.14);color:var(--gold)}
     main{max-width:1180px;margin:auto;padding:1rem}.hero{padding:1.4rem .25rem .75rem;text-align:center}.hero h1{margin:.2rem 0;font-size:clamp(1.55rem,5vw,2.8rem)}.hero .subtitle{max-width:760px;margin:.5rem auto}.eyebrow{margin:0;font-size:.72rem;font-weight:800;letter-spacing:.05em}.muted{color:var(--muted)}
@@ -314,7 +345,8 @@
       marketDiscussionStatsUnsubscribe=null,marketReactionUnsubscribe=null,
       marketProductVoiceRecorder=null,marketProductVoiceStream=null,
       marketProductVoiceChunks=[],marketProductVoiceBlob=null,
-      marketProductVoiceUrl="",marketCommentReplyTarget=null;
+      marketProductVoiceUrl="",marketCommentReplyTarget=null,
+      marketDetailPreviousBodyOverflow="";
     let cartItems=[];
     let activeStoryUnsubscribe=null,storyItems=[],storyIndex=0,storyTimer=null,storyPaused=false,storyElapsed=0;
     let marketMediaView="photos",marketMediaUrls=[],marketPreviewIndex=-1,marketPreviewUrl="",marketCropMode=0,marketStickerMode=0,marketCropRect={x:0,y:0,width:0,height:0};
@@ -575,6 +607,10 @@
       const product=products.find(item=>item.id===productId);
       if(!product)return;
       if(!currentUser&&product.showcase){openMarketAuthModal();return}
+      if(activeMarketProductId&&activeMarketProductId!==productId){
+        clearMarketProductVoice();
+        marketCommentReplyTarget=null;
+      }
       activeMarketProductId=productId;
       const {price,fee,total}=marketEscrowSummary(product.price);
       const vendor=vendorProfiles.get(product.ownerUid)||{};
@@ -609,6 +645,10 @@
             <div id="marketVoicePreview" class="market-voice-preview hidden"><audio controls></audio><button id="marketVoiceDelete" class="market-voice-delete" type="button" aria-label="Delete voice note preview">×</button></div>
             <button id="marketCommentSubmit" class="button primary" type="submit">Post comment</button>
           </form>
+          <section class="market-related-products" aria-labelledby="marketRelatedHeading">
+            <h3 id="marketRelatedHeading">More from other vendors</h3>
+            <div id="marketRelatedProducts" class="market-related-grid"></div>
+          </section>
         </section>`;
       $("marketDetailFollow")?.addEventListener("click",event=>toggleMarketVendorFollowFromDetail(event.currentTarget,product));
       $("marketDetailAddCart").onclick=()=>addMarketItemToCart(product.id);
@@ -623,10 +663,69 @@
       $("marketVoiceDelete").onclick=clearMarketProductVoice;
       $("marketDetailContent").querySelectorAll("[data-market-comment-emoji]")
         .forEach(button=>button.onclick=()=>{$("marketCommentInput").value+=button.dataset.marketCommentEmoji;$("marketCommentInput").focus()});
+      renderMarketRelatedProducts(product);
       $("marketProductModal").hidden=false;
-      $("marketProductModal").querySelector(".market-detail-sheet").scrollTop=0;
+      const sheet=$("marketProductModal").querySelector(".market-detail-sheet");
+      sheet.scrollTo({top:0,behavior:"smooth"});
+      if(document.body.style.overflow!=="hidden"){
+        marketDetailPreviousBodyOverflow=document.body.style.overflow;
+      }
       document.body.style.overflow="hidden";
       subscribeMarketDiscussion(product.id);
+    }
+    function renderMarketRelatedProducts(currentProduct){
+      const target=$("marketRelatedProducts");
+      if(!target||!currentProduct)return;
+      const activeProducts=products
+        .filter(product=>product&&product.id!==currentProduct.id&&
+          (product.stock===undefined||Number(product.stock)>0))
+        .sort((a,b)=>{
+          const aOther=a.ownerUid&&a.ownerUid!==currentProduct.ownerUid?1:0;
+          const bOther=b.ownerUid&&b.ownerUid!==currentProduct.ownerUid?1:0;
+          return bOther-aOther;
+        })
+        .slice(0,8);
+      target.replaceChildren();
+      if(!activeProducts.length){
+        const empty=document.createElement("p");
+        empty.className="muted small";
+        empty.style.gridColumn="1/-1";
+        empty.textContent="No other active products are available right now.";
+        target.append(empty);
+        return;
+      }
+      activeProducts.forEach(product=>{
+        const media=marketProductMedia(product)[0];
+        const vendor=vendorProfiles.get(product.ownerUid)||{};
+        const card=document.createElement("button");
+        card.type="button";
+        card.className="market-related-card";
+        card.setAttribute("aria-label",`Open ${product.title||"product"}`);
+        const image=document.createElement("img");
+        image.className="market-related-media";
+        image.src=media?.url||"./Image/app-logo.jpg";
+        image.alt=product.title||"Market Square product";
+        image.loading="lazy";
+        image.onerror=()=>{image.onerror=null;image.src="./Image/app-logo.jpg"};
+        const copy=document.createElement("span");
+        copy.className="market-related-copy";
+        const title=document.createElement("strong");
+        title.textContent=product.title||"Market Square product";
+        const price=document.createElement("span");
+        price.className="market-related-price";
+        price.textContent=`₦${marketMoney(Number(product.price)||0)}`;
+        const vendorName=document.createElement("span");
+        vendorName.className="market-related-vendor";
+        vendorName.textContent=product.vendorName||vendor.name||"Golden Eagle Vendor";
+        copy.append(title,price,vendorName);
+        card.append(image,copy);
+        card.onclick=()=>{
+          openMarketProductModal(product.id);
+          $("marketProductModal").querySelector(".market-detail-sheet")
+            .scrollTo({top:0,behavior:"smooth"});
+        };
+        target.append(card);
+      });
     }
     function closeMarketProductModal(){
       marketDiscussionUnsubscribe?.();marketDiscussionStatsUnsubscribe?.();marketReactionUnsubscribe?.();
@@ -637,7 +736,8 @@
       marketCommentReplyTarget=null;
       activeMarketProductId=null;
       $("marketProductModal").hidden=true;
-      document.body.style.overflow="";
+      document.body.style.overflow=marketDetailPreviousBodyOverflow;
+      marketDetailPreviousBodyOverflow="";
     }
     function startMarketProductCheckout(productId){
       addMarketItemToCart(productId);
@@ -1432,6 +1532,10 @@
                   MARKET_CATEGORIES.includes(product.category)));
             products=liveMarketProducts;
             renderFilters();renderProducts();
+            if(activeMarketProductId&&!$("marketProductModal").hidden){
+              const active=products.find(product=>product.id===activeMarketProductId);
+              if(active)renderMarketRelatedProducts(active);
+            }
           },error=>{console.error(error);status.textContent="Market Square products could not load."});
       }else{
         liveMarketProducts=[];
