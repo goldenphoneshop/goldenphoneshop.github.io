@@ -158,6 +158,7 @@
     let liveUnsubscribe = null;
     let hostProfileUnsubscribe = null;
     let liveDocs = [];
+    let liveExpiryTimer = 0;
     let streamId = "";
     let localStream = null;
     let outgoingStream = null;
@@ -296,6 +297,20 @@
           watchStream(button.dataset.geLiveJoin);
         }));
       hydrateLiveVendorAvatars();
+    }
+
+    function pruneEndedLiveStreams() {
+      const now = Date.now();
+      const active = liveDocs.filter(stream => {
+        if (String(stream.status || "live") !== "live") return false;
+        const heartbeatMs = liveTimestampMs(
+          stream.lastHeartbeatAt || stream.startedAt || stream.createdAt
+        );
+        return heartbeatMs > 0 && now - heartbeatMs <= 45000;
+      });
+      if (active.length === liveDocs.length) return;
+      liveDocs = active;
+      renderStrip();
     }
 
     async function resolveLiveVendorAvatar(stream) {
@@ -1455,13 +1470,28 @@
       localStream?.getTracks().forEach(track => track.stop());
       try {
         if (markEnded && endingStreamId) {
-          await db.collection("liveStreams").doc(endingStreamId).update({
+          const endedFields = {
             status: "ended",
             viewerCount: 0,
             endedAt: firestore.FieldValue.serverTimestamp(),
             updatedAt: firestore.FieldValue.serverTimestamp()
-          }).catch(error => console.warn("Could not mark live ended.", error));
+          };
+          const streamRef = db.collection("liveStreams").doc(endingStreamId);
+          try {
+            await streamRef.update(endedFields);
+          } catch (firstError) {
+            console.warn("Could not mark live ended on the first attempt.", firstError);
+            await new Promise(resolve => setTimeout(resolve, 300));
+            await streamRef.update(endedFields);
+          }
+          liveDocs = liveDocs.filter(stream => stream.id !== endingStreamId);
+          renderStrip();
         }
+      } catch (error) {
+        console.error("Live stream could not be marked ended.", error);
+        liveDocs = liveDocs.filter(stream => stream.id !== endingStreamId);
+        renderStrip();
+        alert("Your live window closed, but its status could not sync. Reopen this page to retry if the Live badge remains.");
       } finally {
         viewerUnsubscribe?.();
         viewerUnsubscribe = null;
@@ -1986,7 +2016,10 @@
       countdownCancelled = true;
       localStream?.getTracks().forEach(track => track.stop());
       if (!streamId) return;
-      db.collection("liveStreams").doc(streamId).update({
+      const endingStreamId = streamId;
+      liveDocs = liveDocs.filter(stream => stream.id !== endingStreamId);
+      renderStrip();
+      db.collection("liveStreams").doc(endingStreamId).update({
         status: "ended",
         viewerCount: 0,
         endedAt: firestore.FieldValue.serverTimestamp(),
@@ -1994,9 +2027,17 @@
       }).catch(() => {});
     }
 
+    window.clearInterval(liveExpiryTimer);
+    liveExpiryTimer = window.setInterval(pruneEndedLiveStreams, 10000);
+    window.addEventListener("focus", pruneEndedLiveStreams);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") pruneEndedLiveStreams();
+    });
+
     window.addEventListener("pagehide", () => {
       closeViewer();
       emergencyEndHost();
+      window.clearInterval(liveExpiryTimer);
       liveUnsubscribe?.();
       hostProfileUnsubscribe?.();
     });
