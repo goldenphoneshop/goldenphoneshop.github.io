@@ -11768,7 +11768,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const status = document.getElementById('postEditorStatus');
             startPublishProgress(1);
             try {
-                const music = await preparePostMusicTrack('communityMusicPicker');
+                const music = await promiseWithTimeout(
+                    preparePostMusicTrack('communityMusicPicker'),
+                    60000,
+                    'Preparing the Reel soundtrack timed out.'
+                );
                 if (music?.storageRef) uploadedRefs.push(music.storageRef);
                 const media = [];
                 for (let index = 0; index < files.length; index += 1) {
@@ -11783,10 +11787,20 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         `community-media/${currentUser.uid}/${reelRef.id}/${crypto.randomUUID().replace(/-/g, '')}.${extension}`
                     );
                     uploadedRefs.push(storageRef);
-                    await storageRef.put(file, { contentType: file.type });
-                    holdPublishProgress(8 + ((index + 1) / files.length) * 80);
+                    await uploadQuickReelFile(
+                        storageRef,
+                        file,
+                        file.type,
+                        8 + index / files.length * 80,
+                        8 + (index + 1) / files.length * 80,
+                        holdPublishProgress
+                    );
                     media.push({
-                        url: await storageRef.getDownloadURL(),
+                        url: await promiseWithTimeout(
+                            storageRef.getDownloadURL(),
+                            20000,
+                            `Loading uploaded Reel file ${index + 1} timed out.`
+                        ),
                         type: file.type.startsWith('video/') ? 'video' : 'image',
                         contentType: file.type,
                         size: file.size,
@@ -11820,7 +11834,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     commentsCount: 0,
                     createdAt: firebase.firestore.FieldValue.serverTimestamp()
                 });
-                await reelRef.set(reelData);
+                await promiseWithTimeout(
+                    reelRef.set(reelData),
+                    30000,
+                    'Saving the Reel timed out. Retry publishing.'
+                );
                 firebaseFirestore.collection('users').doc(currentUser.uid)
                     .collection('watchLaterReels').doc(reelRef.id).set({
                         reelId: reelRef.id,
@@ -13150,18 +13168,39 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (bar) bar.style.width = `${progress}%`;
         }
 
-        function uploadQuickReelFile(ref, file, contentType, start, end) {
+        function uploadQuickReelFile(ref, file, contentType, start, end, onProgress = setQuickReelProgress) {
             return new Promise((resolve, reject) => {
                 const task = ref.put(file, { contentType });
+                let settled = false;
+                let inactivityTimeoutId = 0;
                 quickReelUploadTask = task;
+                const fail = error => {
+                    if (settled) return;
+                    settled = true;
+                    window.clearTimeout(inactivityTimeoutId);
+                    try { task.cancel(); } catch (_) {}
+                    if (quickReelUploadTask === task) quickReelUploadTask = null;
+                    reject(error);
+                };
+                const resetTimeout = () => {
+                    window.clearTimeout(inactivityTimeoutId);
+                    inactivityTimeoutId = window.setTimeout(() => fail(new Error(
+                        'Reel upload stopped receiving progress. Check your connection and retry.'
+                    )), 45000);
+                };
+                resetTimeout();
                 task.on('state_changed', snapshot => {
+                    resetTimeout();
                     const ratio = snapshot.totalBytes
                         ? snapshot.bytesTransferred / snapshot.totalBytes
                         : 0;
-                    setQuickReelProgress(start + ratio * (end - start));
-                }, reject, () => {
+                    onProgress(start + ratio * (end - start));
+                }, fail, () => {
+                    if (settled) return;
+                    settled = true;
+                    window.clearTimeout(inactivityTimeoutId);
                     if (quickReelUploadTask === task) quickReelUploadTask = null;
-                    setQuickReelProgress(end);
+                    onProgress(end);
                     resolve();
                 });
             });
@@ -13242,12 +13281,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('quickReelProgressWrap').classList.remove('hidden');
             status.classList.add('hidden');
             setQuickReelProgress(1);
-            const postRef = firebaseFirestore.collection('communityPosts').doc();
+            const reelRef = firebaseFirestore.collection('reels').doc();
             try {
                 const extension = String(file.name.split('.').pop() || 'mp4')
                     .toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8) || 'mp4';
                 const videoRef = firebaseStorage.ref(
-                    `community-media/${currentUser.uid}/${postRef.id}/${crypto.randomUUID().replace(/-/g, '')}.${extension}`
+                    `community-media/${currentUser.uid}/${reelRef.id}/${crypto.randomUUID().replace(/-/g, '')}.${extension}`
                 );
                 uploadedRefs.push(videoRef);
                 await uploadQuickReelFile(
@@ -13258,33 +13297,58 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     84
                 );
                 if (requestId !== quickReelRequestId) throw new Error('Reel upload cancelled.');
-                const videoUrl = await videoRef.getDownloadURL();
-                const music = await prepareQuickReelMusic();
+                const videoUrl = await promiseWithTimeout(
+                    videoRef.getDownloadURL(),
+                    20000,
+                    'Loading the uploaded Reel timed out. Retry the upload.'
+                );
+                const music = await promiseWithTimeout(
+                    prepareQuickReelMusic(),
+                    60000,
+                    'Preparing the Reel soundtrack timed out.'
+                );
                 if (music?.storageRef) uploadedRefs.push(music.storageRef);
                 if (requestId !== quickReelRequestId) throw new Error('Reel upload cancelled.');
                 setQuickReelProgress(97);
                 const reelData = {
-                    id: postRef.id,
+                    id: reelRef.id,
                     authorId: currentUser.uid,
+                    uid: currentUser.uid,
+                    userId: currentUser.uid,
                     ownerUid: currentUser.uid,
                     ownerName: String(currentUser.name || 'Marketplace member').slice(0, 120),
                     caption,
+                    mediaType: 'video',
+                    mediaUrl: videoUrl,
+                    imageUrl: '',
                     imageUrls: [],
                     videoUrl,
-                    mediaOwnerUid: currentUser.uid,
-                    mediaOwnerName: String(currentUser.name || 'Marketplace member').slice(0, 120),
+                    thumbnailUrl: '',
+                    media: [{
+                        url: videoUrl,
+                        type: 'video',
+                        contentType: file.type || 'video/mp4',
+                        size: file.size,
+                        name: String(file.name || 'reel-video').slice(0, 200)
+                    }],
+                    edits: {},
                     viewCount: 0,
                     commentsCount: 0,
                     ...(music?.musicTrack ? { musicTrack: music.musicTrack } : {}),
                     createdAt: firebase.firestore.FieldValue.serverTimestamp()
                 };
-                await postRef.set(reelData);
+                await promiseWithTimeout(
+                    reelRef.set(reelData),
+                    30000,
+                    'Saving the Reel timed out. Retry publishing.'
+                );
                 if (requestId !== quickReelRequestId) throw new Error('Reel upload cancelled.');
-                communityPosts = [
+                remoteFirestoreReels = [
                     { ...reelData, createdAt: new Date() },
-                    ...communityPosts.filter(post => post.id !== postRef.id)
+                    ...remoteFirestoreReels.filter(reel => reel.id !== reelRef.id)
                 ];
-                renderCommunityPosts();
+                remoteFirestoreReelsLoaded = true;
+                renderCommunityReels(remoteFirestoreReels);
                 setQuickReelProgress(100);
                 closeQuickReelUploadModal();
                 showToast('Reel posted successfully.', 'success');
