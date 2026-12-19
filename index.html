@@ -24500,37 +24500,15 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         async function applyProductCrop() {
             const file = selectedProductMediaFiles[productMediaPreviewIndex];
-            const image = document.getElementById('productCropImage');
-            if (!file || !image.complete || !image.naturalWidth) return;
-            const stage = document.getElementById('productCropStage');
-            const stageRect = stage.getBoundingClientRect();
-            const scale = Math.min(stageRect.width / image.naturalWidth,
-                stageRect.height / image.naturalHeight);
-            const renderedWidth = image.naturalWidth * scale;
-            const renderedHeight = image.naturalHeight * scale;
-            const offsetX = (stageRect.width - renderedWidth) / 2;
-            const offsetY = (stageRect.height - renderedHeight) / 2;
-            const sx = Math.max(0, (productCropRect.x - offsetX) / scale);
-            const sy = Math.max(0, (productCropRect.y - offsetY) / scale);
-            const sw = Math.max(1, Math.min(image.naturalWidth - sx, productCropRect.width / scale));
-            const sh = Math.max(1, Math.min(image.naturalHeight - sy, productCropRect.height / scale));
-            const canvas = document.createElement('canvas');
-            canvas.width = Math.round(sw);
-            canvas.height = Math.round(sh);
-            const context = canvas.getContext('2d', { alpha: false });
-            context.drawImage(image, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-            const blob = await new Promise(resolve =>
-                canvas.toBlob(resolve, file.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.92));
-            if (blob) {
-                selectedProductMediaFiles[productMediaPreviewIndex] = new File([blob], file.name, {
-                    type: blob.type,
-                    lastModified: Date.now()
-                });
-                productMediaCropMode = 0;
-                closeProductCropEditor();
-                openProductMediaPreview(productMediaPreviewIndex);
-                showToast('Crop applied to product photo.', 'success');
+            if (!file) return;
+            productMediaCropMode = 1;
+            closeProductCropEditor();
+            const source = document.querySelector('#productMediaPreviewStage img');
+            if (source) {
+                source.dataset.cropped = 'true';
+                source.className = 'h-full w-full object-cover transition';
             }
+            showToast('Crop applied. It will be rendered when you publish.', 'success');
         }
 
         function getProductMediaOverlays(index = productMediaPreviewIndex) {
@@ -24866,6 +24844,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 musicCropperAudio = new Audio(selected.url);
                 musicCropperAudio.preload = 'metadata';
                 musicCropperAudio.addEventListener('loadedmetadata', () => {
+                    if (!musicCropperTrack || cropper.classList.contains('hidden')) return;
                     if (Number.isFinite(musicCropperAudio.duration)) {
                         musicCropperTrack.durationSec = musicCropperAudio.duration;
                         if (!selected.clipEndSec) musicCropperTrack.clipEndSec =
@@ -24884,16 +24863,35 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function closeMusicCropper() {
-            stopAllEditorMusic();
+            const cropper = document.getElementById('musicCropper');
+            cropper.classList.add('hidden');
+            cropper.classList.remove('flex');
+            document.body.style.overflow = '';
+            document.documentElement.style.overflow = '';
+            musicCropperPreviewing = false;
+            try {
+                musicCropperAudio?.pause?.();
+                if (musicCropperAudio && Number.isFinite(musicCropperAudio.currentTime)) {
+                    musicCropperAudio.currentTime = 0;
+                }
+            } catch (error) {}
+            ['musicCropperSticker', 'musicCropperWindow'].forEach(id => {
+                const element = document.getElementById(id);
+                if (element) {
+                    delete element.dataset.dragging;
+                    element.dispatchEvent(new Event('pointercancel', { bubbles: true }));
+                }
+            });
             musicCropperTrack = null;
-            document.getElementById('musicCropper').classList.add('hidden');
-            document.getElementById('musicCropper').classList.remove('flex');
+            cropper.style.pointerEvents = '';
             document.getElementById('musicCropperMediaBackground').replaceChildren();
             document.querySelector('#musicCropperPlay i').className = 'fa-solid fa-play';
+            const audio = musicCropperAudio;
+            musicCropperAudio = null;
+            requestAnimationFrame(() => stopMusicPlayer(audio));
         }
 
         function removeMusicFromCropper() {
-            stopAllEditorMusic();
             closeMusicCropper();
             clearDeviceAudioPreview();
             postEditorMusicTrack = null;
@@ -24954,13 +24952,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             closeMusicCropper();
             updateEditorMusicChip();
             renderEditorMusicSticker(track);
-            const video = getActiveEditorVideo();
-            if (video) {
-                playVideoWithMusic(video, track);
-            } else {
-                startEditorMusicPreview(track, true);
-            }
             showToast('Music crop saved to this edit.', 'success');
+            requestAnimationFrame(() => {
+                const video = getActiveEditorVideo();
+                if (video) playVideoWithMusic(video, track);
+                else startEditorMusicPreview(track, true);
+            });
         }
 
         function updateMusicCropRange(which, value) {
