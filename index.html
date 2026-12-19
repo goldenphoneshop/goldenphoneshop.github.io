@@ -874,6 +874,67 @@
             font-size: .7rem;
             box-shadow: 0 2px 10px #0008;
         }
+        .community-post-speaker-toggle {
+            position: absolute;
+            right: .55rem;
+            bottom: .55rem;
+            z-index: 3;
+            display: grid;
+            width: 2.1rem;
+            height: 2.1rem;
+            place-items: center;
+            border: 1px solid rgba(255,255,255,.35);
+            border-radius: 999px;
+            background: rgba(0,0,0,.72);
+            color: #fff;
+            font-size: .78rem;
+            box-shadow: 0 2px 10px #0008;
+            backdrop-filter: blur(8px);
+        }
+        .community-post-video-progress {
+            position: absolute;
+            right: 3.1rem;
+            bottom: .35rem;
+            left: .55rem;
+            z-index: 4;
+            display: flex;
+            height: 18px;
+            align-items: center;
+            pointer-events: auto;
+        }
+        .community-post-video-progress input {
+            width: 100%;
+            height: 3px;
+            margin: 0;
+            appearance: none;
+            border: 0;
+            border-radius: 999px;
+            background: linear-gradient(to right,#ffd700 0%,#ffd700 var(--community-video-progress,0%),rgba(255,255,255,.42) var(--community-video-progress,0%),rgba(255,255,255,.42) 100%);
+            cursor: pointer;
+            touch-action: none;
+        }
+        .community-post-video-progress input::-webkit-slider-thumb {
+            width: 12px;
+            height: 12px;
+            appearance: none;
+            border: 0;
+            border-radius: 999px;
+            background: #ffd700;
+            box-shadow: 0 1px 5px #000;
+        }
+        .community-post-video-progress input::-moz-range-thumb {
+            width: 12px;
+            height: 12px;
+            border: 0;
+            border-radius: 999px;
+            background: #ffd700;
+            box-shadow: 0 1px 5px #000;
+        }
+        [data-community-post-viewer-progress] {
+            right: 1rem;
+            bottom: calc(.75rem + env(safe-area-inset-bottom));
+            left: 1rem;
+        }
         .community-reels-strip {
             display: flex;
             gap: .75rem;
@@ -2926,11 +2987,11 @@
             height: 240px !important;
         }
         #communityPostGrid [data-published-post-collage]:has(video) {
-            height: min(66dvh, 430px) !important;
-            max-height: 430px !important;
+            height: clamp(320px, 46dvh, 390px) !important;
+            max-height: 390px !important;
         }
         #communityPostGrid [data-published-post-collage]:has(video) > .published-post-media-tile {
-            max-height: 430px !important;
+            max-height: 390px !important;
         }
         #communityPostGrid [data-published-post-collage] img,
         #communityPostGrid [data-published-post-collage] video {
@@ -2939,7 +3000,7 @@
             object-fit: cover !important;
         }
         #communityPostGrid [data-published-post-collage] video {
-            object-fit: contain !important;
+            object-fit: cover !important;
         }
         #communityPostGrid > article > p {
             margin-top: .45rem;
@@ -5871,6 +5932,9 @@
         const openCommunityCommentPostIds = new Set();
         const communityPostLikeUnsubscribers = new Map();
         const communityCommentVoiceStates = new Map();
+        let communityAudioUnmuted = false;
+        let communityPostVideoObserver = null;
+        let communityPostPageVisibilityObserver = null;
         const communityCommentAudioUrls = new Map();
         const communityCommentDrafts = new Map();
         const communityCommentReplyTargets = new Map();
@@ -10480,10 +10544,16 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             return `<div data-published-post-collage="${escapeHtml(key)}" style="${gridStyle}">
                 ${visible.map((item, index) => {
                     const extra = count > 4 && index === 3 ? count - 4 : 0;
+                    const isCommunityPostVideo = item.type === 'video' &&
+                        String(key).startsWith('community:');
                     const media = item.type === 'video'
-                        ? `<video src="${escapeHtml(item.url)}" muted playsinline preload="auto"></video><span class="published-post-video-badge"><i class="fa-solid fa-play"></i></span>`
+                        ? `<video src="${escapeHtml(item.url)}" muted playsinline preload="auto"${isCommunityPostVideo ? ' data-community-post-video' : ''}></video><span class="published-post-video-badge"><i class="fa-solid fa-play"></i></span>${isCommunityPostVideo ? '<button type="button" class="community-post-speaker-toggle" data-community-post-speaker aria-label="Unmute Community Post video"><i class="fa-solid fa-volume-xmark" aria-hidden="true"></i></button><div class="community-post-video-progress" data-community-post-progress><input type="range" min="0" max="1000" step="1" value="0" aria-label="Seek Community Post video"></div>' : ''}`
                         : `<img src="${escapeHtml(item.url)}" loading="lazy" alt="Photo ${index + 1} shared by ${escapeHtml(ownerLabel)}">`;
-                    return `<button type="button" class="published-post-media-tile" style="${tileStyle(index)};${count === 1 ? 'max-height:420px;height:min(70vh,420px)' : ''}" onclick="event.stopPropagation();openPublishedPostGallery('${escapeHtml(key)}',${index})" aria-label="View media ${index + 1}">${media}${extra ? `<span class="published-post-more-overlay">+${extra}</span>` : ''}</button>`;
+                    const tag = item.type === 'video' ? 'div' : 'button';
+                    const attributes = item.type === 'video'
+                        ? 'role="button" tabindex="0"'
+                        : 'type="button"';
+                    return `<${tag} ${attributes} class="published-post-media-tile" style="${tileStyle(index)};${count === 1 ? 'max-height:420px;height:min(70vh,420px)' : ''}" onclick="event.stopPropagation();openPublishedPostGallery('${escapeHtml(key)}',${index})" onkeydown="if(!event.target.closest('[data-community-post-speaker]')&&(event.key==='Enter'||event.key===' ')){event.preventDefault();openPublishedPostGallery('${escapeHtml(key)}',${index})}" aria-label="View media ${index + 1}">${media}${extra ? `<span class="published-post-more-overlay">+${extra}</span>` : ''}</${tag}>`;
                 }).join('')}
             </div>`;
         }
@@ -10491,6 +10561,158 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         function openPublishedPostGallery(key, startIndex = 0) {
             const items = publishedPostMediaRegistry.get(key);
             if (!items?.length) return;
+            const isCommunityPost = String(key).startsWith('community:');
+            if (!isCommunityPost) {
+                openLegacyPublishedPostGallery(items, startIndex);
+                return;
+            }
+            document.getElementById('publishedPostGallery')?.remove();
+            const postId = isCommunityPost ? String(key).slice('community:'.length) : '';
+            const feedScrollY = window.scrollY;
+            const previousBodyOverflow = document.body.style.overflow;
+            const previousHtmlOverflow = document.documentElement.style.overflow;
+            const postCard = postId
+                ? document.querySelector(`[data-community-post-id="${CSS.escape(postId)}"]`)
+                : null;
+            let commentPanel = postCard?.querySelector('[data-community-comment-panel]') || null;
+            let commentPlaceholder = null;
+            const commentsWereOpen = commentPanel ? !commentPanel.classList.contains('hidden') : false;
+            const originalCommentPanelClass = commentPanel?.className || '';
+            if (postId && postCard && commentPanel) {
+                const commentsButton = postCard.querySelector('button[onclick^="toggleCommunityComments"]');
+                if (commentPanel.classList.contains('hidden') && commentsButton) {
+                    toggleCommunityComments(commentsButton, postId);
+                } else {
+                    openCommunityCommentPostIds.add(postId);
+                }
+                commentPanel = postCard.querySelector('[data-community-comment-panel]');
+                commentPlaceholder = document.createComment(`community-post-comments:${postId}`);
+                commentPanel.parentNode.insertBefore(commentPlaceholder, commentPanel);
+            }
+            let activeIndex = Math.max(0, Math.min(Number(startIndex) || 0, items.length - 1));
+            const modal = document.createElement('div');
+            modal.id = 'publishedPostGallery';
+            modal.className = 'fixed inset-0 z-[10080] h-[100dvh] w-screen overflow-y-auto overscroll-contain bg-black';
+            modal.innerHTML = `<button type="button" data-close-post-gallery class="fixed right-3 top-[max(.75rem,env(safe-area-inset-top))] z-20 grid h-11 w-11 place-items-center rounded-full border border-white/20 bg-black/70 text-2xl text-white shadow-xl backdrop-blur" aria-label="Close Community Post viewer"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button><div data-post-gallery-media class="relative flex min-h-[72dvh] w-screen items-center justify-center bg-black"><button type="button" data-post-gallery-prev class="absolute left-2 top-1/2 z-10 grid h-11 w-10 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-white" aria-label="Previous media"><i class="fa-solid fa-chevron-left"></i></button><div data-post-gallery-stage class="flex min-h-[72dvh] w-full items-center justify-center"></div><button type="button" data-post-gallery-next class="absolute right-2 top-1/2 z-10 grid h-11 w-10 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-white" aria-label="Next media"><i class="fa-solid fa-chevron-right"></i></button><span data-post-gallery-count class="absolute bottom-4 rounded-full bg-black/65 px-3 py-1 text-xs text-white"></span></div><div data-post-gallery-comments class="w-full border-t border-white/10 bg-darkCard px-3 pb-[max(2rem,env(safe-area-inset-bottom))] pt-4 sm:px-6"></div>`;
+            document.body.appendChild(modal);
+            modal.tabIndex = -1;
+            modal.style.scrollBehavior = 'smooth';
+            document.body.style.overflow = 'hidden';
+            document.documentElement.style.overflow = 'hidden';
+            document.querySelectorAll('#communityPostGrid video[data-community-post-video]')
+                .forEach(video => video.pause());
+            const stage = modal.querySelector('[data-post-gallery-stage]');
+            const viewerComments = modal.querySelector('[data-post-gallery-comments]');
+            if (commentPanel && viewerComments) {
+                commentPanel.classList.remove('hidden');
+                commentPanel.classList.add('mt-0', 'border-t-0', 'pt-0');
+                viewerComments.appendChild(commentPanel);
+                commentPanel.querySelector('[data-community-comment-list]')?.classList.add('max-h-none');
+                if (!communityCommentUnsubscribers.has(postId)) {
+                    const unsubscribe = firebaseFirestore.collection('communityPosts').doc(postId)
+                        .collection('comments').orderBy('createdAt', 'asc').limitToLast(50)
+                        .onSnapshot(snapshot => {
+                            communityCommentDocs.set(postId, snapshot.docs);
+                            communityCommentErrors.delete(postId);
+                            renderCommunityPostComments(postId, snapshot.docs);
+                        }, error => {
+                            console.error('Unable to load community post comments.', error);
+                            renderCommunityPostCommentsError(postId);
+                        });
+                    communityCommentUnsubscribers.set(postId, unsubscribe);
+                }
+            }
+            const render = () => {
+                const item = items[activeIndex];
+                stage.replaceChildren();
+                const media = document.createElement(item.type === 'video' ? 'video' : 'img');
+                media.src = item.url;
+                media.className = 'max-h-[72dvh] max-w-full object-contain';
+                if (media.tagName === 'VIDEO') {
+                    media.controls = true;
+                    media.playsInline = true;
+                    media.preload = 'auto';
+                    const progress = document.createElement('div');
+                    progress.className = 'community-post-video-progress';
+                    progress.dataset.communityPostViewerProgress = '';
+                    progress.innerHTML = '<input type="range" min="0" max="1000" step="1" value="0" aria-label="Seek Community Post video">';
+                    stage.appendChild(progress);
+                    bindCommunityPostVideoProgress(media, progress.querySelector('input'));
+                } else media.alt = `Post media ${activeIndex + 1}`;
+                stage.appendChild(media);
+                if (media.tagName === 'VIDEO') stage.appendChild(
+                    stage.querySelector('[data-community-post-viewer-progress]')
+                );
+                modal.querySelector('[data-post-gallery-count]').textContent =
+                    `${activeIndex + 1} / ${items.length}`;
+            };
+            const close = () => {
+                modal.querySelector('video')?.pause();
+                if (commentPanel) {
+                    const currentCard = document.querySelector(
+                        `[data-community-post-id="${CSS.escape(postId)}"]`
+                    );
+                    const currentPanel = currentCard?.querySelector('[data-community-comment-panel]');
+                    if (currentPanel && currentPanel !== commentPanel) currentPanel.remove();
+                    if (commentPlaceholder?.parentNode) {
+                        commentPlaceholder.parentNode.insertBefore(commentPanel, commentPlaceholder.nextSibling);
+                    } else if (currentCard) {
+                        currentCard.appendChild(commentPanel);
+                    }
+                    commentPlaceholder?.remove();
+                    commentPanel.querySelector('[data-community-comment-list]')
+                        ?.classList.remove('max-h-none');
+                    commentPanel.className = originalCommentPanelClass;
+                }
+                modal.remove();
+                document.body.style.overflow = previousBodyOverflow;
+                document.documentElement.style.overflow = previousHtmlOverflow;
+                window.scrollTo(0, feedScrollY);
+                requestAnimationFrame(() => window.scrollTo(0, feedScrollY));
+                if (commentPanel && !commentsWereOpen) {
+                    openCommunityCommentPostIds.delete(postId);
+                    commentPanel.classList.add('hidden');
+                    postCard?.querySelector('button[onclick^="toggleCommunityComments"]')
+                        ?.setAttribute('aria-expanded', 'false');
+                }
+            };
+            modal.querySelector('[data-close-post-gallery]').onclick = close;
+            modal.querySelector('[data-post-gallery-prev]').onclick = () => {
+                activeIndex = (activeIndex - 1 + items.length) % items.length;
+                render();
+            };
+            modal.querySelector('[data-post-gallery-next]').onclick = () => {
+                activeIndex = (activeIndex + 1) % items.length;
+                render();
+            };
+            let swipeStartX = null;
+            modal.addEventListener('pointerdown', event => {
+                if (event.target.closest('button,video')) return;
+                swipeStartX = event.clientX;
+            });
+            modal.addEventListener('pointerup', event => {
+                if (swipeStartX === null) return;
+                const delta = event.clientX - swipeStartX;
+                swipeStartX = null;
+                if (Math.abs(delta) < 45) return;
+                activeIndex = delta < 0
+                    ? (activeIndex + 1) % items.length
+                    : (activeIndex - 1 + items.length) % items.length;
+                render();
+            });
+            modal.addEventListener('pointercancel', () => { swipeStartX = null; });
+            modal.onclick = event => {
+                if (event.target === modal) close();
+            };
+            modal.addEventListener('keydown', event => {
+                if (event.key === 'Escape') close();
+            });
+            render();
+            modal.scrollTop = 0;
+            modal.focus({ preventScroll: true });
+        }
+
+        function openLegacyPublishedPostGallery(items, startIndex = 0) {
             document.getElementById('publishedPostGallery')?.remove();
             let activeIndex = Math.max(0, Math.min(Number(startIndex) || 0, items.length - 1));
             const modal = document.createElement('div');
@@ -10523,25 +10745,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 activeIndex = (activeIndex + 1) % items.length;
                 render();
             };
-            let swipeStartX = null;
-            modal.addEventListener('pointerdown', event => {
-                if (event.target.closest('button,video')) return;
-                swipeStartX = event.clientX;
-            });
-            modal.addEventListener('pointerup', event => {
-                if (swipeStartX === null) return;
-                const delta = event.clientX - swipeStartX;
-                swipeStartX = null;
-                if (Math.abs(delta) < 45) return;
-                activeIndex = delta < 0
-                    ? (activeIndex + 1) % items.length
-                    : (activeIndex - 1 + items.length) % items.length;
-                render();
-            });
-            modal.addEventListener('pointercancel', () => { swipeStartX = null; });
-            modal.onclick = event => {
+            modal.addEventListener('click', event => {
                 if (event.target === modal) modal.remove();
-            };
+            });
             render();
         }
 
@@ -13357,6 +13563,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const liked = subscription?.isLiked === true;
             const youtubeId = post.youtubeId || getYouTubeVideoId(post.videoUrl || '');
             const curated = post.sourceType === 'youtube' || post.curated === true;
+            const reelLikeId = stableReelLikeId(post);
             const reelMedia = getCommunityReelMedia(post);
             const imageUrl = getReelThumbnailUrl(post);
             const media = youtubeId
@@ -13402,7 +13609,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         ${caption ? `<p class="line-clamp-3 whitespace-pre-wrap text-xs leading-5 text-white/95">${escapeHtml(caption)}</p>` : ''}
                     </div>
                     <div class="community-reels-actions">
-                        <button type="button" class="community-reels-action" data-reels-action="like" ${curated ? '' : `data-community-post-like data-post-id="${escapeHtml(String(post.id || ''))}"`} data-liked="${liked}" data-like-count="${displayedLoveCount}" aria-pressed="${liked}" aria-label="${curated ? 'Online Reel love count' : 'Like Reel'}">
+                        <button type="button" class="community-reels-action" data-reels-action="like" data-reel-like-id="${escapeHtml(reelLikeId)}" data-liked="${liked}" data-like-count="${displayedLoveCount}" aria-pressed="${liked}" aria-label="${liked ? 'Unlike Reel' : 'Like Reel'}">
                             <b class="community-reels-love-icon" data-reel-love-icon>${reelLoveIconMarkup(liked)}</b>${actionCount}
                         </button>
                         <button type="button" class="community-reels-action ${curated ? 'hidden' : ''}" data-reels-action="comment" aria-label="Open Reel comments">
@@ -13482,6 +13689,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     restoreReelPlaybackPosition(video, post.id);
                     syncReelProgress(slide, video.currentTime, video.duration);
                 });
+                video?.addEventListener('progress', () => {
+                    if (video === reelsViewerState?.activeVideo) {
+                        syncReelProgress(slide, video.currentTime, video.duration, true);
+                    }
+                });
                 video?.addEventListener('timeupdate', () => {
                     if (!slide.matches(`[data-reel-id="${CSS.escape(reelsViewerState?.activeReelId || '')}"]`)) return;
                     syncReelProgress(slide, video.currentTime, video.duration);
@@ -13491,8 +13703,53 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     }
                 });
                 const progress = slide.querySelector('[data-reel-progress]');
-                progress?.addEventListener('pointerdown', event => event.stopPropagation());
-                progress?.addEventListener('input', () => seekReelFromProgress(slide, post, Number(progress.value)));
+                if (progress) {
+                    let dragging = false;
+                    const seekFromPointer = event => {
+                        const rect = progress.getBoundingClientRect();
+                        if (!rect.width) return;
+                        const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+                        progress.value = String(Math.round(ratio * 1000));
+                        seekReelFromProgress(slide, post, Number(progress.value));
+                    };
+                    progress.addEventListener('pointerdown', event => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        dragging = true;
+                        progress.dataset.dragging = 'true';
+                        progress.setPointerCapture?.(event.pointerId);
+                        seekFromPointer(event);
+                    });
+                    progress.addEventListener('pointermove', event => {
+                        if (!dragging) return;
+                        event.preventDefault();
+                        seekFromPointer(event);
+                    });
+                    const finishDrag = event => {
+                        if (!dragging) return;
+                        seekFromPointer(event);
+                        dragging = false;
+                        delete progress.dataset.dragging;
+                        if (progress.hasPointerCapture?.(event.pointerId)) {
+                            progress.releasePointerCapture(event.pointerId);
+                        }
+                        slide.dataset.seeking = 'false';
+                        saveActiveReelPosition(reelsViewerState);
+                        const activeVideo = slide.querySelector('video.community-reels-video');
+                        if (activeVideo === reelsViewerState?.activeVideo && activeVideo.paused) {
+                            playActiveReelVideo(activeVideo, slide, reelsViewerState, true);
+                        }
+                    };
+                    progress.addEventListener('pointerup', finishDrag);
+                    progress.addEventListener('pointercancel', finishDrag);
+                    progress.addEventListener('input', () => {
+                        seekReelFromProgress(slide, post, Number(progress.value));
+                    });
+                    progress.addEventListener('change', () => {
+                        slide.dataset.seeking = 'false';
+                        saveActiveReelPosition(reelsViewerState);
+                    });
+                }
                 retry?.querySelector('button')?.addEventListener('click', () => {
                     retry.classList.remove('is-visible');
                     if (video) {
@@ -13510,12 +13767,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     }
                 });
                 const loveButton = slide.querySelector('[data-reels-action="like"]');
-                if (post.curated !== true && loveButton) {
-                    syncReelLoveState(post, loveButton);
-                }
+                if (loveButton) syncReelLoveState(post, loveButton);
                 loveButton.onclick = event => {
                     event.stopPropagation();
-                    if (!event.currentTarget.hasAttribute('data-community-post-like')) return;
                     toggleReelLove(post, event.currentTarget, false);
                 };
                 slide.querySelector('[data-reels-action="comment"]').onclick = () => {
@@ -13543,8 +13797,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 state.tapTimer = 0;
                 burstReelHearts(slide, x, y);
                 const likeButton = slide.querySelector('[data-reels-action="like"]');
-                if (likeButton?.hasAttribute('data-community-post-like') &&
-                    likeButton.dataset.liked !== 'true' &&
+                if (likeButton?.dataset.liked !== 'true' &&
                     likeButton?.dataset.requestPending !== 'true') {
                     toggleReelLove(post, likeButton, true);
                 }
@@ -13576,11 +13829,30 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             return `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21.2l7.8-7.7 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"></path></svg>`;
         }
 
+        function stableReelLikeId(post) {
+            const raw = String(
+                post?.id ||
+                post?.reelId ||
+                post?.youtubeId ||
+                post?.videoUrl ||
+                post?.mediaUrl ||
+                `${post?.ownerUid || 'reel'}:${post?.caption || post?.title || 'untitled'}`
+            );
+            const direct = raw.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 100);
+            let hash = 2166136261;
+            for (const character of raw) {
+                hash ^= character.charCodeAt(0);
+                hash = Math.imul(hash, 16777619);
+            }
+            return `${direct || 'reel'}_${(hash >>> 0).toString(36)}`;
+        }
+
         function syncReelLoveState(post, button) {
-            const reelId = String(post?.id || '');
-            const remoteReel = remoteFirestoreReels.some(item =>
-                String(item.id) === reelId);
-            if (!reelId || !remoteReel || !currentUser?.uid) {
+            const originalId = String(post?.id || '');
+            const reelId = stableReelLikeId(post);
+            const isFirestoreReel = Boolean(originalId) && remoteFirestoreReels.some(item =>
+                String(item.id) === originalId);
+            if (!currentUser?.uid) {
                 setReelLoveButton(
                     button,
                     false,
@@ -13588,41 +13860,62 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 );
                 return;
             }
-            let subscription = reelLoveSubscriptions.get(reelId);
+            const subscriptionKey = `${isFirestoreReel ? 'reel' : 'personal'}:${reelId}`;
+            let subscription = reelLoveSubscriptions.get(subscriptionKey);
             if (!subscription) {
-                const reelRef = firebaseFirestore.collection('reels').doc(reelId);
                 subscription = {
                     uid: currentUser.uid,
                     liked: false,
                     count: Number(post.likesCount ?? post.lovesCount) || 0,
                     unsubscribers: []
                 };
-                reelLoveSubscriptions.set(reelId, subscription);
-                subscription.unsubscribers.push(reelRef.onSnapshot(snapshot => {
-                    if (!snapshot.exists) return;
-                    subscription.count = Number(
-                        snapshot.data().likesCount ?? snapshot.data().lovesCount
-                    ) || 0;
-                    document.querySelectorAll(
-                        `[data-reel-id="${CSS.escape(reelId)}"] [data-reels-action="like"]`
-                    ).forEach(item => setReelLoveButton(
-                        item,
-                        subscription.liked,
-                        subscription.count
-                    ));
-                }));
-                subscription.unsubscribers.push(
-                    reelRef.collection('loves').doc(currentUser.uid).onSnapshot(snapshot => {
-                        subscription.liked = snapshot.exists;
+                reelLoveSubscriptions.set(subscriptionKey, subscription);
+                if (isFirestoreReel) {
+                    const reelRef = firebaseFirestore.collection('reels').doc(originalId);
+                    subscription.unsubscribers.push(reelRef.onSnapshot(snapshot => {
+                        if (!snapshot.exists) return;
+                        subscription.count = Number(
+                            snapshot.data().likesCount ?? snapshot.data().lovesCount
+                        ) || 0;
                         document.querySelectorAll(
-                            `[data-reel-id="${CSS.escape(reelId)}"] [data-reels-action="like"]`
-                        ).forEach(item => setReelLoveButton(
-                            item,
-                            subscription.liked,
-                            subscription.count
-                        ));
-                    })
-                );
+                            `[data-reel-like-id="${CSS.escape(reelId)}"]`
+                        ).forEach(item => {
+                            if (item.dataset.requestPending !== 'true') {
+                                setReelLoveButton(item, subscription.liked, subscription.count);
+                            }
+                        });
+                    }));
+                    subscription.unsubscribers.push(
+                        reelRef.collection('loves').doc(currentUser.uid).onSnapshot(snapshot => {
+                            subscription.liked = snapshot.exists;
+                            document.querySelectorAll(
+                                `[data-reel-like-id="${CSS.escape(reelId)}"]`
+                            ).forEach(item => {
+                                if (item.dataset.requestPending !== 'true') {
+                                    setReelLoveButton(item, subscription.liked, subscription.count);
+                                }
+                            });
+                        })
+                    );
+                } else {
+                    const likeRef = firebaseFirestore.collection('users').doc(currentUser.uid)
+                        .collection('reelLikes').doc(reelId);
+                    subscription.unsubscribers.push(likeRef.onSnapshot(snapshot => {
+                        subscription.liked = snapshot.exists;
+                        subscription.count = Math.max(
+                            0,
+                            (Number(post.likesCount ?? post.lovesCount) || 0) +
+                                (subscription.liked ? 1 : 0)
+                        );
+                        document.querySelectorAll(
+                            `[data-reel-like-id="${CSS.escape(reelId)}"]`
+                        ).forEach(item => {
+                            if (item.dataset.requestPending !== 'true') {
+                                setReelLoveButton(item, subscription.liked, subscription.count);
+                            }
+                        });
+                    }));
+                }
             }
             setReelLoveButton(button, subscription.liked, subscription.count);
         }
@@ -13634,14 +13927,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 return;
             }
             if (!post || !button || button.dataset.requestPending === 'true') return;
-            const reelId = String(post.id || '');
+            const reelId = stableReelLikeId(post);
+            const originalId = String(post.id || '');
             const isFirestoreReel = remoteFirestoreReels.some(item =>
-                String(item.id) === reelId);
-            if (!isFirestoreReel) {
-                if (loveOnly && button.dataset.liked === 'true') return;
-                await toggleCommunityPostLike(button);
-                return;
-            }
+                String(item.id) === originalId);
             const uid = currentUser.uid;
             const previousLiked = button.dataset.liked === 'true';
             const previousCount = Math.max(0, Number(button.dataset.likeCount) || 0);
@@ -13654,7 +13943,21 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 Math.max(0, previousCount + (nextLiked ? 1 : -1))
             );
             try {
-                const reelRef = firebaseFirestore.collection('reels').doc(reelId);
+                if (!isFirestoreReel) {
+                    const likeRef = firebaseFirestore.collection('users').doc(uid)
+                        .collection('reelLikes').doc(reelId);
+                    const snapshot = await likeRef.get();
+                    if (snapshot.exists) {
+                        if (!loveOnly) await likeRef.delete();
+                    } else {
+                        await likeRef.set({
+                            reelId,
+                            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                        });
+                    }
+                    return;
+                }
+                const reelRef = firebaseFirestore.collection('reels').doc(originalId);
                 const loveRef = reelRef.collection('loves').doc(uid);
                 await firebaseFirestore.runTransaction(async transaction => {
                     const reelSnapshot = await transaction.get(reelRef);
@@ -13731,7 +14034,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             }), '*');
         }
 
-        function syncReelProgress(slide, currentTime, duration) {
+        function syncReelProgress(slide, currentTime, duration, force = false) {
             if (!slide) return;
             const safeCurrent = Math.max(0, Number(currentTime) || 0);
             const safeDuration = Math.max(0, Number(duration) || 0);
@@ -13741,7 +14044,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const progress = slide.querySelector('[data-reel-progress]');
             slide.dataset.currentTime = String(safeCurrent);
             slide.dataset.duration = String(safeDuration);
-            if (!progress || document.activeElement === progress) return;
+            if (!progress || (!force && slide.dataset.seeking === 'true')) return;
             progress.value = String(Math.round(ratio * 1000));
             progress.style.setProperty('--reel-progress', `${ratio * 100}%`);
         }
@@ -13791,8 +14094,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             slide.dataset.seeking = 'true';
             clearTimeout(slide.__reelSeekTimer);
             slide.__reelSeekTimer = window.setTimeout(() => {
+                if (progress?.dataset.dragging === 'true') return;
                 slide.dataset.seeking = 'false';
-                progress?.blur();
                 saveActiveReelPosition(reelsViewerState);
             }, 180);
         }
@@ -14790,8 +15093,176 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 }
             });
             cleanupCommunityPostLikeSubscriptions();
+            if (container.id === 'communityPostGrid') {
+                bindCommunityPostVideoPlayback(container);
+            }
             applyActiveStoryRings(container);
             loadCommunityAuthorPhotos();
+        }
+
+        function syncCommunityPostSpeakerButton(video) {
+            if (!video) return;
+            const button = video.parentElement?.querySelector('[data-community-post-speaker]');
+            if (!button) return;
+            button.innerHTML = `<i class="fa-solid ${video.muted
+                ? 'fa-volume-xmark'
+                : 'fa-volume-high'}" aria-hidden="true"></i>`;
+            button.setAttribute('aria-label', video.muted
+                ? 'Unmute Community Post video'
+                : 'Mute Community Post video');
+        }
+
+        function resetCommunityPostAudio() {
+            communityAudioUnmuted = false;
+            document.querySelectorAll('#communityPostGrid video[data-community-post-video]')
+                .forEach(video => {
+                    video.pause();
+                    video.muted = true;
+                    syncCommunityPostSpeakerButton(video);
+                });
+        }
+
+        function bindCommunityPostVideoPlayback(container) {
+            communityPostVideoObserver?.disconnect();
+            const videos = [...container.querySelectorAll('video[data-community-post-video]')];
+            videos.forEach(video => {
+                video.muted = !communityAudioUnmuted;
+                video.playsInline = true;
+                syncCommunityPostSpeakerButton(video);
+                bindCommunityPostVideoProgress(
+                    video,
+                    video.parentElement?.querySelector('[data-community-post-progress] input')
+                );
+                const speaker = video.parentElement?.querySelector('[data-community-post-speaker]');
+                if (speaker) {
+                    speaker.onclick = event => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        if (video.muted) {
+                            communityAudioUnmuted = true;
+                            video.currentTime = 0;
+                            video.muted = false;
+                            videos.forEach(other => {
+                                if (other === video) return;
+                                other.muted = false;
+                                syncCommunityPostSpeakerButton(other);
+                            });
+                            video.play().catch(error =>
+                                console.warn('Community Post video could not play with sound.', error)
+                            );
+                        } else {
+                            communityAudioUnmuted = false;
+                            videos.forEach(other => {
+                                other.muted = true;
+                                syncCommunityPostSpeakerButton(other);
+                            });
+                        }
+                        syncCommunityPostSpeakerButton(video);
+                    };
+                }
+            });
+            communityPostVideoObserver = new IntersectionObserver(entries => {
+                entries.forEach(entry => {
+                    const video = entry.target;
+                    if (entry.isIntersecting && entry.intersectionRatio >= .6 &&
+                        !document.getElementById('communityPostsPage').classList.contains('hidden') &&
+                        !document.getElementById('publishedPostGallery')) {
+                        video.muted = !communityAudioUnmuted;
+                        syncCommunityPostSpeakerButton(video);
+                        video.play().catch(() => {});
+                    } else {
+                        video.pause();
+                    }
+                });
+            }, {
+                threshold: [.6],
+                rootMargin: '0px'
+            });
+            videos.forEach(video => communityPostVideoObserver.observe(video));
+            const page = document.getElementById('communityPostsPage');
+            if (page && !communityPostPageVisibilityObserver) {
+                communityPostPageVisibilityObserver = new MutationObserver(() => {
+                    if (page.classList.contains('hidden')) {
+                        resetCommunityPostAudio();
+                        communityPostVideoObserver?.disconnect();
+                    } else {
+                        document.querySelectorAll('#communityPostGrid video[data-community-post-video]')
+                            .forEach(video => communityPostVideoObserver?.observe(video));
+                    }
+                });
+                communityPostPageVisibilityObserver.observe(page, {
+                    attributes: true,
+                    attributeFilter: ['class']
+                });
+            }
+        }
+
+        function bindCommunityPostVideoProgress(video, range) {
+            if (!video || !range || range.dataset.bound === 'true') return;
+            range.dataset.bound = 'true';
+            const update = force => {
+                if (!force && range.dataset.dragging === 'true') return;
+                const duration = Number(video.duration);
+                const current = Number(video.currentTime);
+                if (!Number.isFinite(duration) || duration <= 0) return;
+                const ratio = Math.min(1, Math.max(0, current / duration));
+                range.value = String(Math.round(ratio * 1000));
+                range.style.setProperty('--community-video-progress', `${ratio * 100}%`);
+            };
+            const seek = event => {
+                const rect = range.getBoundingClientRect();
+                if (!rect.width || !Number.isFinite(video.duration) || video.duration <= 0) return;
+                const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+                range.value = String(Math.round(ratio * 1000));
+                range.style.setProperty('--community-video-progress', `${ratio * 100}%`);
+                video.currentTime = ratio * video.duration;
+                update(true);
+            };
+            let dragging = false;
+            range.addEventListener('click', event => {
+                event.preventDefault();
+                event.stopPropagation();
+            });
+            range.addEventListener('pointerdown', event => {
+                event.preventDefault();
+                event.stopPropagation();
+                dragging = true;
+                range.dataset.dragging = 'true';
+                range.setPointerCapture?.(event.pointerId);
+                seek(event);
+            });
+            range.addEventListener('pointermove', event => {
+                if (!dragging) return;
+                event.preventDefault();
+                event.stopPropagation();
+                seek(event);
+            });
+            const finish = event => {
+                if (!dragging) return;
+                event.stopPropagation();
+                seek(event);
+                dragging = false;
+                delete range.dataset.dragging;
+                if (range.hasPointerCapture?.(event.pointerId)) {
+                    range.releasePointerCapture(event.pointerId);
+                }
+                update(true);
+                if (video.paused) video.play().catch(() => {});
+            };
+            range.addEventListener('pointerup', finish);
+            range.addEventListener('pointercancel', finish);
+            range.addEventListener('input', event => {
+                event.stopPropagation();
+                const ratio = Math.min(1, Math.max(0, Number(range.value) / 1000));
+                if (Number.isFinite(video.duration) && video.duration > 0) {
+                    video.currentTime = ratio * video.duration;
+                }
+                range.style.setProperty('--community-video-progress', `${ratio * 100}%`);
+            });
+            video.addEventListener('loadedmetadata', () => update(true));
+            video.addEventListener('progress', () => update(false));
+            video.addEventListener('timeupdate', () => update(false));
+            update(true);
         }
 
         async function loadCommunityAuthorPhotos() {

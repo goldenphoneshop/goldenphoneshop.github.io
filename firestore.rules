@@ -828,6 +828,17 @@ service cloud.firestore {
         allow delete: if signedIn() && request.auth.uid == userId;
       }
 
+      match /reelLikes/{reelId} {
+        allow read, delete: if signedIn() && request.auth.uid == userId;
+        allow create: if signedIn()
+          && request.auth.uid == userId
+          && reelId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && request.resource.data.keys().hasOnly(['reelId', 'createdAt'])
+          && request.resource.data.reelId == reelId
+          && request.resource.data.createdAt == request.time;
+        allow update: if false;
+      }
+
       match /pinnedMatches/{matchId} {
         allow read, write: if verifiedAccount() && request.auth.uid == userId
           && (request.method == 'delete'
