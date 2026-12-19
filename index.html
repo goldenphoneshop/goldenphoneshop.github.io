@@ -954,13 +954,71 @@
             background: #ffd700;
             box-shadow: 0 1px 5px #000;
         }
-        .community-post-viewer-tools {
+        .community-post-video-loader {
             position: absolute;
-            right: .75rem;
-            top: .75rem;
+            left: 50%;
+            top: 50%;
             z-index: 6;
+            display: none;
+            width: 2.5rem;
+            height: 2.5rem;
+            transform: translate(-50%, -50%);
+            place-items: center;
+            border: 3px solid rgba(255,255,255,.28);
+            border-top-color: #ffd700;
+            border-radius: 999px;
+            background: rgba(0,0,0,.18);
+            box-shadow: 0 4px 18px #0008;
+            pointer-events: none;
+            animation: community-post-video-spin .75s linear infinite;
+        }
+        .community-post-video-loader.is-visible {
+            display: grid;
+        }
+        @keyframes community-post-video-spin {
+            to { transform: translate(-50%, -50%) rotate(360deg); }
+        }
+        .community-post-viewer-tools {
             display: flex;
+            flex: 0 0 auto;
+            align-items: center;
             gap: .4rem;
+        }
+        .community-post-viewer-controls {
+            display: flex;
+            width: 100%;
+            min-height: 3.25rem;
+            align-items: center;
+            gap: .65rem;
+            border-top: 1px solid rgba(255,255,255,.1);
+            background: #080d16;
+            padding: .55rem .75rem calc(.55rem + env(safe-area-inset-bottom));
+        }
+        .community-post-viewer-controls .community-post-video-progress {
+            position: static;
+            min-width: 0;
+            height: 2rem;
+            flex: 1 1 auto;
+        }
+        .community-post-watch-again {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            z-index: 7;
+            display: none;
+            transform: translate(-50%, -50%);
+            place-items: center;
+            border: 0;
+            border-radius: 999px;
+            background: rgba(255,255,255,.94);
+            color: #111827;
+            padding: .65rem 1rem;
+            font-size: .75rem;
+            font-weight: 900;
+            box-shadow: 0 8px 28px #0009;
+        }
+        .community-post-watch-again.is-visible {
+            display: grid;
         }
         .community-post-viewer-tool {
             display: grid;
@@ -980,11 +1038,6 @@
             height: 100dvh;
             min-height: 100dvh;
             background: #000;
-        }
-        [data-community-post-viewer-progress] {
-            right: 1rem;
-            bottom: calc(.75rem + env(safe-area-inset-bottom));
-            left: 1rem;
         }
         .community-reels-strip {
             display: flex;
@@ -10667,7 +10720,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const modal = document.createElement('div');
             modal.id = 'publishedPostGallery';
             modal.className = 'fixed inset-0 z-[10080] h-[100dvh] w-screen overflow-y-auto overscroll-contain bg-black';
-            modal.innerHTML = `<button type="button" data-close-post-gallery class="fixed right-3 top-[max(.75rem,env(safe-area-inset-top))] z-20 grid h-11 w-11 place-items-center rounded-full border border-white/20 bg-black/70 text-2xl text-white shadow-xl backdrop-blur" aria-label="Close Community Post viewer"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button><div data-post-gallery-media class="relative flex min-h-[72dvh] w-screen items-center justify-center bg-black"><button type="button" data-post-gallery-prev class="absolute left-2 top-1/2 z-10 grid h-11 w-10 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-white" aria-label="Previous media"><i class="fa-solid fa-chevron-left"></i></button><div data-post-gallery-stage class="flex min-h-[72dvh] w-full items-center justify-center"></div><button type="button" data-post-gallery-next class="absolute right-2 top-1/2 z-10 grid h-11 w-10 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-white" aria-label="Next media"><i class="fa-solid fa-chevron-right"></i></button><span data-post-gallery-count class="absolute bottom-4 rounded-full bg-black/65 px-3 py-1 text-xs text-white"></span></div><div data-post-gallery-comments class="w-full border-t border-white/10 bg-darkCard px-3 pb-[max(2rem,env(safe-area-inset-bottom))] pt-4 sm:px-6"></div>`;
+            modal.innerHTML = `<button type="button" data-close-post-gallery class="fixed right-3 top-[max(.75rem,env(safe-area-inset-top))] z-20 grid h-11 w-11 place-items-center rounded-full border border-white/20 bg-black/70 text-2xl text-white shadow-xl backdrop-blur" aria-label="Close Community Post viewer"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button><div data-post-gallery-media class="relative flex min-h-[72dvh] w-screen flex-col bg-black"><button type="button" data-post-gallery-prev class="absolute left-2 top-1/3 z-10 grid h-11 w-10 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-white" aria-label="Previous media"><i class="fa-solid fa-chevron-left"></i></button><div data-post-gallery-stage class="relative flex min-h-[60dvh] w-full flex-1 items-center justify-center"></div><div data-post-gallery-controls class="community-post-viewer-controls hidden"></div><button type="button" data-post-gallery-next class="absolute right-2 top-1/3 z-10 grid h-11 w-10 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-white" aria-label="Next media"><i class="fa-solid fa-chevron-right"></i></button><span data-post-gallery-count class="absolute bottom-[4.25rem] rounded-full bg-black/65 px-3 py-1 text-xs text-white"></span></div><div data-post-gallery-comments class="w-full border-t border-white/10 bg-darkCard px-3 pb-[max(2rem,env(safe-area-inset-bottom))] pt-4 sm:px-6"></div>`;
             document.body.appendChild(modal);
             modal.tabIndex = -1;
             modal.style.scrollBehavior = 'smooth';
@@ -10676,6 +10729,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.querySelectorAll('#communityPostGrid video[data-community-post-video]')
                 .forEach(video => video.pause());
             const stage = modal.querySelector('[data-post-gallery-stage]');
+            const controls = modal.querySelector('[data-post-gallery-controls]');
+            ['click', 'pointerdown', 'pointerup', 'touchstart', 'touchend'].forEach(type =>
+                controls.addEventListener(type, event => event.stopPropagation(), { passive: true })
+            );
             const viewerComments = modal.querySelector('[data-post-gallery-comments]');
             if (commentPanel && viewerComments) {
                 commentPanel.classList.remove('hidden');
@@ -10699,17 +10756,26 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const render = () => {
                 const item = items[activeIndex];
                 stage.replaceChildren();
+                controls.replaceChildren();
+                controls.classList.add('hidden');
                 const media = document.createElement(item.type === 'video' ? 'video' : 'img');
                 let progress = null;
                 let tools = null;
+                let playButton = null;
                 media.src = item.url;
                 media.className = 'max-h-[72dvh] max-w-full object-contain';
                 if (media.tagName === 'VIDEO') {
-                    media.controls = true;
+                    media.controls = false;
                     media.autoplay = true;
-                    media.muted = true;
+                    media.muted = false;
                     media.playsInline = true;
                     media.preload = 'auto';
+                    const startFromBeginning = () => {
+                        media.currentTime = 0;
+                        media.play().catch(() => {});
+                    };
+                    if (media.readyState >= 1) startFromBeginning();
+                    else media.addEventListener('loadedmetadata', startFromBeginning, { once: true });
                     progress = document.createElement('div');
                     progress.className = 'community-post-video-progress';
                     progress.dataset.communityPostViewerProgress = '';
@@ -10717,7 +10783,28 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     bindCommunityPostVideoProgress(media, progress.querySelector('input'));
                     tools = document.createElement('div');
                     tools.className = 'community-post-viewer-tools';
-                    tools.innerHTML = '<button type="button" class="community-post-viewer-tool" data-post-viewer-speaker aria-label="Unmute Community Post video"><i class="fa-solid fa-volume-xmark"></i></button><button type="button" class="community-post-viewer-tool" data-post-viewer-fullscreen aria-label="Open video fullscreen"><i class="fa-solid fa-expand"></i></button>';
+                    playButton = document.createElement('button');
+                    playButton.type = 'button';
+                    playButton.className = 'community-post-viewer-tool';
+                    playButton.dataset.postViewerPlay = '';
+                    playButton.setAttribute('aria-label', 'Pause Community Post video');
+                    playButton.innerHTML = '<i class="fa-solid fa-pause"></i>';
+                    playButton.onclick = event => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        if (media.paused) media.play().catch(() => {});
+                        else media.pause();
+                    };
+                    media.addEventListener('play', () => {
+                        playButton.innerHTML = '<i class="fa-solid fa-pause"></i>';
+                        playButton.setAttribute('aria-label', 'Pause Community Post video');
+                    });
+                    media.addEventListener('pause', () => {
+                        playButton.innerHTML = '<i class="fa-solid fa-play"></i>';
+                        playButton.setAttribute('aria-label', 'Play Community Post video');
+                    });
+                    tools.innerHTML = '<button type="button" class="community-post-viewer-tool" data-post-viewer-speaker aria-label="Mute Community Post video"><i class="fa-solid fa-volume-high"></i></button><button type="button" class="community-post-viewer-tool" data-post-viewer-fullscreen aria-label="Open video fullscreen"><i class="fa-solid fa-expand"></i></button>';
+                    tools.prepend(playButton);
                     const speaker = tools.querySelector('[data-post-viewer-speaker]');
                     speaker.onclick = event => {
                         event.stopPropagation();
@@ -10735,11 +10822,38 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                             : stage.requestFullscreen?.();
                         request?.catch?.(() => {});
                     };
+                    const watchAgain = document.createElement('button');
+                    watchAgain.type = 'button';
+                    watchAgain.className = 'community-post-watch-again';
+                    watchAgain.textContent = '↻ Watch again';
+                    watchAgain.dataset.communityPostWatchAgain = '';
+                    watchAgain.onclick = event => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        watchAgain.classList.remove('is-visible');
+                        media.currentTime = 0;
+                        media.play().catch(() => {});
+                    };
+                    media.addEventListener('ended', () =>
+                        watchAgain.classList.add('is-visible'));
+                    media.addEventListener('play', () =>
+                        watchAgain.classList.remove('is-visible'));
+                    media.addEventListener('seeking', () =>
+                        watchAgain.classList.remove('is-visible'));
+                    stage.appendChild(watchAgain);
                 } else media.alt = `Post media ${activeIndex + 1}`;
                 stage.appendChild(media);
                 if (media.tagName === 'VIDEO') {
-                    stage.appendChild(tools);
-                    stage.appendChild(progress);
+                    controls.classList.remove('hidden');
+                    controls.appendChild(playButton);
+                    controls.appendChild(progress);
+                    controls.appendChild(tools);
+                    const loader = document.createElement('span');
+                    loader.className = 'community-post-video-loader';
+                    loader.dataset.communityPostVideoLoader = '';
+                    stage.appendChild(loader);
+                    bindCommunityPostVideoLoader(media, loader);
+                    if (media.currentTime !== 0) media.currentTime = 0;
                     media.play().catch(() => {});
                 }
                 modal.querySelector('[data-post-gallery-count]').textContent =
@@ -15243,8 +15357,22 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     video,
                     video.parentElement?.querySelector('[data-community-post-progress] input')
                 );
+                bindCommunityPostVideoLoader(
+                    video,
+                    video.parentElement?.querySelector('[data-community-post-video-loader]')
+                );
                 const speaker = video.closest('.community-post-media-cell')
                     ?.querySelector('[data-community-post-speaker]');
+                video.addEventListener('ended', () => {
+                    const currentIndex = videos.indexOf(video);
+                    const nextVideo = videos.slice(currentIndex + 1).find(candidate =>
+                        candidate.isConnected);
+                    if (!nextVideo) return;
+                    nextVideo.closest('[data-community-post-id]')?.scrollIntoView({
+                        behavior: 'smooth',
+                        block: 'start'
+                    });
+                });
                 if (speaker) {
                     speaker.onclick = event => {
                         event.preventDefault();
@@ -15278,13 +15406,19 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         !document.getElementById('communityPostsPage').classList.contains('hidden') &&
                         !document.getElementById('publishedPostGallery')) {
                         videos.forEach(other => {
-                            if (other !== video) other.pause();
+                            if (other !== video) {
+                                other.pause();
+                                other.muted = true;
+                                syncCommunityPostSpeakerButton(other);
+                            }
                         });
                         video.muted = !communityAudioUnmuted;
                         syncCommunityPostSpeakerButton(video);
                         video.play().catch(() => {});
                     } else {
                         video.pause();
+                        video.muted = true;
+                        syncCommunityPostSpeakerButton(video);
                     }
                 });
             }, {
@@ -15303,7 +15437,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 : null;
             if (firstVisible && !document.getElementById('publishedPostGallery')) {
                 videos.forEach(video => {
-                    if (video !== firstVisible) video.pause();
+                    if (video !== firstVisible) {
+                        video.pause();
+                        video.muted = true;
+                        syncCommunityPostSpeakerButton(video);
+                    }
                 });
                 firstVisible.muted = !communityAudioUnmuted;
                 syncCommunityPostSpeakerButton(firstVisible);
@@ -15403,6 +15541,35 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             video.addEventListener('progress', () => update(false));
             video.addEventListener('timeupdate', () => update(false));
             update(true);
+        }
+
+        function bindCommunityPostVideoLoader(video, loader) {
+            if (!video || video.dataset.loaderBound === 'true') return;
+            video.dataset.loaderBound = 'true';
+            const parent = video.parentElement;
+            if (!parent) return;
+            if (!loader) {
+                loader = document.createElement('span');
+                loader.className = 'community-post-video-loader';
+                loader.dataset.communityPostVideoLoader = '';
+                if (getComputedStyle(parent).position === 'static') {
+                    parent.style.position = 'relative';
+                }
+                parent.appendChild(loader);
+            }
+            const show = () => {
+                if (!video.paused || video.seeking || video.readyState < 3) {
+                    loader.classList.add('is-visible');
+                }
+            };
+            const hide = () => loader.classList.remove('is-visible');
+            ['waiting', 'stalled', 'seeking', 'loadstart'].forEach(eventName =>
+                video.addEventListener(eventName, show)
+            );
+            ['playing', 'canplay', 'loadeddata', 'pause', 'ended'].forEach(eventName =>
+                video.addEventListener(eventName, hide)
+            );
+            if (video.readyState < 3 && !video.paused) show();
         }
 
         async function loadCommunityAuthorPhotos() {
