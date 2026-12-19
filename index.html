@@ -17981,6 +17981,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 window.__geReelsAudioRegistry.add(audio);
                 audio.src = track.url;
             }
+            audio.preload = 'auto';
+            if (typeof audio.load === 'function') audio.load();
             const start = Math.max(0, Number(track.clipStartSec) || 0);
             const videoStart = Math.max(0, Number(track.videoStartSec) || 0);
             const videoEnd = Number(track.videoEndSec);
@@ -17989,6 +17991,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const hasVideoEnd = Number.isFinite(videoEnd) && videoEnd > videoStart;
             let starting = false;
             let active = true;
+            let startRequest = 0;
+            let coordinatingStart = false;
             const isCurrentReelBinding = () => !options.reels || reelsViewerIsActive(
                 reelsViewerState,
                 options.reelId
@@ -18003,17 +18007,84 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     : 0;
                 try { audio.currentTime = start + offset; } catch (error) {}
             };
+            const mediaReady = media => {
+                if (media?.currentTime === undefined) return true;
+                return media.readyState >= 3 || isSynthMusicUrl(track.url);
+            };
+            const waitForMediaReady = (media, timeoutMs = 8000) => {
+                if (mediaReady(media)) return Promise.resolve(true);
+                return new Promise(resolve => {
+                    let settled = false;
+                    const finish = ready => {
+                        if (settled) return;
+                        settled = true;
+                        window.clearTimeout(timer);
+                        media.removeEventListener?.('canplay', onCanPlay);
+                        media.removeEventListener?.('loadeddata', onCanPlay);
+                        resolve(ready);
+                    };
+                    const onCanPlay = () => {
+                        if (mediaReady(media)) finish(true);
+                    };
+                    const timer = window.setTimeout(() => finish(false), timeoutMs);
+                    media.addEventListener?.('canplay', onCanPlay);
+                    media.addEventListener?.('loadeddata', onCanPlay);
+                    if (typeof media.load === 'function') media.load();
+                });
+            };
+            const syncAudioTime = force => {
+                if (audio.currentTime === undefined || video.currentTime === undefined) return;
+                const expected = start + Math.max(
+                    0,
+                    Number(video.currentTime || 0) - videoStart
+                );
+                const duration = hasEnd ? end - start : Number(audio.duration) - start;
+                const target = Number.isFinite(duration) && duration > 0
+                    ? start + (Math.max(0, expected - start) % duration)
+                    : expected;
+                if (force || Math.abs(audio.currentTime - target) > 0.25) {
+                    try { audio.currentTime = target; } catch (error) {}
+                }
+            };
+            const startTogether = async () => {
+                if (!active || video.ended || starting ||
+                    !isCurrentReelBinding()) return;
+                const requestId = ++startRequest;
+                starting = true;
+                coordinatingStart = true;
+                video.pause();
+                coordinatingStart = false;
+                audio.pause();
+                syncAudioTime(true);
+                const [videoReady, audioReady] = await Promise.all([
+                    waitForMediaReady(video),
+                    waitForMediaReady(audio)
+                ]);
+                if (requestId !== startRequest || !active || !isCurrentReelBinding()) return;
+                try {
+                    if (!videoReady || !audioReady) {
+                        console.warn('Video/music readiness timed out; retrying playback together.');
+                    }
+                    await Promise.all([
+                        video.play(),
+                        audio.play()
+                    ]);
+                } catch (error) {
+                    if (error?.name !== 'AbortError') {
+                        console.warn('Synced soundtrack needs another tap to play.', error);
+                    }
+                } finally {
+                    if (requestId === startRequest) {
+                        starting = false;
+                        coordinatingStart = false;
+                    }
+                }
+            };
             const playAudio = async () => {
                 if (!active || video.paused || video.ended || starting ||
                     !isCurrentReelBinding()) return;
                 try {
-                    starting = true;
-                    if (audio.currentTime === undefined) {
-                        await audio.play();
-                    } else {
-                        seekAudioToVideo();
-                        await audio.play();
-                    }
+                    await startTogether();
                     if (!isCurrentReelBinding() && audio !== window.__geReelsAudio) {
                         stopMusicPlayer(audio);
                     }
@@ -18031,6 +18102,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 if (hasEnd && audio.currentTime >= end) {
                     audio.currentTime = start;
                     audio.play().catch(() => {});
+                } else {
+                    syncAudioTime(false);
                 }
             };
             const onPlay = () => {
@@ -18040,14 +18113,32 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 if (shouldReset) {
                     try { video.currentTime = videoStart; } catch (error) {}
                 }
-                playAudio();
+                startTogether();
             };
-            const onPause = () => { audio.pause(); };
-            const onSeeking = () => { if (video.paused) seekAudioToVideo(); else playAudio(); };
+            const onPause = () => {
+                if (coordinatingStart) return;
+                startRequest += 1;
+                starting = false;
+                audio.pause();
+                syncAudioTime(true);
+            };
+            const onSeeking = () => {
+                audio.pause();
+                syncAudioTime(true);
+            };
+            const onSeeked = () => {
+                syncAudioTime(true);
+                if (!video.paused) startTogether();
+            };
             const onEnded = () => {
+                startRequest += 1;
                 audio.pause();
                 if (audio.currentTime !== undefined) {
                     try { audio.currentTime = start; } catch (error) {}
+                }
+                if (!options.reels && active) {
+                    try { video.currentTime = videoStart; } catch (error) {}
+                    requestAnimationFrame(() => startTogether());
                 }
             };
             const onTimeUpdate = () => {
@@ -18060,16 +18151,20 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             video.addEventListener('pause', onPause);
             video.addEventListener('ended', onEnded);
             video.addEventListener('seeking', onSeeking);
+            video.addEventListener('seeked', onSeeked);
             video.addEventListener('timeupdate', onTimeUpdate);
             const onAudioEnded = () => {
                 if (!active || video.paused || video.ended || !isCurrentReelBinding()) return;
-                seekAudioToVideo();
+                syncAudioTime(true);
                 audio.play().catch(() => {});
             };
             audio.addEventListener?.('timeupdate', loop);
             audio.addEventListener?.('ended', onAudioEnded);
             const destroy = () => {
+                startRequest += 1;
                 active = false;
+                starting = false;
+                coordinatingStart = false;
                 audio.pause();
                 audio.removeEventListener?.('timeupdate', loop);
                 audio.removeEventListener?.('ended', onAudioEnded);
@@ -18077,11 +18172,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 video.removeEventListener('pause', onPause);
                 video.removeEventListener('ended', onEnded);
                 video.removeEventListener('seeking', onSeeking);
+                video.removeEventListener('seeked', onSeeked);
                 video.removeEventListener('timeupdate', onTimeUpdate);
                 if (!options.reels || audio !== window.__geReelsAudio) audio = null;
             };
-            musicVideoSync.set(video, { destroy, audio, track });
-            if (!video.paused) playAudio();
+            musicVideoSync.set(video, { destroy, audio, track, startTogether });
+            if (!video.paused) startTogether();
         }
 
         async function playVideoWithMusic(video, track) {
@@ -18089,7 +18185,13 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             bindVideoMusicSync(video, track, { resetOnPlay: true });
             try {
                 video.currentTime = Math.max(0, Number(track?.videoStartSec) || 0);
-                await video.play();
+                const sync = musicVideoSync.get(video);
+                if (sync?.audio) {
+                    sync.audio.preload = 'auto';
+                    sync.audio.pause();
+                }
+                video.pause();
+                await sync?.startTogether?.();
             } catch (error) {
                 showToast('Tap Play on the video to start the soundtrack.', 'info');
             }
