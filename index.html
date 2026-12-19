@@ -50,7 +50,7 @@
         }
         body.golden-offline #goldenOfflineOverlay { display: flex; }
         body.golden-offline { overflow: hidden; }
-        html.market-square-embed:not(.market-square-complaint-embed) body > #postModal {
+        html.market-square-post-embed body > #postModal {
             display: flex !important;
             align-items: center;
             justify-content: center;
@@ -68,7 +68,7 @@
         body.market-square-embed > :not(#postModal):not(#complaintModal) {
             display: none !important;
         }
-        html.market-square-embed:not(.market-square-complaint-embed) body > #complaintModal,
+        html.market-square-post-embed body > #complaintModal,
         html.market-square-complaint-embed body > #postModal {
             display: none !important;
         }
@@ -86,7 +86,7 @@
             overflow: hidden;
             background: #0b0f19;
         }
-        html.market-square-embed:not(.market-square-complaint-embed) body #postModal > div {
+        html.market-square-post-embed body #postModal > div {
             width: 100%;
             height: 100dvh;
             max-width: 100%;
@@ -155,11 +155,20 @@
         window.addEventListener('offline', syncGoldenOfflineState);
         window.addEventListener('online', syncGoldenOfflineState);
         document.addEventListener('DOMContentLoaded', syncGoldenOfflineState, { once: true });
-        if (new URLSearchParams(location.search).get('marketSquareEmbed') === '1') {
+        const marketSquareEmbedParams = new URLSearchParams(location.search);
+        const marketSquareEmbedMode = marketSquareEmbedParams.get('marketSquareMode') ||
+            (marketSquareEmbedParams.get('complaint') !== null
+                ? 'complaint'
+                : marketSquareEmbedParams.get('marketSquareEmbed') === '1'
+                    ? 'post'
+                    : '');
+        if (marketSquareEmbedMode) {
             document.documentElement.classList.add('market-square-embed');
-            if (new URLSearchParams(location.search).get('complaint') !== null) {
-                document.documentElement.classList.add('market-square-complaint-embed');
-            }
+            document.documentElement.classList.add(
+                marketSquareEmbedMode === 'complaint'
+                    ? 'market-square-complaint-embed'
+                    : 'market-square-post-embed'
+            );
             document.addEventListener('DOMContentLoaded', () => {
                 document.body.classList.add('market-square-embed');
                 const categorySelect = document.getElementById('postCategory');
@@ -186,10 +195,6 @@
                     document.getElementById('complaintTarget').value = complaintTarget;
                     document.getElementById('complaintModal').classList.remove('hidden');
                     document.getElementById('postModal').classList.add('hidden');
-                    document.querySelector('#complaintModal [onclick="closeComplaintModal()"]')
-                        ?.addEventListener('click', () => {
-                            window.parent.postMessage({ type: 'market-square-complaint-modal-closed' }, '*');
-                        }, { once: true });
                 }
             }, { once: true });
         }
@@ -22990,7 +22995,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('postModal').classList.add('hidden');
             closeProductMediaSheet();
             clearProductMediaSelection();
-            if (new URLSearchParams(location.search).get('marketSquareEmbed') === '1') {
+            if (marketSquareEmbedMode === 'post') {
                 window.parent.postMessage({ type: 'market-square-product-modal-closed' }, '*');
             }
         }
@@ -25055,7 +25060,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const music = musicSelection;
             const newProd = {
                 id: productId,
-                ...(new URLSearchParams(location.search).get('marketSquareEmbed') === '1'
+                ...(marketSquareEmbedMode === 'post'
                     ? { marketplace: 'market_square', isMarketSquareOnly: true }
                     : {}),
                 title: document.getElementById('postTitle').value.trim(),
@@ -28040,6 +28045,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         function closeComplaintModal() {
             document.getElementById('complaintModal').classList.add('hidden');
+            if (marketSquareEmbedMode === 'complaint') {
+                window.parent.postMessage({ type: 'market-square-complaint-modal-closed' }, '*');
+            }
         }
 
         async function handleComplaintSubmit(e) {

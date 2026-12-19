@@ -763,7 +763,8 @@
       const frame=document.createElement("iframe");
       frame.id="marketComplaintFrame";
       frame.title="Submit a Complaint / Report Listing";
-      frame.src=`./index.html?complaint=${encodeURIComponent(product.title)}&marketSquareEmbed=1`;
+      frame.src=`./index.html?complaint=${encodeURIComponent(product.title)}&marketSquareMode=complaint`;
+      frame.setAttribute("aria-label",`Report ${product.title}`);
       document.body.append(frame);
     }
     function subscribeMarketDiscussion(productId){
@@ -1646,17 +1647,19 @@
       const frame=document.createElement("iframe");
       frame.id="marketPostProductFrame";
       frame.title="Post New Product";
-      frame.src="./index.html?postProduct=1&marketSquareEmbed=1";
+      frame.src="./index.html?postProduct=1&marketSquareMode=post";
       frame.setAttribute("allow","microphone; camera");
       document.body.append(frame);
     };
     window.addEventListener("message",event=>{
       if(event.data?.type==="market-square-complaint-modal-closed"){
-        document.getElementById("marketComplaintFrame")?.remove();
+        const frame=document.getElementById("marketComplaintFrame");
+        if(!frame||event.source===frame.contentWindow)frame?.remove();
         return;
       }
       if(event.data?.type!=="market-square-product-modal-closed")return;
-      document.getElementById("marketPostProductFrame")?.remove();
+      const frame=document.getElementById("marketPostProductFrame");
+      if(!frame||event.source===frame.contentWindow)frame?.remove();
       document.body.style.overflow="";
     });
     function clearMediaSelection(){selectedFiles=[];selectedFileUrls.forEach(url=>URL.revokeObjectURL(url));selectedFileUrls.clear();media.value="";sellerMediaPreview.replaceChildren();sellerMediaStatus.textContent=""}
