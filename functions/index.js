@@ -9112,7 +9112,8 @@ exports.publishMarketplaceProduct = onCall(async request => {
   const data = request.data?.product;
   const suppliedFields = [
     "id", "title", "category", "price", "stock", "imageUrl", "imageUrls", "videoUrl",
-    "shortDesc", "fullDesc", "vendorName", "vendorLocation", "vendorContact", "rating", "createdAt"
+    "shortDesc", "fullDesc", "vendorName", "vendorLocation", "vendorContact", "rating",
+    "createdAt", "marketplace", "isMarketSquareOnly"
   ];
   if (!data || typeof data !== "object" ||
       Object.keys(data).some(key => !suppliedFields.includes(key))) {
@@ -9151,6 +9152,10 @@ exports.publishMarketplaceProduct = onCall(async request => {
       typeof data.vendorContact !== "string" || data.vendorContact.length > 80 ||
       typeof data.rating !== "number" || !Number.isFinite(data.rating) ||
       typeof data.createdAt !== "string" ||
+      (typeof data.marketplace !== "undefined" &&
+        data.marketplace !== "market_square") ||
+      (typeof data.isMarketSquareOnly !== "undefined" &&
+        typeof data.isMarketSquareOnly !== "boolean") ||
       typeof data.imageUrl !== "string" ||
       !Array.isArray(data.imageUrls) ||
       data.imageUrls.length > 20 ||

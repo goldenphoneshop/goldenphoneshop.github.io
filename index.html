@@ -25953,19 +25953,26 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             }
 
             const submitButton = document.querySelector('#postProductForm button[type="submit"]');
+            if (submitButton?.disabled || submitButton?.dataset.publishing === 'true') return;
             const status = document.getElementById('postMediaStatus');
             const uploadedRefs = [];
             let uploadedMusicRef = null;
             let musicSelection = { musicTrack: null, storageRef: null };
             submitButton.disabled = true;
+            submitButton.dataset.publishing = 'true';
             submitButton.textContent = 'Uploading product media…';
             status.textContent = `Uploading ${files.length} file${files.length === 1 ? '' : 's'}…`;
             status.classList.remove('hidden');
 
             const productId = `prod-${Date.now()}`;
             const uploadedMedia = [];
+            let published = false;
             try {
-                musicSelection = await preparePostMusicTrack('productMusicPicker');
+                musicSelection = await promiseWithTimeout(
+                    preparePostMusicTrack('productMusicPicker'),
+                    60000,
+                    'Preparing product music timed out. Remove the track and retry.'
+                );
                 uploadedMusicRef = musicSelection.storageRef;
                 for (let index = 0; index < files.length; index += 1) {
                     const file = files[index];
@@ -25984,9 +25991,19 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         `products/${currentUser.uid}/${productId}/${fileId}.${safeExtension}`
                     );
                     uploadedRefs.push(storageRef);
-                    await storageRef.put(file, { contentType: file.type });
+                    await putPublishFile(
+                        storageRef,
+                        file,
+                        { contentType: file.type },
+                        5 + index / files.length * 80,
+                        5 + (index + 1) / files.length * 80
+                    );
                     uploadedMedia.push({
-                        url: await storageRef.getDownloadURL(),
+                        url: await promiseWithTimeout(
+                            storageRef.getDownloadURL(),
+                            20000,
+                            `Loading uploaded product file ${index + 1} timed out.`
+                        ),
                         type: file.type.startsWith('video/') ? 'video' : 'image'
                     });
                     status.textContent = `Uploaded ${index + 1} of ${files.length} files…`;
@@ -26002,6 +26019,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 status.textContent = '';
                 status.classList.add('hidden');
                 submitButton.disabled = false;
+                submitButton.dataset.publishing = 'false';
                 submitButton.textContent = 'Publish Product Listing';
                 showToast(error.message || 'Product media could not be uploaded. Check your connection and Firebase Storage rules.', 'error');
                 return;
@@ -26032,15 +26050,24 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             };
 
             try {
-                await firebaseFunctions.httpsCallable('publishMarketplaceProduct')({
-                    product: newProd
-                });
+                await promiseWithTimeout(
+                    firebaseFunctions.httpsCallable('publishMarketplaceProduct')({
+                        product: newProd
+                    }),
+                    45000,
+                    'Saving the product listing timed out. Check your connection and retry.'
+                );
                 if (music.musicTrack) {
-                    await firebaseFirestore.collection('products').doc(productId).update({
-                        musicTrack: music.musicTrack
-                    });
+                    await promiseWithTimeout(
+                        firebaseFirestore.collection('products').doc(productId).update({
+                            musicTrack: music.musicTrack
+                        }),
+                        20000,
+                        'Saving the product soundtrack timed out.'
+                    );
                     newProd.musicTrack = music.musicTrack;
                 }
+                published = true;
             } catch (error) {
                 console.error('Unable to publish the shared product listing.', error);
                 await Promise.all(uploadedRefs.map(storageRef =>
@@ -26051,8 +26078,18 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 if (uploadedMusicRef) uploadedMusicRef.delete().catch(() => {});
                 submitButton.disabled = false;
                 submitButton.textContent = 'Publish Product Listing';
-                showToast('Product could not be published to the shared marketplace. Check your connection and Firebase setup.', 'error');
+                status.textContent = error.message ||
+                    'Product could not be published to the shared marketplace.';
+                status.classList.remove('hidden');
+                showToast(error.message ||
+                    'Product could not be published to the shared marketplace. Check your connection and Firebase setup.', 'error');
                 return;
+            } finally {
+                if (!published) {
+                    submitButton.disabled = false;
+                    submitButton.dataset.publishing = 'false';
+                    submitButton.textContent = 'Publish Product Listing';
+                }
             }
 
             products.unshift(newProd);
@@ -26061,6 +26098,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('postProductForm').reset();
             closePostModal();
             submitButton.disabled = false;
+            submitButton.dataset.publishing = 'false';
             submitButton.textContent = 'Publish Product Listing';
             showToast('Product successfully published to marketplace!', 'success');
         }
