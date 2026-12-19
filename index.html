@@ -50,7 +50,7 @@
         }
         body.golden-offline #goldenOfflineOverlay { display: flex; }
         body.golden-offline { overflow: hidden; }
-        body.market-square-embed > #postModal {
+        html.market-square-embed:not(.market-square-complaint-embed) body > #postModal {
             display: flex !important;
             align-items: center;
             justify-content: center;
@@ -58,21 +58,35 @@
             backdrop-filter: none !important;
             z-index: 10001 !important;
         }
-        body.market-square-embed > #complaintModal {
+        html.market-square-complaint-embed body > #complaintModal {
             display: flex !important;
             z-index: 10050 !important;
             background: rgba(0,0,0,.9) !important;
             backdrop-filter: none !important;
         }
-        body.market-square-embed > :not(#postModal) {
+        html.market-square-embed body > :not(#postModal):not(#complaintModal),
+        body.market-square-embed > :not(#postModal):not(#complaintModal) {
             display: none !important;
+        }
+        html.market-square-embed:not(.market-square-complaint-embed) body > #complaintModal,
+        html.market-square-complaint-embed body > #postModal {
+            display: none !important;
+        }
+        html.market-square-embed,
+        html.market-square-embed body {
+            width: 100%;
+            height: 100dvh;
+            min-height: 100dvh;
+            margin: 0;
+            overflow: hidden;
+            background: #0b0f19;
         }
         body.market-square-embed {
             min-height: 100dvh;
             overflow: hidden;
             background: #0b0f19;
         }
-        body.market-square-embed #postModal > div {
+        html.market-square-embed:not(.market-square-complaint-embed) body #postModal > div {
             width: 100%;
             height: 100dvh;
             max-width: 100%;
@@ -143,6 +157,9 @@
         document.addEventListener('DOMContentLoaded', syncGoldenOfflineState, { once: true });
         if (new URLSearchParams(location.search).get('marketSquareEmbed') === '1') {
             document.documentElement.classList.add('market-square-embed');
+            if (new URLSearchParams(location.search).get('complaint') !== null) {
+                document.documentElement.classList.add('market-square-complaint-embed');
+            }
             document.addEventListener('DOMContentLoaded', () => {
                 document.body.classList.add('market-square-embed');
                 const categorySelect = document.getElementById('postCategory');
