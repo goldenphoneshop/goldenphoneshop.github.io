@@ -3464,7 +3464,7 @@
                     <button type="button" onclick="openMemberSearch()" class="rounded-xl border border-gold/40 bg-gold/10 px-4 py-2.5 text-xs font-bold text-gold hover:bg-gold/20">
                         <i class="fa-solid fa-users mr-1"></i> Find members
                     </button>
-                    <button type="button" onclick="composeMode='post';openPostSourceMenu('community', this)" class="rounded-xl gold-gradient-bg px-4 py-2.5 text-xs font-bold text-black">
+                    <button type="button" onclick="openCommunityPostTrigger(this)" class="rounded-xl gold-gradient-bg px-4 py-2.5 text-xs font-bold text-black">
                         <i class="fa-solid fa-circle-plus mr-1"></i> Create post
                     </button>
                 </div>
@@ -10683,7 +10683,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     const isCommunityPostVideo = item.type === 'video' &&
                         String(key).startsWith('community:');
                     const media = item.type === 'video'
-                        ? `<video src="${escapeHtml(item.url)}" muted playsinline autoplay preload="auto"${isCommunityPostVideo ? ' data-community-post-video' : ''}></video><span class="published-post-video-badge"><i class="fa-solid fa-play"></i></span>${isCommunityPostVideo ? '<div class="community-post-video-progress" data-community-post-progress><input type="range" min="0" max="1000" step="1" value="0" aria-label="Seek Community Post video"></div>' : ''}`
+                        ? `<video src="${escapeHtml(item.url)}" muted playsinline autoplay preload="auto"${isCommunityPostVideo ? ' data-community-post-video' : ''}></video><span class="published-post-video-badge"><i class="fa-solid fa-play"></i></span>`
                         : `<img src="${escapeHtml(item.url)}" loading="lazy" alt="Photo ${index + 1} shared by ${escapeHtml(ownerLabel)}">`;
                     const tag = item.type === 'video' ? 'div' : 'button';
                     const attributes = item.type === 'video'
@@ -10691,7 +10691,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         : 'type="button"';
                     const tile = `<${tag} ${attributes} class="published-post-media-tile" onclick="event.stopPropagation();openPublishedPostGallery('${escapeHtml(key)}',${index})" onkeydown="if(!event.target.closest('[data-community-post-speaker]')&&(event.key==='Enter'||event.key===' ')){event.preventDefault();openPublishedPostGallery('${escapeHtml(key)}',${index})}" aria-label="View media ${index + 1}">${media}${extra ? `<span class="published-post-more-overlay">+${extra}</span>` : ''}</${tag}>`;
                     return isCommunityPostVideo
-                        ? `<div class="community-post-media-cell" style="${tileStyle(index)}">${tile}<div class="community-post-audio-bar"><button type="button" class="community-post-speaker-toggle" data-community-post-speaker onclick="event.stopPropagation();event.preventDefault()" aria-label="Unmute Community Post video"><i class="fa-solid fa-volume-xmark" aria-hidden="true"></i></button></div></div>`
+                        ? `<div class="community-post-media-cell" style="${tileStyle(index)}">${tile}</div>`
                         : `<${tag} ${attributes} class="published-post-media-tile" style="${tileStyle(index)};${count === 1 ? 'max-height:420px;height:min(70vh,420px)' : ''}" onclick="event.stopPropagation();openPublishedPostGallery('${escapeHtml(key)}',${index})" aria-label="View media ${index + 1}">${media}${extra ? `<span class="published-post-more-overlay">+${extra}</span>` : ''}</${tag}>`;
                 }).join('')}
             </div>`;
