@@ -4899,7 +4899,7 @@
                         <span id="productVideoTrimStart" class="w-9 text-right text-[9px] font-bold text-white">0:00</span>
                         <div id="productVideoFilmstrip" class="relative h-12 min-w-0 flex-1 touch-none overflow-hidden rounded-lg border border-white/25 bg-black">
                             <div id="productVideoFrames" class="absolute inset-0 flex"></div>
-                            <div id="productVideoTrimWindow" class="pointer-events-none absolute inset-y-0 border-x-4 border-white bg-white/10"></div>
+                            <div id="productVideoTrimWindow" class="absolute inset-y-0 z-[5] touch-none cursor-grab border-x-4 border-white bg-white/10 active:cursor-grabbing" aria-label="Drag selected video range"></div>
                             <button id="productVideoTrimPlayhead" type="button" class="absolute bottom-0 top-0 z-20 w-3 touch-none -translate-x-1/2 cursor-ew-resize border-0 bg-transparent" aria-label="Drag video playhead"><span class="absolute bottom-0 top-0 left-1/2 w-px bg-white shadow-[0_0_0_1px_rgba(0,0,0,.6)]"></span></button>
                             <button type="button" data-video-trim-handle="start" class="absolute inset-y-0 left-0 z-10 w-7 touch-none text-[10px] font-black text-black" aria-label="Video trim start"><span class="flex h-full items-center justify-center rounded-l bg-white">&lt;</span></button>
                             <button type="button" data-video-trim-handle="end" class="absolute inset-y-0 right-0 z-10 w-7 touch-none text-[10px] font-black text-black" aria-label="Video trim end"><span class="flex h-full items-center justify-center rounded-r bg-white">&gt;</span></button>
@@ -24520,8 +24520,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 playhead.onpointercancel = () => { dragging = false; };
             }
             filmstrip.querySelectorAll('[data-video-trim-handle]').forEach(handle => {
+                let wasPlaying = false;
                 handle.onpointerdown = event => {
                     const track = currentEditorTrimTrack();
+                    event.stopPropagation();
+                    wasPlaying = !video.paused;
                     handle.setPointerCapture(event.pointerId);
                     handle.dataset.dragging = 'true';
                     event.preventDefault();
@@ -24543,15 +24546,71 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         videoStartSec: Number(track.videoStartSec) || 0,
                         videoEndSec: Number(track.videoEndSec) || video.duration
                     };
+                    video.currentTime = time;
+                    musicVideoSync.get(video)?.syncTime?.(true);
+                    updateProductVideoPlayhead(video);
                     renderProductVideoTrim(video, track);
                 };
                 handle.onpointerup = () => {
                     handle.dataset.dragging = 'false';
                     bindVideoMusicSync(video, currentEditorMusicTrack(),
                         { resetOnPlay: true });
+                    if (wasPlaying) {
+                        const track = currentEditorMusicTrack();
+                        if (track) playVideoWithMusic(video, track);
+                        else video.play().catch(() => {});
+                    }
                 };
                 handle.onpointercancel = () => { handle.dataset.dragging = 'false'; };
             });
+            const trimWindow = document.getElementById('productVideoTrimWindow');
+            if (trimWindow) {
+                let drag = null;
+                trimWindow.onpointerdown = event => {
+                    const track = currentEditorTrimTrack();
+                    const start = Number(track.videoStartSec) || 0;
+                    const end = Number(track.videoEndSec) || video.duration;
+                    event.stopPropagation();
+                    event.preventDefault();
+                    drag = {
+                        x: event.clientX,
+                        start,
+                        end,
+                        playing: !video.paused
+                    };
+                    trimWindow.setPointerCapture?.(event.pointerId);
+                };
+                trimWindow.onpointermove = event => {
+                    if (!drag || !Number.isFinite(video.duration) || video.duration <= 0) return;
+                    const rect = filmstrip.getBoundingClientRect();
+                    const delta = (event.clientX - drag.x) / Math.max(1, rect.width) * video.duration;
+                    const length = Math.max(.2, drag.end - drag.start);
+                    const start = Math.max(0, Math.min(video.duration - length, drag.start + delta));
+                    const track = currentEditorTrimTrack();
+                    track.videoStartSec = start;
+                    track.videoEndSec = start + length;
+                    editorVideoTrimState = {
+                        videoStartSec: start,
+                        videoEndSec: start + length
+                    };
+                    video.currentTime = start;
+                    musicVideoSync.get(video)?.syncTime?.(true);
+                    renderProductVideoTrim(video, track);
+                };
+                trimWindow.onpointerup = event => {
+                    if (!drag) return;
+                    event.stopPropagation();
+                    const resume = drag.playing;
+                    drag = null;
+                    trimWindow.releasePointerCapture?.(event.pointerId);
+                    if (resume) {
+                        const track = currentEditorMusicTrack();
+                        if (track) playVideoWithMusic(video, track);
+                        else video.play().catch(() => {});
+                    }
+                };
+                trimWindow.onpointercancel = () => { drag = null; };
+            }
         }
 
         function toggleProductVideoPreview() {
