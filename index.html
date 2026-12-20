@@ -4906,18 +4906,11 @@
                         </div>
                         <span id="productVideoTrimEnd" class="w-9 text-[9px] font-bold text-white">0:00</span>
                     </div>
-                    <div class="mt-2 grid grid-cols-2 gap-3">
-                        <label class="flex min-w-0 items-center gap-2 text-[9px] font-bold text-gray-300">
-                            <i class="fa-solid fa-video text-gray-400"></i>
-                            <input id="productVideoVolume" type="range" min="0" max="100" step="1" value="100" oninput="setEditorMediaVolume(Number(this.value)/100)" class="min-w-0 flex-1 accent-gold" aria-label="Original media volume">
-                            <span id="productVideoVolumeValue" class="w-7 text-right text-white">100</span>
-                        </label>
-                        <label class="flex min-w-0 items-center gap-2 text-[9px] font-bold text-gray-300">
-                            <i class="fa-solid fa-music text-gold"></i>
-                            <input id="productMusicVolume" type="range" min="0" max="100" step="1" value="70" oninput="setEditorMusicVolume(Number(this.value)/100)" class="min-w-0 flex-1 accent-gold" aria-label="Background music volume">
-                            <span id="productMusicVolumeValue" class="w-7 text-right text-white">70</span>
-                        </label>
-                    </div>
+                    <label class="mt-2 flex min-w-0 items-center gap-2 text-[9px] font-bold text-gray-300">
+                        <i class="fa-solid fa-video text-gray-400"></i>
+                        <input id="productVideoVolume" type="range" min="0" max="100" step="1" value="100" oninput="setEditorMediaVolume(Number(this.value)/100)" class="min-w-0 flex-1 accent-gold" aria-label="Original media volume">
+                        <span id="productVideoVolumeValue" class="w-7 text-right text-white">100</span>
+                    </label>
                 </div>
             </div>
             <div data-preview-footer class="border-t border-white/10 bg-[#111318] px-3 pb-3 pt-2">
@@ -5025,6 +5018,11 @@
                             <span id="musicCropperTotal">0:30</span>
                         </div>
                     </div>
+                    <label class="flex min-w-0 items-center gap-2 text-[10px] font-bold text-gray-300">
+                        <i class="fa-solid fa-music text-gold"></i>
+                        <input id="productMusicVolume" type="range" min="0" max="100" step="1" value="70" oninput="setEditorMusicVolume(Number(this.value)/100)" class="min-w-0 flex-1 accent-gold" aria-label="Music volume">
+                        <span id="productMusicVolumeValue" class="w-7 text-right text-white">70</span>
+                    </label>
                 </div>
             </div>
         </div>
@@ -25185,6 +25183,15 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (!musicCropperTrack.clipEndSec) {
                 musicCropperTrack.clipEndSec = musicCropperTrack.durationSec;
             }
+            const musicVolume = document.getElementById('productMusicVolume');
+            const musicVolumeValue = document.getElementById('productMusicVolumeValue');
+            const currentMusicVolume = Math.max(0, Math.min(1,
+                Number(musicCropperTrack.musicVolume ?? .7)
+            ));
+            if (musicVolume) musicVolume.value =
+                String(Math.round(currentMusicVolume * 100));
+            if (musicVolumeValue) musicVolumeValue.textContent =
+                String(Math.round(currentMusicVolume * 100));
             updateMusicCropVisuals();
             cropper.classList.remove('hidden');
             cropper.classList.add('flex');
@@ -25206,6 +25213,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 musicCropperAudio = createSynthMusicPlayer(
                     selected.url.slice('synth:'.length)
                 );
+            }
+            if (musicCropperAudio?.volume !== undefined) {
+                musicCropperAudio.volume = currentMusicVolume;
             }
             bindMusicCropperStickerDrag();
             bindMusicCropperWindowDrag();
@@ -25646,6 +25656,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 if (muteInput) muteInput.checked = muted;
                 const video = document.querySelector('#productMediaPreviewStage video');
                 if (video) video.muted = muted;
+                const mediaSlider = document.getElementById('productVideoVolume');
+                if (mediaSlider && muted) mediaSlider.value = '0';
+                else if (mediaSlider && Number(mediaSlider.value) === 0) {
+                    mediaSlider.value = '50';
+                    if (video) video.volume = .5;
+                }
+                const value = document.getElementById('productVideoVolumeValue');
+                if (value && mediaSlider) value.textContent = mediaSlider.value;
                 syncProductVideoMuteButton();
                 return;
             }
@@ -25653,6 +25671,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (checkbox) checkbox.checked = muted;
             const video = document.querySelector('#productMediaPreviewStage video');
             if (video) video.muted = muted;
+            const mediaSlider = document.getElementById('productVideoVolume');
+            if (mediaSlider && muted) mediaSlider.value = '0';
+            else if (mediaSlider && Number(mediaSlider.value) === 0) {
+                mediaSlider.value = '50';
+                if (video) video.volume = .5;
+            }
+            const value = document.getElementById('productVideoVolumeValue');
+            if (value && mediaSlider) value.textContent = mediaSlider.value;
             syncProductVideoMuteButton();
         }
 
@@ -25671,7 +25697,17 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         function toggleProductVideoAudioMute() {
             const video = getActiveEditorVideo();
             if (!video) return;
-            syncProductPreviewMute(!video.muted);
+            if (video.muted) {
+                video.volume = .5;
+                const slider = document.getElementById('productVideoVolume');
+                if (slider) slider.value = '50';
+                const track = currentEditorMusicTrack();
+                if (track) track.originalMediaVolume = .5;
+                document.getElementById('productVideoVolumeValue').textContent = '50';
+                syncProductPreviewMute(false);
+            } else {
+                syncProductPreviewMute(true);
+            }
         }
 
         function setEditorMediaVolume(volume) {
@@ -25679,7 +25715,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const video = getActiveEditorVideo();
             if (video) {
                 video.volume = safeVolume;
-                if (safeVolume > 0 && video.muted) syncProductPreviewMute(false);
+                if (safeVolume <= 0 && !video.muted) syncProductPreviewMute(true);
+                else if (safeVolume > 0 && video.muted) syncProductPreviewMute(false);
             }
             const track = currentEditorMusicTrack();
             if (track) track.originalMediaVolume = safeVolume;
@@ -25692,6 +25729,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const video = getActiveEditorVideo();
             const audio = video ? musicVideoSync.get(video)?.audio : previewMusicAudio;
             if (audio?.volume !== undefined) audio.volume = safeVolume;
+            if (musicCropperAudio?.volume !== undefined) musicCropperAudio.volume = safeVolume;
             const track = currentEditorMusicTrack();
             if (track) track.musicVolume = safeVolume;
             const value = document.getElementById('productMusicVolumeValue');
