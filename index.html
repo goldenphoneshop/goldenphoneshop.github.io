@@ -10690,7 +10690,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     const attributes = item.type === 'video'
                         ? 'role="button" tabindex="0"'
                         : 'type="button"';
-                    const tile = `<${tag} ${attributes} class="published-post-media-tile" onclick="event.stopPropagation();openPublishedPostGallery('${escapeHtml(key)}',${index})" onkeydown="if(!event.target.closest('[data-community-post-speaker]')&&(event.key==='Enter'||event.key===' ')){event.preventDefault();openPublishedPostGallery('${escapeHtml(key)}',${index})}" aria-label="View media ${index + 1}">${media}${extra ? `<span class="published-post-more-overlay">+${extra}</span>` : ''}</${tag}>`;
+                    const replay = isCommunityPostVideo
+                        ? '<button type="button" class="community-post-watch-again" data-community-post-replay onclick="event.stopPropagation();event.preventDefault()"><i class="fa-solid fa-rotate-right"></i><span>Watch again</span></button>'
+                        : '';
+                    const tile = `<${tag} ${attributes} class="published-post-media-tile" onclick="event.stopPropagation();openPublishedPostGallery('${escapeHtml(key)}',${index})" onkeydown="if(!event.target.closest('[data-community-post-speaker],[data-community-post-replay]')&&(event.key==='Enter'||event.key===' ')){event.preventDefault();openPublishedPostGallery('${escapeHtml(key)}',${index})}" aria-label="View media ${index + 1}">${media}${extra ? `<span class="published-post-more-overlay">+${extra}</span>` : ''}${replay}</${tag}>`;
                     return isCommunityPostVideo
                         ? `<div class="community-post-media-cell" style="${tileStyle(index)}">${tile}<div class="community-post-audio-bar"><button type="button" class="community-post-speaker-toggle" data-community-post-speaker onclick="event.stopPropagation();event.preventDefault()" aria-label="Unmute Community Post video"><i class="fa-solid fa-volume-xmark" aria-hidden="true"></i></button></div></div>`
                         : `<${tag} ${attributes} class="published-post-media-tile" style="${tileStyle(index)};${count === 1 ? 'max-height:420px;height:min(70vh,420px)' : ''}" onclick="event.stopPropagation();openPublishedPostGallery('${escapeHtml(key)}',${index})" aria-label="View media ${index + 1}">${media}${extra ? `<span class="published-post-more-overlay">+${extra}</span>` : ''}</${tag}>`;
@@ -15490,16 +15493,21 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 );
                 const speaker = video.closest('.community-post-media-cell')
                     ?.querySelector('[data-community-post-speaker]');
+                const replay = video.closest('.published-post-media-tile')
+                    ?.querySelector('[data-community-post-replay]');
                 video.addEventListener('ended', () => {
-                    const currentIndex = videos.indexOf(video);
-                    const nextVideo = videos.slice(currentIndex + 1).find(candidate =>
-                        candidate.isConnected);
-                    if (!nextVideo) return;
-                    nextVideo.closest('[data-community-post-id]')?.scrollIntoView({
-                        behavior: 'smooth',
-                        block: 'start'
-                    });
+                    replay?.classList.add('is-visible');
                 });
+                video.addEventListener('play', () => replay?.classList.remove('is-visible'));
+                if (replay) {
+                    replay.onclick = event => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        replay.classList.remove('is-visible');
+                        try { video.currentTime = 0; } catch (error) {}
+                        video.play().catch(() => {});
+                    };
+                }
                 if (speaker) {
                     speaker.onclick = event => {
                         event.preventDefault();
@@ -18203,7 +18211,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 if (audio.currentTime !== undefined) {
                     try { audio.currentTime = start; } catch (error) {}
                 }
-                if (!options.reels && active) {
+                if (!options.reels && !options.communityPost && active) {
                     try { video.currentTime = videoStart; } catch (error) {}
                     requestAnimationFrame(() => startTogether());
                 }
