@@ -4890,6 +4890,7 @@
                 </div>
             </header>
             <div id="productMediaPreviewStage" class="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-black">
+                <div id="productOverlayTrash" class="pointer-events-none absolute right-3 top-16 z-30 hidden h-12 w-12 place-items-center rounded-full border border-white/30 bg-black/70 text-xl text-white shadow-xl transition" aria-label="Drag sticker here to delete"><i class="fa-solid fa-trash"></i></div>
                 <div id="productMediaOverlayLayer" class="pointer-events-none absolute inset-0 z-10"></div>
                 <div id="productMusicStickerLayer" class="pointer-events-none absolute inset-0 z-[11]"></div>
                 <div id="productVideoTrimmer" class="absolute bottom-2 left-2 right-2 z-20 hidden rounded-2xl border border-white/15 bg-black/80 p-2 backdrop-blur">
@@ -24876,7 +24877,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const layer = document.getElementById('productMediaOverlayLayer');
             if (!layer) return;
             layer.replaceChildren();
-            getProductMediaOverlays().forEach(overlay => {
+            const overlays = getProductMediaOverlays();
+            const trash = document.getElementById('productOverlayTrash');
+            if (trash) {
+                trash.classList.remove('bg-red-600', 'border-red-300', 'scale-110');
+                trash.classList.toggle('hidden', overlays.length === 0);
+                trash.classList.toggle('grid', overlays.length > 0);
+            }
+            overlays.forEach(overlay => {
                 const node = document.createElement('button');
                 node.type = 'button';
                 node.className = `pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 touch-none ${overlay.type === 'sticker' ? 'rounded-full border border-white/30 bg-gold/95 px-3 py-1 text-xs font-black text-black' : 'text-5xl drop-shadow-lg'}`;
@@ -24896,6 +24904,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     renderProductMediaOverlays();
                 });
                 let drag = null;
+                let overTrash = false;
                 const activePointers = new Map();
                 let pinchDistance = 0;
                 let pinchScale = overlay.scale;
@@ -24939,13 +24948,35 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         (event.clientY - rect.top) / rect.height * 100));
                     node.style.left = `${overlay.x}%`;
                     node.style.top = `${overlay.y}%`;
+                    const trash = document.getElementById('productOverlayTrash');
+                    if (trash) {
+                        const bounds = trash.getBoundingClientRect();
+                        overTrash = event.clientX >= bounds.left &&
+                            event.clientX <= bounds.right &&
+                            event.clientY >= bounds.top &&
+                            event.clientY <= bounds.bottom;
+                        trash.classList.toggle('bg-red-600', overTrash);
+                        trash.classList.toggle('border-red-300', overTrash);
+                        trash.classList.toggle('scale-110', overTrash);
+                        trash.classList.toggle('text-white', overTrash);
+                    }
                 });
                 const finishPointer = event => {
+                    const trash = document.getElementById('productOverlayTrash');
+                    if (overTrash) {
+                        const items = getProductMediaOverlays();
+                        const index = items.findIndex(item => item.id === overlay.id);
+                        if (index >= 0) items.splice(index, 1);
+                        trash?.classList.remove('bg-red-600', 'border-red-300', 'scale-110');
+                        renderProductMediaOverlays();
+                        return;
+                    }
                     activePointers.delete(event.pointerId);
                     drag = activePointers.size ? {
                         pointerId: [...activePointers.keys()][0]
                     } : null;
                     if (activePointers.size < 2) pinchDistance = 0;
+                    trash?.classList.remove('bg-red-600', 'border-red-300', 'scale-110');
                 };
                 node.addEventListener('pointerup', finishPointer);
                 node.addEventListener('pointercancel', finishPointer);
