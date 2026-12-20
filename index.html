@@ -18073,7 +18073,6 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 starting = true;
                 coordinatingStart = true;
                 video.pause();
-                coordinatingStart = false;
                 audio.pause();
                 syncAudioTime(true);
                 const [videoReady, audioReady] = await Promise.all([
@@ -18127,13 +18126,18 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 }
             };
             const onPlay = () => {
+                if (coordinatingStart || starting) return;
                 const shouldReset = options.resetOnPlay === true ||
                     Number(video.currentTime || 0) < videoStart ||
                     (hasVideoEnd && Number(video.currentTime || 0) >= videoEnd);
                 if (shouldReset) {
                     try { video.currentTime = videoStart; } catch (error) {}
                 }
-                startTogether();
+                if (active && audio.paused) {
+                    audio.preload = 'auto';
+                    syncAudioTime(true);
+                    audio.play().catch(() => {});
+                }
             };
             const onPause = () => {
                 if (coordinatingStart) return;
@@ -18148,7 +18152,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             };
             const onSeeked = () => {
                 syncAudioTime(false);
-                if (!video.paused) startTogether();
+                if (!video.paused && audio.paused) {
+                    audio.play().catch(() => {});
+                }
             };
             const onEnded = () => {
                 startRequest += 1;
