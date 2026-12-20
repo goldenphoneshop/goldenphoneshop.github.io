@@ -4899,7 +4899,7 @@
                         <div id="productVideoFilmstrip" class="relative h-12 min-w-0 flex-1 touch-none overflow-hidden rounded-lg border border-white/25 bg-black">
                             <div id="productVideoFrames" class="absolute inset-0 flex"></div>
                             <div id="productVideoTrimWindow" class="pointer-events-none absolute inset-y-0 border-x-4 border-white bg-white/10"></div>
-                            <div id="productVideoTrimPlayhead" class="pointer-events-none absolute bottom-0 top-0 w-px bg-white shadow-[0_0_0_1px_rgba(0,0,0,.6)]"></div>
+                            <button id="productVideoTrimPlayhead" type="button" class="absolute bottom-0 top-0 z-20 w-3 touch-none -translate-x-1/2 cursor-ew-resize border-0 bg-transparent" aria-label="Drag video playhead"><span class="absolute bottom-0 top-0 left-1/2 w-px bg-white shadow-[0_0_0_1px_rgba(0,0,0,.6)]"></span></button>
                             <button type="button" data-video-trim-handle="start" class="absolute inset-y-0 left-0 z-10 w-7 touch-none text-[10px] font-black text-black" aria-label="Video trim start"><span class="flex h-full items-center justify-center rounded-l bg-white">&lt;</span></button>
                             <button type="button" data-video-trim-handle="end" class="absolute inset-y-0 right-0 z-10 w-7 touch-none text-[10px] font-black text-black" aria-label="Video trim end"><span class="flex h-full items-center justify-center rounded-r bg-white">&gt;</span></button>
                         </div>
@@ -18220,7 +18220,13 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     musicVideoSync.delete(video);
                 }
             };
-            musicVideoSync.set(video, { destroy, audio, track, startTogether });
+            musicVideoSync.set(video, {
+                destroy,
+                audio,
+                track,
+                startTogether,
+                syncTime: syncAudioTime
+            });
             if (!video.paused) startTogether();
         }
 
@@ -24437,12 +24443,39 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         function bindProductVideoTrim(video) {
             const filmstrip = document.getElementById('productVideoFilmstrip');
             if (!filmstrip) return;
-            filmstrip.onclick = event => {
-                if (event.target.closest('[data-video-trim-handle]')) return;
+            const wasPlayingBeforeSeek = { value: false };
+            const seekToFilmstripPosition = (clientX, shouldPlay = false) => {
                 const rect = filmstrip.getBoundingClientRect();
-                video.currentTime = Math.max(0, Math.min(video.duration,
-                    (event.clientX - rect.left) / rect.width * video.duration));
+                if (!Number.isFinite(video.duration) || video.duration <= 0 || !rect.width) return;
+                const target = Math.max(0, Math.min(video.duration,
+                    (clientX - rect.left) / rect.width * video.duration));
+                video.currentTime = target;
                 updateProductVideoPlayhead(video);
+                musicVideoSync.get(video)?.syncTime?.(true);
+                if (shouldPlay && video.paused) {
+                    const track = currentEditorMusicTrack();
+                    if (track) playVideoWithMusic(video, track);
+                    else video.play().catch(() => {});
+                }
+            };
+            filmstrip.onpointerdown = event => {
+                if (event.target.closest('[data-video-trim-handle],#productVideoTrimPlayhead')) return;
+                event.preventDefault();
+                wasPlayingBeforeSeek.value = !video.paused;
+                filmstrip.setPointerCapture?.(event.pointerId);
+                seekToFilmstripPosition(event.clientX, false);
+            };
+            filmstrip.onpointermove = event => {
+                if (!filmstrip.hasPointerCapture?.(event.pointerId)) return;
+                seekToFilmstripPosition(event.clientX, false);
+            };
+            filmstrip.onpointerup = event => {
+                if (!filmstrip.hasPointerCapture?.(event.pointerId)) return;
+                seekToFilmstripPosition(event.clientX, wasPlayingBeforeSeek.value);
+                filmstrip.releasePointerCapture?.(event.pointerId);
+            };
+            filmstrip.onpointercancel = () => {
+                wasPlayingBeforeSeek.value = false;
             };
             if (video.dataset.trimBound !== 'true') {
                 video.dataset.trimBound = 'true';
@@ -24458,6 +24491,31 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     updateProductVideoPlayhead(video));
                 video.addEventListener('pause', () =>
                     updateProductVideoPlayhead(video));
+            }
+            const playhead = document.getElementById('productVideoTrimPlayhead');
+            if (playhead && playhead.dataset.seekBound !== 'true') {
+                playhead.dataset.seekBound = 'true';
+                let dragging = false;
+                playhead.onpointerdown = event => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    dragging = true;
+                    wasPlayingBeforeSeek.value = !video.paused;
+                    playhead.setPointerCapture?.(event.pointerId);
+                };
+                playhead.onpointermove = event => {
+                    if (!dragging) return;
+                    event.preventDefault();
+                    seekToFilmstripPosition(event.clientX, false);
+                };
+                playhead.onpointerup = event => {
+                    if (!dragging) return;
+                    event.preventDefault();
+                    dragging = false;
+                    seekToFilmstripPosition(event.clientX, wasPlayingBeforeSeek.value);
+                    playhead.releasePointerCapture?.(event.pointerId);
+                };
+                playhead.onpointercancel = () => { dragging = false; };
             }
             filmstrip.querySelectorAll('[data-video-trim-handle]').forEach(handle => {
                 handle.onpointerdown = event => {
@@ -24504,8 +24562,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const track = currentEditorMusicTrack();
             if (track) playVideoWithMusic(video, track);
             else {
-                video.currentTime = Math.max(0,
+                const trimStart = Math.max(0,
                     Number(editorVideoTrimState.videoStartSec) || 0);
+                if (video.currentTime < trimStart ||
+                    video.currentTime >= Number(editorVideoTrimState.videoEndSec || video.duration)) {
+                    video.currentTime = trimStart;
+                }
                 video.play().catch(() => {});
             }
         }
