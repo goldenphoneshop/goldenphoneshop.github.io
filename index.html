@@ -11460,6 +11460,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             let step = 0;
             let nextStepAt = 0;
             let master = null;
+            let volume = .72;
             const liveNodes = new Set();
             const second = 60 / (profile.bpm || 108) / 4;
 
@@ -11556,12 +11557,19 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             };
 
             return {
+                get volume() { return volume; },
+                set volume(value) {
+                    volume = Math.max(0, Math.min(1, Number(value) || 0));
+                    if (master && musicAudioContext) {
+                        master.gain.setValueAtTime(volume, musicAudioContext.currentTime);
+                    }
+                },
                 get paused() { return !active; },
                 async play() {
                     const context = await unlockMusicAudio();
                     if (active) return;
                     master = context.createGain();
-                    master.gain.value = 0.72;
+                    master.gain.value = volume;
                     master.connect(context.destination);
                     active = true;
                     nextStepAt = context.currentTime + 0.025;
@@ -18009,11 +18017,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             }
             audio.preload = 'auto';
             audio.volume = Math.max(0, Math.min(1,
-                Number(track.musicVolume) || .7
+                Number(track.musicVolume ?? .7)
             ));
             video.volume = Math.max(0, Math.min(1,
-                Number(track.originalMediaVolume) || 1
+                Number(track.originalMediaVolume ?? 1)
             ));
+            video.muted = video.volume === 0 || track.muteOriginalAudio === true;
             if (typeof audio.load === 'function') audio.load();
             const start = Math.max(0, Number(track.clipStartSec) || 0);
             const videoStart = Math.max(0, Number(track.videoStartSec) || 0);
@@ -25618,7 +25627,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 stickerY: Number(track.stickerY) || 50,
                 badgeStyle: track.badgeStyle || 'card',
                 sourceType: track.sourceType || 'url',
-                muteOriginalAudio: track.muteOriginalAudio === true
+                muteOriginalAudio: track.muteOriginalAudio === true,
+                musicVolume: Number(track.musicVolume ?? .7),
+                originalMediaVolume: Number(track.originalMediaVolume ?? 1)
             };
             const player = isSynthMusicUrl(track.url)
                 ? createSynthMusicPlayer(track.url.slice('synth:'.length))
