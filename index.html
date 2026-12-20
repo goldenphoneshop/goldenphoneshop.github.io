@@ -23616,23 +23616,26 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         showAuthError('Verify your email using the link we just sent, then sign in again.');
                         return;
                     }
-                    try {
-                        await reactivateFreshlySignedInDevice(credential.user);
-                    } catch (reactivationError) {
-                        await firebaseAuth.signOut();
-                        throw reactivationError;
-                    }
-                    freshDeviceSignInInProgress = false;
-                    await updateCurrentDeviceSession();
+                    closeAuthModal();
+                    showToast('You are signed in to Golden Eagle.', 'success');
+                    void reactivateFreshlySignedInDevice(credential.user)
+                        .then(async () => {
+                            freshDeviceSignInInProgress = false;
+                            await updateCurrentDeviceSession();
+                        })
+                        .catch(error => {
+                            freshDeviceSignInInProgress = false;
+                            console.warn('Signed-in device session could not be refreshed.', error);
+                            void checkCurrentDeviceRevocation();
+                        });
                 } finally {
                     allowUnverifiedEmailSession = false;
-                    freshDeviceSignInInProgress = false;
                 }
-
-                closeAuthModal();
-                showToast('You are signed in to Golden Eagle.', 'success');
+                document.getElementById('authPassword').value = '';
+                return;
             } catch (error) {
                 allowUnverifiedEmailSession = false;
+                freshDeviceSignInInProgress = false;
                 showAuthError(getAuthErrorMessage(error));
             } finally {
                 submitButton.disabled = false;
@@ -23724,22 +23727,23 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 } else if (!loadAccountProfile(user.uid)) {
                     saveAccountProfile(user.uid, { name: user.phoneNumber, role: 'Buyer' });
                 }
-                try {
-                    await reactivateFreshlySignedInDevice(user);
-                } catch (reactivationError) {
-                    await firebaseAuth.signOut();
-                    throw reactivationError;
-                }
-                freshDeviceSignInInProgress = false;
-                await updateCurrentDeviceSession();
                 phoneConfirmationResult = null;
                 pendingPhoneProfile = null;
                 closeAuthModal();
                 showToast('Your phone number is verified and you are signed in.', 'success');
+                void reactivateFreshlySignedInDevice(user)
+                    .then(async () => {
+                        freshDeviceSignInInProgress = false;
+                        await updateCurrentDeviceSession();
+                    })
+                    .catch(error => {
+                        freshDeviceSignInInProgress = false;
+                        console.warn('Signed-in phone session could not be refreshed.', error);
+                        void checkCurrentDeviceRevocation();
+                    });
             } catch (error) {
-                showAuthError(getAuthErrorMessage(error));
-            } finally {
                 freshDeviceSignInInProgress = false;
+                showAuthError(getAuthErrorMessage(error));
             }
         }
 
