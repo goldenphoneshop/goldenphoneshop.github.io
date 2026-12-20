@@ -4895,6 +4895,7 @@
                 <div id="productVideoTrimmer" class="absolute bottom-2 left-2 right-2 z-20 hidden rounded-2xl border border-white/15 bg-black/80 p-2 backdrop-blur">
                     <div class="flex items-center gap-2">
                         <button id="productVideoTrimPlay" type="button" onclick="toggleProductVideoPreview()" class="grid h-8 w-8 flex-shrink-0 place-items-center rounded-full bg-white text-xs text-black" aria-label="Play video with music"><i class="fa-solid fa-play"></i></button>
+                        <button id="productVideoMuteToggle" type="button" onclick="toggleProductVideoAudioMute()" class="grid h-8 w-8 flex-shrink-0 place-items-center rounded-full bg-black/70 text-xs text-white" aria-label="Unmute original media sound" aria-pressed="false"><i class="fa-solid fa-volume-xmark"></i></button>
                         <span id="productVideoTrimStart" class="w-9 text-right text-[9px] font-bold text-white">0:00</span>
                         <div id="productVideoFilmstrip" class="relative h-12 min-w-0 flex-1 touch-none overflow-hidden rounded-lg border border-white/25 bg-black">
                             <div id="productVideoFrames" class="absolute inset-0 flex"></div>
@@ -4964,7 +4965,7 @@
                     <button type="button" data-product-music-filter="Genre" onclick="setProductMusicFilter('Genre')" class="rounded-full bg-white/10 px-3 py-1.5 text-[10px] font-bold text-gray-300">Genre</button>
                     <button type="button" data-product-music-filter="Starred" onclick="setProductMusicFilter('Starred')" class="rounded-full bg-white/10 px-3 py-1.5 text-[10px] font-bold text-gray-300">Starred</button>
                 </div>
-                <label class="mt-3 flex items-center justify-between rounded-xl bg-black/25 px-3 py-2 text-xs text-gray-300">Mute Original Video Sound <input id="productPreviewMuteToggle" type="checkbox" onchange="syncProductPreviewMute(this.checked)" class="accent-gold"></label>
+                <label class="mt-3 hidden items-center justify-between rounded-xl bg-black/25 px-3 py-2 text-xs text-gray-300">Mute Original Video Sound <input id="productPreviewMuteToggle" type="checkbox" onchange="syncProductPreviewMute(this.checked)" class="accent-gold"></label>
                 <div id="productPreviewMusicRows" class="mt-3 max-h-[52vh] space-y-4 overflow-y-auto pb-3"></div>
             </div>
         </section>
@@ -24302,6 +24303,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             preview.classList.remove('hidden');
             preview.classList.add('flex');
             document.getElementById('productMediaSheet').classList.add('hidden');
+            syncProductVideoMuteButton();
         }
 
         document.addEventListener('keydown', event => {
@@ -25507,12 +25509,32 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 if (muteInput) muteInput.checked = muted;
                 const video = document.querySelector('#productMediaPreviewStage video');
                 if (video) video.muted = muted;
+                syncProductVideoMuteButton();
                 return;
             }
             const checkbox = document.querySelector('#productMusicPicker [data-music-mute]');
             if (checkbox) checkbox.checked = muted;
             const video = document.querySelector('#productMediaPreviewStage video');
             if (video) video.muted = muted;
+            syncProductVideoMuteButton();
+        }
+
+        function syncProductVideoMuteButton() {
+            const video = getActiveEditorVideo();
+            const button = document.getElementById('productVideoMuteToggle');
+            if (!button) return;
+            const muted = video?.muted !== false;
+            button.innerHTML = `<i class="fa-solid ${muted ? 'fa-volume-xmark' : 'fa-volume-high'}"></i>`;
+            button.setAttribute('aria-label', muted
+                ? 'Unmute original media sound'
+                : 'Mute original media sound');
+            button.setAttribute('aria-pressed', String(!muted));
+        }
+
+        function toggleProductVideoAudioMute() {
+            const video = getActiveEditorVideo();
+            if (!video) return;
+            syncProductPreviewMute(!video.muted);
         }
 
         function setProductMusicFilter(filter) {
