@@ -984,6 +984,38 @@
             align-items: center;
             gap: .4rem;
         }
+        #publishedPostGallery > [data-close-post-gallery] {
+            position: fixed;
+            top: 12px;
+            right: auto;
+            left: 12px;
+            z-index: 10000;
+        }
+        #publishedPostGallery [data-post-gallery-slide] {
+            height: 100dvh;
+            width: 100%;
+            scroll-snap-align: start;
+            flex-shrink: 0;
+        }
+        #publishedPostGallery [data-post-gallery-slide] > div:first-child {
+            padding-bottom: 3.75rem;
+        }
+        #publishedPostGallery [data-post-gallery-slide] video,
+        #publishedPostGallery [data-post-gallery-slide] img {
+            width: 100%;
+            max-width: 100%;
+            object-fit: contain;
+        }
+        #publishedPostGallery [data-post-gallery-slide] .community-post-viewer-controls {
+            position: absolute;
+            right: 0;
+            bottom: 0;
+            left: 0;
+            z-index: 8;
+            border-top-color: rgba(255,255,255,.12);
+            background: linear-gradient(to top, rgba(0,0,0,.9), rgba(0,0,0,.45), transparent);
+            padding-bottom: calc(.55rem + env(safe-area-inset-bottom));
+        }
         .community-post-viewer-controls {
             display: flex;
             width: 100%;
@@ -10712,7 +10744,6 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.getElementById('publishedPostGallery')?.remove();
             const postId = isCommunityPost ? String(key).slice('community:'.length) : '';
             const feedScrollY = window.scrollY;
-            const previousBodyOverflow = document.body.style.overflow;
             const previousHtmlOverflow = document.documentElement.style.overflow;
             const postCard = postId
                 ? document.querySelector(`[data-community-post-id="${CSS.escape(postId)}"]`)
@@ -10732,11 +10763,36 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 commentPlaceholder = document.createComment(`community-post-comments:${postId}`);
                 commentPanel.parentNode.insertBefore(commentPlaceholder, commentPanel);
             }
-            let activeIndex = Math.max(0, Math.min(Number(startIndex) || 0, items.length - 1));
+            const viewerSlides = [...publishedPostMediaRegistry.entries()]
+                .filter(([registryKey, registryItems]) =>
+                    String(registryKey).startsWith('community:') &&
+                    Array.isArray(registryItems) &&
+                    registryItems.length
+                )
+                .flatMap(([registryKey, registryItems]) =>
+                    registryItems.map((registryItem, itemIndex) => ({
+                        ...registryItem,
+                        key: registryKey,
+                        itemIndex
+                    }))
+                );
+            const requestedIndex = Math.max(0, Math.min(Number(startIndex) || 0, items.length - 1));
+            let activeIndex = viewerSlides.findIndex(slide =>
+                slide.key === key && slide.itemIndex === requestedIndex);
+            if (activeIndex < 0) activeIndex = 0;
             const modal = document.createElement('div');
             modal.id = 'publishedPostGallery';
-            modal.className = 'fixed inset-0 z-[10080] h-[100dvh] w-screen overflow-y-auto overscroll-contain bg-black';
-            modal.innerHTML = `<button type="button" data-close-post-gallery class="fixed right-3 top-[max(.75rem,env(safe-area-inset-top))] z-20 grid h-11 w-11 place-items-center rounded-full border border-white/20 bg-black/70 text-2xl text-white shadow-xl backdrop-blur" aria-label="Close Community Post viewer"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button><div data-post-gallery-media class="relative flex min-h-[72dvh] w-screen flex-col bg-black"><button type="button" data-post-gallery-prev class="absolute left-2 top-1/3 z-10 grid h-11 w-10 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-white" aria-label="Previous media"><i class="fa-solid fa-chevron-left"></i></button><div data-post-gallery-stage class="relative flex min-h-[60dvh] w-full flex-1 items-center justify-center"></div><div data-post-gallery-controls class="community-post-viewer-controls hidden"></div><button type="button" data-post-gallery-next class="absolute right-2 top-1/3 z-10 grid h-11 w-10 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-white" aria-label="Next media"><i class="fa-solid fa-chevron-right"></i></button><span data-post-gallery-count class="absolute bottom-[4.25rem] rounded-full bg-black/65 px-3 py-1 text-xs text-white"></span></div><div data-post-gallery-comments class="w-full border-t border-white/10 bg-darkCard px-3 pb-[max(2rem,env(safe-area-inset-bottom))] pt-4 sm:px-6"></div>`;
+            modal.className = 'fixed bg-black';
+            Object.assign(modal.style, {
+                position: 'fixed',
+                inset: '0',
+                width: '100vw',
+                height: '100dvh',
+                zIndex: '9999',
+                background: '#000000',
+                overflow: 'hidden'
+            });
+            modal.innerHTML = `<button type="button" data-close-post-gallery class="fixed right-3 top-[max(.75rem,env(safe-area-inset-top))] z-20 grid h-11 w-11 place-items-center rounded-full border border-white/20 bg-black/70 text-2xl text-white shadow-xl backdrop-blur" aria-label="Close Community Post viewer"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button><div data-post-gallery-track class="h-[100dvh] w-full overflow-y-auto overscroll-contain bg-black" style="scroll-snap-type:y mandatory"></div><div data-post-gallery-comments class="absolute inset-x-0 bottom-0 z-20 max-h-[30dvh] overflow-y-auto border-t border-white/10 bg-darkCard px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:px-6"></div>`;
             document.body.appendChild(modal);
             modal.tabIndex = -1;
             modal.style.scrollBehavior = 'smooth';
@@ -10744,11 +10800,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             document.documentElement.style.overflow = 'hidden';
             document.querySelectorAll('#communityPostGrid video[data-community-post-video]')
                 .forEach(video => video.pause());
-            const stage = modal.querySelector('[data-post-gallery-stage]');
-            const controls = modal.querySelector('[data-post-gallery-controls]');
-            ['click', 'pointerdown', 'pointerup', 'touchstart', 'touchend'].forEach(type =>
-                controls.addEventListener(type, event => event.stopPropagation(), { passive: true })
-            );
+            const track = modal.querySelector('[data-post-gallery-track]');
+            track.style.height = '100dvh';
+            track.style.overflowY = 'auto';
+            track.style.scrollSnapType = 'y mandatory';
             const viewerComments = modal.querySelector('[data-post-gallery-comments]');
             if (commentPanel && viewerComments) {
                 commentPanel.classList.remove('hidden');
@@ -10770,113 +10825,114 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 }
             }
             const render = () => {
-                const item = items[activeIndex];
-                stage.replaceChildren();
-                controls.replaceChildren();
-                controls.classList.add('hidden');
-                const media = document.createElement(item.type === 'video' ? 'video' : 'img');
-                let progress = null;
-                let tools = null;
-                let playButton = null;
-                media.src = item.url;
-                media.className = 'max-h-[72dvh] max-w-full object-contain';
-                if (media.tagName === 'VIDEO') {
-                    media.controls = false;
-                    media.autoplay = true;
-                    media.muted = false;
-                    media.playsInline = true;
-                    media.preload = 'auto';
-                    const startFromBeginning = () => {
-                        media.currentTime = 0;
-                        media.play().catch(() => {});
-                    };
-                    if (media.readyState >= 1) startFromBeginning();
-                    else media.addEventListener('loadedmetadata', startFromBeginning, { once: true });
-                    progress = document.createElement('div');
-                    progress.className = 'community-post-video-progress';
-                    progress.dataset.communityPostViewerProgress = '';
-                    progress.innerHTML = '<input type="range" min="0" max="1000" step="1" value="0" aria-label="Seek Community Post video">';
-                    bindCommunityPostVideoProgress(media, progress.querySelector('input'));
-                    tools = document.createElement('div');
-                    tools.className = 'community-post-viewer-tools';
-                    playButton = document.createElement('button');
-                    playButton.type = 'button';
-                    playButton.className = 'community-post-viewer-tool';
-                    playButton.dataset.postViewerPlay = '';
-                    playButton.setAttribute('aria-label', 'Pause Community Post video');
-                    playButton.innerHTML = '<i class="fa-solid fa-pause"></i>';
-                    playButton.onclick = event => {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        if (media.paused) media.play().catch(() => {});
-                        else media.pause();
-                    };
-                    media.addEventListener('play', () => {
-                        playButton.innerHTML = '<i class="fa-solid fa-pause"></i>';
-                        playButton.setAttribute('aria-label', 'Pause Community Post video');
-                    });
-                    media.addEventListener('pause', () => {
-                        playButton.innerHTML = '<i class="fa-solid fa-play"></i>';
+                track.replaceChildren();
+                viewerSlides.forEach((item, slideIndex) => {
+                    const slide = document.createElement('section');
+                    slide.className = 'relative flex w-full flex-col bg-black';
+                    slide.dataset.postGallerySlide = String(slideIndex);
+                    slide.style.height = '100dvh';
+                    slide.style.width = '100%';
+                    slide.style.scrollSnapAlign = 'start';
+                    slide.style.flexShrink = '0';
+                    const stage = document.createElement('div');
+                    stage.className = 'relative flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden bg-black';
+                    const controls = document.createElement('div');
+                    controls.className = 'community-post-viewer-controls hidden';
+                    ['click', 'pointerdown', 'pointerup', 'touchstart', 'touchend'].forEach(type =>
+                        controls.addEventListener(type, event =>
+                            event.stopPropagation(), { passive: true })
+                    );
+                    const media = document.createElement(
+                        item.type === 'video' ? 'video' : 'img'
+                    );
+                    media.src = item.url;
+                    media.className = 'max-h-full max-w-full object-contain';
+                    if (media.tagName === 'VIDEO') {
+                        media.controls = false;
+                        media.autoplay = false;
+                        media.muted = false;
+                        media.playsInline = true;
+                        media.preload = 'metadata';
+                        const progress = document.createElement('div');
+                        progress.className = 'community-post-video-progress';
+                        progress.innerHTML = '<input type="range" min="0" max="1000" step="1" value="0" aria-label="Seek Community Post video">';
+                        bindCommunityPostVideoProgress(media, progress.querySelector('input'));
+                        const playButton = document.createElement('button');
+                        playButton.type = 'button';
+                        playButton.className = 'community-post-viewer-tool';
                         playButton.setAttribute('aria-label', 'Play Community Post video');
-                    });
-                    tools.innerHTML = '<button type="button" class="community-post-viewer-tool" data-post-viewer-speaker aria-label="Mute Community Post video"><i class="fa-solid fa-volume-high"></i></button><button type="button" class="community-post-viewer-tool" data-post-viewer-fullscreen aria-label="Open video fullscreen"><i class="fa-solid fa-expand"></i></button>';
-                    tools.prepend(playButton);
-                    const speaker = tools.querySelector('[data-post-viewer-speaker]');
-                    speaker.onclick = event => {
-                        event.stopPropagation();
-                        media.muted = !media.muted;
-                        speaker.innerHTML = `<i class="fa-solid ${media.muted ? 'fa-volume-xmark' : 'fa-volume-high'}"></i>`;
-                        speaker.setAttribute('aria-label', media.muted
-                            ? 'Unmute Community Post video'
-                            : 'Mute Community Post video');
-                        if (!media.muted) media.play().catch(() => {});
-                    };
-                    tools.querySelector('[data-post-viewer-fullscreen]').onclick = event => {
-                        event.stopPropagation();
-                        const request = document.fullscreenElement
-                            ? document.exitFullscreen?.()
-                            : stage.requestFullscreen?.();
-                        request?.catch?.(() => {});
-                    };
-                    const watchAgain = document.createElement('button');
-                    watchAgain.type = 'button';
-                    watchAgain.className = 'community-post-watch-again';
-                    watchAgain.textContent = '↻ Watch again';
-                    watchAgain.dataset.communityPostWatchAgain = '';
-                    watchAgain.onclick = event => {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        watchAgain.classList.remove('is-visible');
-                        media.currentTime = 0;
-                        media.play().catch(() => {});
-                    };
-                    media.addEventListener('ended', () =>
-                        watchAgain.classList.add('is-visible'));
-                    media.addEventListener('play', () =>
-                        watchAgain.classList.remove('is-visible'));
-                    media.addEventListener('seeking', () =>
-                        watchAgain.classList.remove('is-visible'));
-                    stage.appendChild(watchAgain);
-                } else media.alt = `Post media ${activeIndex + 1}`;
-                stage.appendChild(media);
-                if (media.tagName === 'VIDEO') {
-                    controls.classList.remove('hidden');
-                    controls.appendChild(playButton);
-                    controls.appendChild(progress);
-                    controls.appendChild(tools);
-                    const loader = document.createElement('span');
-                    loader.className = 'community-post-video-loader';
-                    loader.dataset.communityPostVideoLoader = '';
-                    stage.appendChild(loader);
-                    bindCommunityPostVideoLoader(media, loader);
-                    if (media.currentTime !== 0) media.currentTime = 0;
-                    media.play().catch(() => {});
-                }
-                modal.querySelector('[data-post-gallery-count]').textContent =
-                    `${activeIndex + 1} / ${items.length}`;
+                        playButton.innerHTML = '<i class="fa-solid fa-play"></i>';
+                        playButton.onclick = event => {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            if (media.paused) media.play().catch(() => {});
+                            else media.pause();
+                        };
+                        media.addEventListener('play', () => {
+                            playButton.innerHTML = '<i class="fa-solid fa-pause"></i>';
+                            playButton.setAttribute('aria-label', 'Pause Community Post video');
+                        });
+                        media.addEventListener('pause', () => {
+                            playButton.innerHTML = '<i class="fa-solid fa-play"></i>';
+                            playButton.setAttribute('aria-label', 'Play Community Post video');
+                        });
+                        const tools = document.createElement('div');
+                        tools.className = 'community-post-viewer-tools';
+                        tools.innerHTML = '<button type="button" class="community-post-viewer-tool" data-post-viewer-speaker aria-label="Mute Community Post video"><i class="fa-solid fa-volume-high"></i></button><button type="button" class="community-post-viewer-tool" data-post-viewer-fullscreen aria-label="Open video fullscreen"><i class="fa-solid fa-expand"></i></button>';
+                        tools.prepend(playButton);
+                        const speaker = tools.querySelector('[data-post-viewer-speaker]');
+                        speaker.onclick = event => {
+                            event.stopPropagation();
+                            media.muted = !media.muted;
+                            speaker.innerHTML = `<i class="fa-solid ${media.muted ? 'fa-volume-xmark' : 'fa-volume-high'}"></i>`;
+                            speaker.setAttribute('aria-label', media.muted
+                                ? 'Unmute Community Post video'
+                                : 'Mute Community Post video');
+                            if (!media.muted) media.play().catch(() => {});
+                        };
+                        tools.querySelector('[data-post-viewer-fullscreen]').onclick = event => {
+                            event.stopPropagation();
+                            const request = document.fullscreenElement
+                                ? document.exitFullscreen?.()
+                                : stage.requestFullscreen?.();
+                            request?.catch?.(() => {});
+                        };
+                        const watchAgain = document.createElement('button');
+                        watchAgain.type = 'button';
+                        watchAgain.className = 'community-post-watch-again';
+                        watchAgain.textContent = '↻ Watch again';
+                        watchAgain.onclick = event => {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            watchAgain.classList.remove('is-visible');
+                            media.currentTime = 0;
+                            media.play().catch(() => {});
+                        };
+                        media.addEventListener('ended', () =>
+                            watchAgain.classList.add('is-visible'));
+                        media.addEventListener('play', () =>
+                            watchAgain.classList.remove('is-visible'));
+                        media.addEventListener('seeking', () =>
+                            watchAgain.classList.remove('is-visible'));
+                        const loader = document.createElement('span');
+                        loader.className = 'community-post-video-loader';
+                        loader.dataset.communityPostVideoLoader = '';
+                        bindCommunityPostVideoLoader(media, loader);
+                        controls.classList.remove('hidden');
+                        controls.append(progress, tools);
+                        stage.append(watchAgain, media, loader);
+                    } else {
+                        media.alt = `Post media ${item.itemIndex + 1}`;
+                        stage.appendChild(media);
+                    }
+                    slide.append(stage, controls);
+                    track.appendChild(slide);
+                });
             };
+            let slideObserver = null;
             const close = () => {
-                modal.querySelector('video')?.pause();
+                slideObserver?.disconnect();
+                modal.querySelectorAll('video').forEach(video => video.pause());
                 if (commentPanel) {
                     const currentCard = document.querySelector(
                         `[data-community-post-id="${CSS.escape(postId)}"]`
@@ -10894,7 +10950,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     commentPanel.className = originalCommentPanelClass;
                 }
                 modal.remove();
-                document.body.style.overflow = previousBodyOverflow;
+                document.body.style.overflow = '';
                 document.documentElement.style.overflow = previousHtmlOverflow;
                 window.scrollTo(0, feedScrollY);
                 requestAnimationFrame(() => window.scrollTo(0, feedScrollY));
@@ -10906,30 +10962,6 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 }
             };
             modal.querySelector('[data-close-post-gallery]').onclick = close;
-            modal.querySelector('[data-post-gallery-prev]').onclick = () => {
-                activeIndex = (activeIndex - 1 + items.length) % items.length;
-                render();
-            };
-            modal.querySelector('[data-post-gallery-next]').onclick = () => {
-                activeIndex = (activeIndex + 1) % items.length;
-                render();
-            };
-            let swipeStartX = null;
-            modal.addEventListener('pointerdown', event => {
-                if (event.target.closest('button,video')) return;
-                swipeStartX = event.clientX;
-            });
-            modal.addEventListener('pointerup', event => {
-                if (swipeStartX === null) return;
-                const delta = event.clientX - swipeStartX;
-                swipeStartX = null;
-                if (Math.abs(delta) < 45) return;
-                activeIndex = delta < 0
-                    ? (activeIndex + 1) % items.length
-                    : (activeIndex - 1 + items.length) % items.length;
-                render();
-            });
-            modal.addEventListener('pointercancel', () => { swipeStartX = null; });
             modal.onclick = event => {
                 if (event.target === modal) close();
             };
@@ -10937,7 +10969,33 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 if (event.key === 'Escape') close();
             });
             render();
-            modal.scrollTop = 0;
+            track.scrollTop = activeIndex * track.clientHeight;
+            slideObserver = new IntersectionObserver(entries => {
+                entries.forEach(entry => {
+                    const slideIndex = Number(entry.target.dataset.postGallerySlide);
+                    const video = entry.target.querySelector('video');
+                    if (entry.isIntersecting && entry.intersectionRatio >= .6) {
+                        activeIndex = slideIndex;
+                        track.querySelectorAll('video').forEach(other => {
+                            if (other !== video) other.pause();
+                        });
+                        video?.play().catch(() => {});
+                    } else {
+                        video?.pause();
+                    }
+                });
+            }, {
+                root: track,
+                threshold: [.6]
+            });
+            track.querySelectorAll('[data-post-gallery-slide]')
+                .forEach(slide => slideObserver.observe(slide));
+            requestAnimationFrame(() => {
+                const selectedSlide = track.querySelector(
+                    `[data-post-gallery-slide="${activeIndex}"]`
+                );
+                selectedSlide?.scrollIntoView({ block: 'start' });
+            });
             modal.focus({ preventScroll: true });
         }
 
