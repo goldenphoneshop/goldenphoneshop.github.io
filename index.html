@@ -11612,8 +11612,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             });
             document.querySelectorAll('#productMediaPreviewStage video,#postEditorStage video')
                 .forEach(video => {
-                    musicVideoSync.get(video)?.destroy?.();
+                    const sync = musicVideoSync.get(video);
+                    sync?.destroy?.();
+                    musicVideoSync.delete(video);
                     video.pause();
+                    if (Number.isFinite(video.currentTime)) video.currentTime = 0;
                 });
             document.getElementById('productMusicUploadPreview')?.classList.add('hidden');
             const uploadInput = document.getElementById('productMusicUploadInput');
@@ -11639,11 +11642,22 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             postEditorAttachedAudio = null;
         }
 
+        function stopActiveEditorMediaSync() {
+            const video = getActiveEditorVideo();
+            if (!video) return;
+            const sync = musicVideoSync.get(video);
+            sync?.destroy?.();
+            musicVideoSync.delete(video);
+            video.pause();
+        }
+
         function playPostEditorAttachedTrack() {
             startEditorMusicPreview(postEditorMusicTrack);
         }
 
         function selectPostEditorTrack(index) {
+            stopActiveEditorMediaSync();
+            stopProductMusicPreview();
             postEditorMusicTrack = {
                 ...CURATED_MUSIC_TRACKS[index],
                 sourceType: 'curated',
@@ -17991,8 +18005,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const hasVideoEnd = Number.isFinite(videoEnd) && videoEnd > videoStart;
             let starting = false;
             let active = true;
+            let destroyed = false;
             let startRequest = 0;
             let coordinatingStart = false;
+            let lastDriftCorrectionAt = 0;
             const isCurrentReelBinding = () => !options.reels || reelsViewerIsActive(
                 reelsViewerState,
                 options.reelId
@@ -18042,8 +18058,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 const target = Number.isFinite(duration) && duration > 0
                     ? start + (Math.max(0, expected - start) % duration)
                     : expected;
-                if (force || Math.abs(audio.currentTime - target) > 0.25) {
+                const now = Date.now();
+                if (force ||
+                    (Math.abs(audio.currentTime - target) > 1 &&
+                        now - lastDriftCorrectionAt >= 3000)) {
                     try { audio.currentTime = target; } catch (error) {}
+                    lastDriftCorrectionAt = now;
                 }
             };
             const startTogether = async () => {
@@ -18124,10 +18144,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             };
             const onSeeking = () => {
                 audio.pause();
-                syncAudioTime(true);
+                syncAudioTime(false);
             };
             const onSeeked = () => {
-                syncAudioTime(true);
+                syncAudioTime(false);
                 if (!video.paused) startTogether();
             };
             const onEnded = () => {
@@ -18158,9 +18178,15 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 syncAudioTime(true);
                 audio.play().catch(() => {});
             };
+            const onAudioPlaying = () => {
+                lastDriftCorrectionAt = Date.now();
+            };
             audio.addEventListener?.('timeupdate', loop);
             audio.addEventListener?.('ended', onAudioEnded);
+            audio.addEventListener?.('playing', onAudioPlaying);
             const destroy = () => {
+                if (destroyed) return;
+                destroyed = true;
                 startRequest += 1;
                 active = false;
                 starting = false;
@@ -18168,13 +18194,25 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 audio.pause();
                 audio.removeEventListener?.('timeupdate', loop);
                 audio.removeEventListener?.('ended', onAudioEnded);
+                audio.removeEventListener?.('playing', onAudioPlaying);
                 video.removeEventListener('play', onPlay);
                 video.removeEventListener('pause', onPause);
                 video.removeEventListener('ended', onEnded);
                 video.removeEventListener('seeking', onSeeking);
                 video.removeEventListener('seeked', onSeeked);
                 video.removeEventListener('timeupdate', onTimeUpdate);
-                if (!options.reels || audio !== window.__geReelsAudio) audio = null;
+                if (!options.reels || audio !== window.__geReelsAudio) {
+                    audio.pause?.();
+                    if (audio.currentTime !== undefined) {
+                        try { audio.currentTime = 0; } catch (error) {}
+                    }
+                    audio.removeAttribute?.('src');
+                    audio.load?.();
+                    audio = null;
+                }
+                if (musicVideoSync.get(video)?.destroy === destroy) {
+                    musicVideoSync.delete(video);
+                }
             };
             musicVideoSync.set(video, { destroy, audio, track, startTogether });
             if (!video.paused) startTogether();
@@ -24732,6 +24770,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         function attachDeviceAudioToPost(event) {
             const selectedFile = event.target.files?.[0];
             if (!selectedFile) return;
+            stopActiveEditorMediaSync();
+            stopProductMusicPreview();
             const originalExtension = String(selectedFile.name.split('.').pop() || '').toLowerCase();
             const audioExtensions = new Set(['mp3', 'm4a', 'wav', 'aac', 'ogg']);
             const videoExtensions = new Set(['mp4', 'mov', 'm4v']);
@@ -24994,6 +25034,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function removeMusicFromCropper() {
+            stopActiveEditorMediaSync();
             closeMusicCropper();
             clearDeviceAudioPreview();
             postEditorMusicTrack = null;
@@ -25210,10 +25251,84 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             stopMusicPlayer(previewMusicAudio);
             previewMusicAudio = null;
             if (previewMusicButton) {
-                previewMusicButton.innerHTML = '<i class="fa-solid fa-play"></i>';
+                previewMusicButton.innerHTML = previewMusicButton.dataset.defaultMarkup ||
+                    '<i class="fa-solid fa-play"></i>';
+                delete previewMusicButton.dataset.loading;
+                previewMusicButton.removeAttribute('aria-busy');
                 previewMusicButton = null;
             }
             updateEditorMusicChip();
+        }
+
+        function setProductMusicPreviewLoading(button, loading) {
+            if (!button) return;
+            button.dataset.loading = String(Boolean(loading));
+            button.setAttribute('aria-busy', String(Boolean(loading)));
+            if (loading) {
+                if (!button.dataset.defaultMarkup) button.dataset.defaultMarkup =
+                    button.innerHTML;
+                button.innerHTML =
+                    '<span class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/35 border-t-white" aria-label="Loading preview"></span>';
+            } else if (button === previewMusicButton && previewMusicAudio &&
+                !previewMusicAudio.paused) {
+                button.innerHTML = '<i class="fa-solid fa-pause relative"></i>';
+            } else {
+                button.innerHTML = button.dataset.defaultMarkup ||
+                    '<i class="fa-solid fa-play"></i>';
+            }
+        }
+
+        function playProductMusicListPreview(player, button) {
+            stopProductMusicPreview();
+            previewMusicAudio = player;
+            previewMusicButton = button;
+            setProductMusicPreviewLoading(button, true);
+            if (player.preload !== undefined) player.preload = 'metadata';
+            const startWhenReady = () => {
+                if (previewMusicAudio !== player || previewMusicButton !== button) return;
+                player.play().then(() => {
+                    if (previewMusicAudio !== player || previewMusicButton !== button) return;
+                    setProductMusicPreviewLoading(button, false);
+                }).catch(() => {
+                    if (previewMusicAudio !== player || previewMusicButton !== button) return;
+                    setProductMusicPreviewLoading(button, false);
+                    showToast('This preview could not play. Please tap again or choose another song.', 'error');
+                });
+            };
+            ['playing', 'canplay'].forEach(eventName =>
+                player.addEventListener(eventName, () => {
+                    if (previewMusicAudio === player &&
+                        previewMusicButton === button) {
+                        setProductMusicPreviewLoading(button, false);
+                    }
+                }, { once: true }));
+            ['waiting', 'stalled', 'loadstart'].forEach(eventName =>
+                player.addEventListener(eventName, () => {
+                    if (previewMusicAudio === player &&
+                        previewMusicButton === button) {
+                        setProductMusicPreviewLoading(button, true);
+                    }
+                }));
+            player.addEventListener('error', () => {
+                if (previewMusicAudio === player && previewMusicButton === button) {
+                    stopProductMusicPreview();
+                }
+            }, { once: true });
+            player.addEventListener('ended', () => {
+                if (previewMusicAudio === player && previewMusicButton === button) {
+                    stopProductMusicPreview();
+                }
+            }, { once: true });
+            if (player instanceof HTMLMediaElement) {
+                if (player.readyState >= 1) startWhenReady();
+                else {
+                    player.addEventListener('loadedmetadata', startWhenReady, { once: true });
+                    player.addEventListener('canplay', startWhenReady, { once: true });
+                    player.load();
+                }
+            } else {
+                startWhenReady();
+            }
         }
 
         function updateEditorMusicChip() {
@@ -25356,28 +25471,20 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (!track) return;
             if (previewMusicAudio && previewMusicButton === button && !previewMusicAudio.paused) {
                 previewMusicAudio.pause();
-                button.innerHTML = '<i class="fa-solid fa-play"></i>';
+                setProductMusicPreviewLoading(button, false);
                 return;
             }
-            stopProductMusicPreview();
             const player = isSynthMusicUrl(track.url)
                 ? createSynthMusicPlayer(track.url.slice('synth:'.length))
                 : Object.assign(new Audio(track.url), { loop: true });
-            previewMusicAudio = player;
-            previewMusicButton = button;
-            button.innerHTML = '<i class="fa-solid fa-pause"></i>';
-            player.play().catch(() => {
-                showToast('Track preview could not play. Tap again to retry.', 'error');
-                stopProductMusicPreview();
-            });
-            player.addEventListener?.('ended', () => {
-                stopProductMusicPreview();
-            }, { once: true });
+            playProductMusicListPreview(player, button);
         }
 
         function selectProductTrack(index) {
             const track = CURATED_MUSIC_TRACKS[index];
             if (!track) return;
+            stopActiveEditorMediaSync();
+            stopProductMusicPreview();
             if (postEditorKind && postEditorKind !== 'product') {
                 selectPostEditorTrack(index);
                 closeProductPreviewMusic();
@@ -25405,20 +25512,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 button.innerHTML = '<i class="fa-solid fa-play"></i>';
                 return;
             }
-            stopProductMusicPreview();
             const audio = new Audio(track.previewUrl);
-            audio.preload = 'auto';
-            previewMusicAudio = audio;
-            previewMusicButton = button;
-            button.innerHTML = '<i class="fa-solid fa-pause"></i>';
-            audio.addEventListener('ended', stopProductMusicPreview, { once: true });
+            audio.preload = 'metadata';
             audio.addEventListener('timeupdate', () => {
                 if (audio.currentTime >= 30) stopProductMusicPreview();
             });
-            audio.play().catch(() => {
-                showToast('This preview could not play. Please try another song.', 'error');
-                stopProductMusicPreview();
-            });
+            playProductMusicListPreview(audio, button);
         }
 
         function selectProductSearchTrack(trackId) {
@@ -25427,6 +25526,8 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 showToast('This preview is unavailable. Choose another song.', 'error');
                 return;
             }
+            stopActiveEditorMediaSync();
+            stopProductMusicPreview();
             const pickerId = postEditorKind && postEditorKind !== 'product'
                 ? postEditorMusicPickerId()
                 : 'productMusicPicker';
