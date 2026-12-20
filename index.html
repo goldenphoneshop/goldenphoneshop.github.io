@@ -8341,6 +8341,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         function openCommunityPostsPage() {
             stopAllEditorMusic();
+            resetCommunityPostAudio();
             if (!currentUser) {
                 toggleSideMenu(false);
                 showMarketplacePage();
@@ -11461,6 +11462,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             let nextStepAt = 0;
             let master = null;
             let volume = .72;
+            let muted = false;
             const liveNodes = new Set();
             const second = 60 / (profile.bpm || 108) / 4;
 
@@ -11561,7 +11563,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 set volume(value) {
                     volume = Math.max(0, Math.min(1, Number(value) || 0));
                     if (master && musicAudioContext) {
-                        master.gain.setValueAtTime(volume, musicAudioContext.currentTime);
+                        master.gain.setValueAtTime(muted ? 0 : volume, musicAudioContext.currentTime);
+                    }
+                },
+                get muted() { return muted; },
+                set muted(value) {
+                    muted = value === true;
+                    if (master && musicAudioContext) {
+                        master.gain.setValueAtTime(muted ? 0 : volume, musicAudioContext.currentTime);
                     }
                 },
                 get paused() { return !active; },
@@ -11569,7 +11578,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     const context = await unlockMusicAudio();
                     if (active) return;
                     master = context.createGain();
-                    master.gain.value = volume;
+                    master.gain.value = muted ? 0 : volume;
                     master.connect(context.destination);
                     active = true;
                     nextStepAt = context.currentTime + 0.025;
@@ -15409,7 +15418,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     `[data-community-post-id="${CSS.escape(post.id)}"]`
                 );
                 card?.querySelectorAll('video').forEach(video =>
-                    bindVideoMusicSync(video, post.musicTrack));
+                    bindVideoMusicSync(video, post.musicTrack, { communityPost: true }));
             });
             posts.forEach(post => {
                 subscribeToCommunityPostLikes(post.id);
@@ -18022,7 +18031,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             video.volume = Math.max(0, Math.min(1,
                 Number(track.originalMediaVolume ?? 1)
             ));
-            video.muted = video.volume === 0 || track.muteOriginalAudio === true;
+            if (options.communityPost) {
+                video.muted = true;
+                audio.muted = true;
+            } else {
+                video.muted = video.volume === 0 || track.muteOriginalAudio === true;
+            }
             if (typeof audio.load === 'function') audio.load();
             const start = Math.max(0, Number(track.clipStartSec) || 0);
             const videoStart = Math.max(0, Number(track.videoStartSec) || 0);
@@ -18200,12 +18214,16 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     onEnded();
                 }
             };
+            const onVolumeChange = () => {
+                if (options.communityPost && audio) audio.muted = video.muted;
+            };
             video.addEventListener('play', onPlay);
             video.addEventListener('pause', onPause);
             video.addEventListener('ended', onEnded);
             video.addEventListener('seeking', onSeeking);
             video.addEventListener('seeked', onSeeked);
             video.addEventListener('timeupdate', onTimeUpdate);
+            if (options.communityPost) video.addEventListener('volumechange', onVolumeChange);
             const onAudioEnded = () => {
                 if (!active || video.paused || video.ended || !isCurrentReelBinding()) return;
                 syncAudioTime(true);
@@ -18234,6 +18252,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 video.removeEventListener('seeking', onSeeking);
                 video.removeEventListener('seeked', onSeeked);
                 video.removeEventListener('timeupdate', onTimeUpdate);
+                video.removeEventListener('volumechange', onVolumeChange);
                 if (!options.reels || audio !== window.__geReelsAudio) {
                     audio.pause?.();
                     if (audio.currentTime !== undefined) {
