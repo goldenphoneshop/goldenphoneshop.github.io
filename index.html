@@ -991,11 +991,27 @@
             left: 12px;
             z-index: 10000;
         }
+        #publishedPostGallery > [data-post-gallery-comments] {
+            display: none;
+        }
+        #publishedPostGallery > [data-post-gallery-track] {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100dvh;
+            overflow-y: auto;
+            scroll-snap-type: y mandatory;
+            background: #000000;
+        }
         #publishedPostGallery [data-post-gallery-slide] {
             height: 100dvh;
-            width: 100%;
+            width: 100vw;
+            position: relative;
             scroll-snap-align: start;
+            scroll-snap-stop: always;
             flex-shrink: 0;
+            overflow: hidden;
+            background: #000000;
         }
         #publishedPostGallery [data-post-gallery-slide] > div:first-child {
             padding-bottom: 3.75rem;
@@ -1011,7 +1027,7 @@
             right: 0;
             bottom: 0;
             left: 0;
-            z-index: 8;
+            z-index: 20;
             border-top-color: rgba(255,255,255,.12);
             background: linear-gradient(to top, rgba(0,0,0,.9), rgba(0,0,0,.45), transparent);
             padding-bottom: calc(.55rem + env(safe-area-inset-bottom));
