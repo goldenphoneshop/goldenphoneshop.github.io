@@ -4906,6 +4906,18 @@
                         </div>
                         <span id="productVideoTrimEnd" class="w-9 text-[9px] font-bold text-white">0:00</span>
                     </div>
+                    <div class="mt-2 grid grid-cols-2 gap-3">
+                        <label class="flex min-w-0 items-center gap-2 text-[9px] font-bold text-gray-300">
+                            <i class="fa-solid fa-video text-gray-400"></i>
+                            <input id="productVideoVolume" type="range" min="0" max="100" step="1" value="100" oninput="setEditorMediaVolume(Number(this.value)/100)" class="min-w-0 flex-1 accent-gold" aria-label="Original media volume">
+                            <span id="productVideoVolumeValue" class="w-7 text-right text-white">100</span>
+                        </label>
+                        <label class="flex min-w-0 items-center gap-2 text-[9px] font-bold text-gray-300">
+                            <i class="fa-solid fa-music text-gold"></i>
+                            <input id="productMusicVolume" type="range" min="0" max="100" step="1" value="70" oninput="setEditorMusicVolume(Number(this.value)/100)" class="min-w-0 flex-1 accent-gold" aria-label="Background music volume">
+                            <span id="productMusicVolumeValue" class="w-7 text-right text-white">70</span>
+                        </label>
+                    </div>
                 </div>
             </div>
             <div data-preview-footer class="border-t border-white/10 bg-[#111318] px-3 pb-3 pt-2">
@@ -17997,6 +18009,12 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 audio.src = track.url;
             }
             audio.preload = 'auto';
+            audio.volume = Math.max(0, Math.min(1,
+                Number(track.musicVolume) || .7
+            ));
+            video.volume = Math.max(0, Math.min(1,
+                Number(track.originalMediaVolume) || 1
+            ));
             if (typeof audio.load === 'function') audio.load();
             const start = Math.max(0, Number(track.clipStartSec) || 0);
             const videoStart = Math.max(0, Number(track.videoStartSec) || 0);
@@ -18228,6 +18246,18 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 startTogether,
                 syncTime: syncAudioTime
             });
+            const musicVolume = document.getElementById('productMusicVolume');
+            const mediaVolume = document.getElementById('productVideoVolume');
+            if (musicVolume) {
+                musicVolume.value = String(Math.round(audio.volume * 100));
+                document.getElementById('productMusicVolumeValue').textContent =
+                    musicVolume.value;
+            }
+            if (mediaVolume) {
+                mediaVolume.value = String(Math.round(video.volume * 100));
+                document.getElementById('productVideoVolumeValue').textContent =
+                    mediaVolume.value;
+            }
             if (!video.paused) startTogether();
         }
 
@@ -25594,6 +25624,30 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const video = getActiveEditorVideo();
             if (!video) return;
             syncProductPreviewMute(!video.muted);
+        }
+
+        function setEditorMediaVolume(volume) {
+            const safeVolume = Math.max(0, Math.min(1, Number(volume) || 0));
+            const video = getActiveEditorVideo();
+            if (video) {
+                video.volume = safeVolume;
+                if (safeVolume > 0 && video.muted) syncProductPreviewMute(false);
+            }
+            const track = currentEditorMusicTrack();
+            if (track) track.originalMediaVolume = safeVolume;
+            const value = document.getElementById('productVideoVolumeValue');
+            if (value) value.textContent = String(Math.round(safeVolume * 100));
+        }
+
+        function setEditorMusicVolume(volume) {
+            const safeVolume = Math.max(0, Math.min(1, Number(volume) || 0));
+            const video = getActiveEditorVideo();
+            const audio = video ? musicVideoSync.get(video)?.audio : previewMusicAudio;
+            if (audio?.volume !== undefined) audio.volume = safeVolume;
+            const track = currentEditorMusicTrack();
+            if (track) track.musicVolume = safeVolume;
+            const value = document.getElementById('productMusicVolumeValue');
+            if (value) value.textContent = String(Math.round(safeVolume * 100));
         }
 
         function setProductMusicFilter(filter) {

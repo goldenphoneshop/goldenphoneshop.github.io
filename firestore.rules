@@ -125,7 +125,8 @@ service cloud.firestore {
         && track.keys().hasOnly([
           'title', 'artist', 'url', 'sourceType', 'muteOriginalAudio',
           'clipStartSec', 'clipEndSec', 'videoStartSec', 'videoEndSec',
-          'artwork', 'badgeStyle', 'stickerX', 'stickerY'
+          'artwork', 'badgeStyle', 'stickerX', 'stickerY',
+          'musicVolume', 'originalMediaVolume'
         ])
         && track.title is string
         && track.title.size() <= 80
@@ -171,7 +172,15 @@ service cloud.firestore {
         && (!track.keys().hasAny(['stickerY'])
           || (track.stickerY is number
             && track.stickerY >= 5
-            && track.stickerY <= 95));
+            && track.stickerY <= 95))
+        && (!track.keys().hasAny(['musicVolume'])
+          || (track.musicVolume is number
+            && track.musicVolume >= 0
+            && track.musicVolume <= 1))
+        && (!track.keys().hasAny(['originalMediaVolume'])
+          || (track.originalMediaVolume is number
+            && track.originalMediaVolume >= 0
+            && track.originalMediaVolume <= 1));
     }
 
     match /footballChannels/{channelId} {
