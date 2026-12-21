@@ -699,10 +699,38 @@
             transition: max-height .2s ease;
         }
         #storyViewerAnalytics.is-expanded {
-            max-height: 45dvh;
+            display: flex;
+            min-height: 100dvh;
+            max-height: none !important;
+            flex: 1 1 auto;
+            flex-direction: column;
+            border: none !important;
+            border-radius: 0 !important;
+            box-shadow: none !important;
+            background: #0b1220;
+            padding-bottom: max(24px, env(safe-area-inset-bottom));
         }
         #storyViewerAnalytics [data-story-analytics-list] {
-            max-height: 36dvh;
+            max-height: none;
+            overflow-y: auto;
+        }
+        #storyViewerAnalytics > button {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        #storyViewerAnalytics [data-story-analytics-summary] {
+            display: flex;
+            min-width: 0;
+            flex: 1 1 auto;
+            align-items: center;
+        }
+        #storyViewerAnalytics [data-story-analytics-likes-summary] {
+            margin-left: auto;
+        }
+        #storyViewerAnalytics.is-expanded [data-story-analytics-details] {
+            min-height: 0;
+            flex: 1 1 auto;
             overflow-y: auto;
         }
         .story-viewer-loading {
@@ -4115,7 +4143,7 @@
                 <div class="mt-3 flex justify-center"><span id="storyViewerCounter" class="text-[10px] text-gray-300"></span></div>
                 <section id="storyViewerAnalytics" class="mt-2 hidden rounded-2xl border border-white/15 bg-black/85 text-white backdrop-blur-md" aria-label="Story viewers and likes">
                     <button type="button" onclick="toggleStoryAnalyticsPanel()" class="flex w-full items-center justify-between gap-3 px-3 py-2 text-left">
-                        <span class="flex items-center gap-4 text-[11px] font-bold"><span><i class="fa-regular fa-eye mr-1"></i><span id="storyViewerCount">0</span> Viewers</span><span><i class="fa-regular fa-heart mr-1"></i><span id="storyLikeCount">0</span> Likes</span></span>
+                        <span data-story-analytics-summary class="text-[11px] font-bold"><span><i class="fa-regular fa-eye mr-1"></i><span id="storyViewerCount">0</span> Viewers</span><span data-story-analytics-likes-summary><i class="fa-regular fa-heart mr-1"></i><span id="storyLikeCount">0</span> Likes</span></span>
                         <i id="storyAnalyticsChevron" class="fa-solid fa-chevron-up text-[10px] text-gray-300"></i>
                     </button>
                     <div data-story-analytics-details class="hidden grid-cols-2 gap-3 border-t border-white/10 p-3 text-[11px]">
