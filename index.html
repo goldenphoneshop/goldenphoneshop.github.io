@@ -3363,21 +3363,21 @@
         body:has(#memberProfileSection:not(.hidden)) #accountSignOutButton {
             display: none !important;
         }
-        body:has(#profileBackToChatButton:not(.hidden)) #accountPageHeader {
+        #accountPage[data-profile-view="other"] #accountPageHeader {
             display: flex !important;
             min-height: 4rem;
             align-items: center;
             justify-content: space-between;
             padding: 0 1rem;
         }
-        body:has(#profileBackToChatButton:not(.hidden)) #accountPageHeader > div:first-child,
-        body:has(#profileBackToChatButton:not(.hidden)) #accountPageNavigation {
+        #accountPage[data-profile-view="other"] #accountPageHeader > div:first-child,
+        #accountPage[data-profile-view="other"] #accountPageNavigation {
             display: none !important;
         }
-        body:has(#profileBackToChatButton:not(.hidden)) #accountPage > section {
+        #accountPage[data-profile-view="other"] > section {
             position: relative;
         }
-        body:has(#profileBackToChatButton:not(.hidden)) #memberProfileSection > div:first-child {
+        #accountPage[data-profile-view="other"] #memberProfileSection > div:first-child {
             position: absolute;
             top: 0;
             right: 1rem;
@@ -3389,8 +3389,20 @@
             display: flex;
             justify-content: space-between;
         }
-        body:has(#profileBackToChatButton:not(.hidden)) #memberProfileSection {
+        #accountPage[data-profile-view="other"] #memberProfileSection {
             padding-top: 1rem;
+        }
+        #accountPage[data-profile-view="other"] #memberProfileContent > button:first-child {
+            position: absolute;
+            top: .75rem;
+            right: 1rem;
+            z-index: 5;
+            height: 2.5rem;
+            margin: 0;
+            background: #080d16;
+        }
+        #accountPage[data-profile-view="other"] #memberProfileContent > button:first-child + * {
+            margin-top: 0;
         }
         #detailContent button:is(
             [onclick*="openChatPage"],
@@ -20816,6 +20828,14 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 viewedProfileUid &&
                 viewedProfileUid !== currentUser?.uid
             );
+            const isViewingOtherUserProfile = Boolean(
+                viewedProfileUid &&
+                viewedProfileUid !== currentUser?.uid
+            );
+            const accountPage = document.getElementById('accountPage');
+            if (accountPage) {
+                accountPage.dataset.profileView = isViewingOtherUserProfile ? 'other' : 'own';
+            }
             document.getElementById('accountPageHeader')?.classList.toggle('hidden', fromChat);
             document.getElementById('accountPageNavigation')?.classList.toggle('hidden', fromChat);
             const back = document.getElementById('profileBackToChatButton');
