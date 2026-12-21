@@ -4740,7 +4740,7 @@
                     <div class="flex flex-wrap items-start justify-between gap-3">
                         <div class="min-w-0">
                             <h3 class="text-sm font-bold text-white">Golden Chat wallpaper</h3>
-                            <p class="mt-1 text-[11px] text-gray-400">Choose a private wallpaper for chats on this device. It is stored only in this browser.</p>
+                            <p class="mt-1 text-[11px] text-gray-400">Golden Eagle is the permanent default. Any wallpaper chosen here temporarily overrides it only on this device.</p>
                         </div>
                         <button type="button" onclick="clearChatWallpaper()" class="rounded-lg border border-darkBorder px-3 py-2 text-xs font-bold text-gray-300 hover:border-gold/40 hover:text-gold">Reset</button>
                     </div>
@@ -4749,6 +4749,10 @@
                     </label>
                     <input id="goldenChatWallpaperInput" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" onchange="setChatWallpaper(event)">
                     <div class="mt-3 grid grid-cols-3 gap-2" aria-label="Built-in chat wallpapers">
+                        <button type="button" onclick="setSystemChatWallpaper('golden-eagle')" data-chat-wallpaper="golden-eagle" class="group overflow-hidden rounded-xl border border-darkBorder text-left">
+                            <span class="block h-16 bg-black bg-center bg-cover" style="background-image:url('./Image/app-logo.jpg')"></span>
+                            <span class="block bg-darkCard px-2 py-1.5 text-[9px] font-bold text-gray-200">Golden Eagle</span>
+                        </button>
                         <button type="button" onclick="setSystemChatWallpaper('midnight-gold')" data-chat-wallpaper="midnight-gold" class="group overflow-hidden rounded-xl border border-darkBorder text-left">
                             <span class="block h-16" style="background:radial-gradient(circle at 20% 15%,#fbbf2440,transparent 35%),linear-gradient(145deg,#070b14,#18233a 55%,#7c4a071f)"></span>
                             <span class="block bg-darkCard px-2 py-1.5 text-[9px] font-bold text-gray-200">Midnight Gold</span>
@@ -22252,20 +22256,22 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (!surface) return;
             const image = currentUser ? localStorage.getItem(chatWallpaperStorageKey()) : "";
             const presets = {
+                "system:golden-eagle": 'linear-gradient(rgba(5,8,14,.62),rgba(5,8,14,.68)),url("./Image/app-logo.jpg")',
                 "system:midnight-gold": "radial-gradient(circle at 20% 15%,rgba(251,191,36,.25),transparent 35%),linear-gradient(145deg,#070b14,#18233a 55%,#7c4a071f)",
                 "system:emerald-peace": "radial-gradient(circle at 80% 20%,rgba(52,211,153,.22),transparent 32%),linear-gradient(135deg,#07140f,#12352c 55%,#0b1829)",
                 "system:royal-blue": "radial-gradient(circle at 50% 5%,rgba(96,165,250,.25),transparent 38%),linear-gradient(145deg,#080d20,#172554 52%,#30134f)"
             };
-            surface.style.backgroundImage = presets[image]
-                ? presets[image]
-                : image ? `linear-gradient(rgba(11,15,25,.78),rgba(11,15,25,.78)),url("${image}")` : "";
-            surface.style.backgroundSize = image ? "cover" : "";
-            surface.style.backgroundPosition = image ? "center" : "";
-            surface.style.backgroundRepeat = image ? "no-repeat" : "";
+            surface.style.backgroundImage = presets[image] ||
+                (image
+                    ? `linear-gradient(rgba(11,15,25,.78),rgba(11,15,25,.78)),url("${image}")`
+                    : 'linear-gradient(rgba(5,8,14,.62),rgba(5,8,14,.68)),url("./Image/app-logo.jpg")');
+            surface.style.backgroundSize = "cover";
+            surface.style.backgroundPosition = "center";
+            surface.style.backgroundRepeat = "no-repeat";
             const status = document.getElementById('chatWallpaperSettingStatus');
             if (status) status.textContent = image
                 ? presets[image] ? 'A built-in system wallpaper is active.' : 'A custom wallpaper is active for this device.'
-                : 'Using the default Golden Chat background.';
+                : 'Using the permanent Golden Eagle background.';
             document.querySelectorAll('[data-chat-wallpaper]').forEach(button =>
                 button.classList.toggle('ring-2', image === `system:${button.dataset.chatWallpaper}`));
             document.querySelectorAll('[data-chat-wallpaper]').forEach(button =>
@@ -22274,7 +22280,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         function setSystemChatWallpaper(name) {
             if (!currentUser) return openAuthModal('signin');
-            if (!['midnight-gold', 'emerald-peace', 'royal-blue'].includes(name)) return;
+            if (!['golden-eagle', 'midnight-gold', 'emerald-peace', 'royal-blue'].includes(name)) return;
             localStorage.setItem(chatWallpaperStorageKey(), `system:${name}`);
             applyChatWallpaper();
             showToast('Golden Chat wallpaper updated on this device.', 'success');
