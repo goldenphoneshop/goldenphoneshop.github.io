@@ -802,8 +802,25 @@ service cloud.firestore {
           && validMusicTrack(request.resource.data.musicTrack);
 
         match /reactions/{viewerUid} {
+          allow get: if verifiedAccount()
+            && (request.auth.uid == userId || request.auth.uid == viewerUid);
+          allow list: if verifiedAccount() && request.auth.uid == userId;
+          allow write: if false;
+        }
+
+        match /views/{viewerUid} {
+          allow read: if verifiedAccount() && request.auth.uid == userId;
           allow get: if verifiedAccount() && request.auth.uid == viewerUid;
-          allow list, write: if false;
+          allow create, update: if verifiedAccount()
+            && request.auth.uid == viewerUid
+            && request.resource.data.keys().hasOnly([
+              'viewerUid', 'viewerName', 'storyId', 'viewedAt'
+            ])
+            && request.resource.data.viewerUid == request.auth.uid
+            && request.resource.data.storyId == storyId
+            && request.resource.data.viewerName is string
+            && request.resource.data.viewerName.size() <= 120;
+          allow delete: if false;
         }
 
         match /comments/{commentId} {

@@ -659,6 +659,52 @@
         #storyViewerMedia > video.story-media-loading {
             opacity: 0;
         }
+        #storyViewerPlayPause {
+            display: none !important;
+        }
+        #storyViewerDialog > .pointer-events-none {
+            top: 0 !important;
+            right: 0;
+            bottom: 0;
+            left: 0;
+            display: block;
+            padding: 0;
+            transform: none;
+        }
+        #storyViewerDialog button[onclick="previousStory()"],
+        #storyViewerDialog button[onclick="nextStory()"] {
+            position: absolute;
+            top: 15%;
+            width: 28%;
+            height: 70%;
+            border: none !important;
+            border-radius: 0;
+            background: transparent !important;
+            color: transparent !important;
+            box-shadow: none !important;
+            opacity: 1 !important;
+            backdrop-filter: none !important;
+        }
+        #storyViewerDialog button[onclick="previousStory()"] {
+            left: 0;
+        }
+        #storyViewerDialog button[onclick="nextStory()"] {
+            right: 0;
+        }
+        #storyViewerAnalytics {
+            max-height: 8.5rem;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            touch-action: pan-y;
+            transition: max-height .2s ease;
+        }
+        #storyViewerAnalytics.is-expanded {
+            max-height: 45dvh;
+        }
+        #storyViewerAnalytics [data-story-analytics-list] {
+            max-height: 36dvh;
+            overflow-y: auto;
+        }
         .story-viewer-loading {
             position: absolute;
             z-index: 4;
@@ -4067,6 +4113,16 @@
                 <button id="storyViewerMusic" type="button" onclick="togglePostMusic(this)" class="mb-2 hidden inline-flex rounded-full border border-white/20 bg-black/45 px-2 py-1 text-[10px] font-bold text-white"><i class="fa-solid fa-music mr-1"></i><span></span></button>
                 <p id="storyViewerCaption" class="whitespace-pre-wrap break-words text-sm text-white"></p>
                 <div class="mt-3 flex justify-center"><span id="storyViewerCounter" class="text-[10px] text-gray-300"></span></div>
+                <section id="storyViewerAnalytics" class="mt-2 hidden rounded-2xl border border-white/15 bg-black/85 text-white backdrop-blur-md" aria-label="Story viewers and likes">
+                    <button type="button" onclick="toggleStoryAnalyticsPanel()" class="flex w-full items-center justify-between gap-3 px-3 py-2 text-left">
+                        <span class="flex items-center gap-4 text-[11px] font-bold"><span><i class="fa-regular fa-eye mr-1"></i><span id="storyViewerCount">0</span> Viewers</span><span><i class="fa-regular fa-heart mr-1"></i><span id="storyLikeCount">0</span> Likes</span></span>
+                        <i id="storyAnalyticsChevron" class="fa-solid fa-chevron-up text-[10px] text-gray-300"></i>
+                    </button>
+                    <div data-story-analytics-details class="hidden grid-cols-2 gap-3 border-t border-white/10 p-3 text-[11px]">
+                        <div><h3 class="mb-2 font-bold text-gray-300">Viewers</h3><div data-story-analytics-viewers data-story-analytics-list class="space-y-2"></div></div>
+                        <div><h3 class="mb-2 font-bold text-gray-300">Likes</h3><div data-story-analytics-likers data-story-analytics-list class="space-y-2"></div></div>
+                    </div>
+                </section>
                 <form id="storyInteractionForm" class="mt-2 flex items-center gap-2" onsubmit="sendStoryComment(event)">
                     <input id="storyCommentInput" maxlength="500" placeholder="Reply to this story…" class="min-w-0 flex-1 rounded-full border border-white/20 bg-black/55 px-4 py-2 text-xs text-white placeholder:text-gray-400">
                     <button type="submit" class="grid h-9 w-9 flex-shrink-0 place-items-center rounded-full bg-gold text-black" aria-label="Send story reply"><i class="fa-solid fa-paper-plane"></i></button>
@@ -6034,6 +6090,8 @@
         let storyViewerBuffering = false;
         let storyViewerRenderId = 0;
         let storyViewerPreloadMedia = null;
+        let storyViewerAnalyticsUnsubscribes = [];
+        const storyOwnerRoleCache = new Map();
         let currentPostMusicAudio = null;
         let currentPostMusicButton = null;
         const CURATED_MUSIC_TRACKS = Object.freeze([
@@ -19094,12 +19152,16 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             }
             document.getElementById('storyViewerCounter').textContent =
                 `${storyViewerIndex + 1} / ${storyViewerItems.length}`;
+            syncStoryViewerAnalytics(story, active);
             const interactionForm = document.getElementById('storyInteractionForm');
             interactionForm.classList.toggle('hidden',
                 !active || !currentUser || story.ownerUid === currentUser.uid);
             const commentInput = document.getElementById('storyCommentInput');
             const commentSubmit = interactionForm.querySelector('button[type="submit"]');
-            const alreadyCommented = currentUser
+            const ownerRole = await getStoryOwnerRole(story);
+            const isBuyerToBuyer = String(currentUser?.role).toLowerCase() === 'buyer' &&
+                String(ownerRole).toLowerCase() === 'buyer';
+            const alreadyCommented = currentUser && !isBuyerToBuyer
                 ? localStorage.getItem(
                     `story_comment_daily:${currentUser.uid}:${story.ownerUid}:${story.id}:${new Date().toISOString().slice(0, 10)}`
                 ) === 'sent'
@@ -19237,6 +19299,124 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             }
         }
 
+        function stopStoryViewerAnalytics() {
+            storyViewerAnalyticsUnsubscribes.forEach(unsubscribe => unsubscribe());
+            storyViewerAnalyticsUnsubscribes = [];
+            const panel = document.getElementById('storyViewerAnalytics');
+            panel?.classList.add('hidden');
+            panel?.classList.remove('is-expanded');
+        }
+
+        function renderStoryAnalyticsList(container, docs, emptyText) {
+            if (!container) return;
+            container.replaceChildren();
+            if (!docs.length) {
+                const empty = document.createElement('p');
+                empty.className = 'text-[10px] text-gray-500';
+                empty.textContent = emptyText;
+                container.appendChild(empty);
+                return;
+            }
+            docs.forEach(doc => {
+                const data = doc.data();
+                const row = document.createElement('div');
+                row.className = 'flex items-center gap-2 rounded-lg bg-white/5 px-2 py-1.5';
+                const avatar = document.createElement('span');
+                avatar.className = 'grid h-6 w-6 flex-shrink-0 place-items-center rounded-full bg-gold text-[9px] font-black text-black';
+                const name = String(data.viewerName || 'Marketplace member');
+                avatar.textContent = name.charAt(0).toUpperCase();
+                const label = document.createElement('span');
+                label.className = 'min-w-0 flex-1 truncate';
+                label.textContent = name;
+                row.append(avatar, label);
+                container.appendChild(row);
+            });
+        }
+
+        function toggleStoryAnalyticsPanel() {
+            const panel = document.getElementById('storyViewerAnalytics');
+            if (!panel) return;
+            const expanded = panel.classList.toggle('is-expanded');
+            const details = panel.querySelector('[data-story-analytics-details]');
+            details.classList.toggle('hidden', !expanded);
+            details.classList.toggle('grid', expanded);
+            document.getElementById('storyAnalyticsChevron')?.classList.toggle(
+                'fa-chevron-down', expanded
+            );
+            document.getElementById('storyAnalyticsChevron')?.classList.toggle(
+                'fa-chevron-up', !expanded
+            );
+        }
+
+        function bindStoryAnalyticsSwipe() {
+            const panel = document.getElementById('storyViewerAnalytics');
+            if (!panel || panel.dataset.gestureBound === 'true') return;
+            panel.dataset.gestureBound = 'true';
+            let startY = null;
+            const expand = () => {
+                if (!panel.classList.contains('is-expanded')) toggleStoryAnalyticsPanel();
+            };
+            panel.addEventListener('wheel', event => {
+                if (event.deltaY < 0) expand();
+            }, { passive: true });
+            panel.addEventListener('touchstart', event => {
+                startY = event.touches[0]?.clientY ?? null;
+            }, { passive: true });
+            panel.addEventListener('touchend', event => {
+                const endY = event.changedTouches[0]?.clientY ?? startY;
+                if (startY !== null && startY - endY > 24) expand();
+                startY = null;
+            }, { passive: true });
+        }
+
+        async function syncStoryViewerAnalytics(story, active) {
+            stopStoryViewerAnalytics();
+            if (!story || !currentUser) return;
+            const storyRef = firebaseFirestore.collection('users')
+                .doc(story.ownerUid).collection('stories').doc(story.id);
+            const isOwner = story.ownerUid === currentUser.uid;
+            if (!isOwner) {
+                if (active) {
+                    const viewRef = storyRef.collection('views').doc(currentUser.uid);
+                    const existing = await viewRef.get().catch(error => {
+                        console.warn('Unable to check story view.', error);
+                        return null;
+                    });
+                    if (existing && !existing.exists) {
+                        viewRef.set({
+                            viewerUid: currentUser.uid,
+                            viewerName: currentUser.name || 'Marketplace member',
+                            storyId: story.id,
+                            viewedAt: firebase.firestore.FieldValue.serverTimestamp()
+                        }).catch(error => console.warn('Unable to record story view.', error));
+                    }
+                }
+                return;
+            }
+            const panel = document.getElementById('storyViewerAnalytics');
+            bindStoryAnalyticsSwipe();
+            panel.classList.remove('hidden', 'is-expanded');
+            panel.querySelector('[data-story-analytics-details]')?.classList.add('hidden');
+            panel.querySelector('[data-story-analytics-details]')?.classList.remove('grid');
+            document.getElementById('storyAnalyticsChevron')?.classList.replace(
+                'fa-chevron-down', 'fa-chevron-up'
+            );
+            const viewerList = panel.querySelector('[data-story-analytics-viewers]');
+            const likerList = panel.querySelector('[data-story-analytics-likers]');
+            storyViewerAnalyticsUnsubscribes = [
+                storyRef.collection('views').onSnapshot(snapshot => {
+                    document.getElementById('storyViewerCount').textContent =
+                        String(snapshot.size);
+                    renderStoryAnalyticsList(viewerList, snapshot.docs, 'No viewers yet.');
+                }, error => console.warn('Unable to load story viewers.', error)),
+                storyRef.collection('reactions').onSnapshot(snapshot => {
+                    document.getElementById('storyLikeCount').textContent =
+                        String(snapshot.size);
+                    renderStoryAnalyticsList(likerList, snapshot.docs, 'No likes yet.');
+                }, error => console.warn('Unable to load story likes.', error))
+            ];
+        }
+
         async function toggleStoryLike(button) {
             if (!currentUser) return openAuthModal('signin');
             const story = storyViewerItems[storyViewerIndex];
@@ -19269,10 +19449,13 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const input = document.getElementById('storyCommentInput');
             const text = input.value.trim();
             if (!story || story.ownerUid === currentUser.uid || !text) return;
+            const ownerRole = await getStoryOwnerRole(story);
+            const isBuyerToBuyer = String(currentUser.role).toLowerCase() === 'buyer' &&
+                String(ownerRole).toLowerCase() === 'buyer';
             const submit = event.submitter || event.target.querySelector('button[type="submit"]');
             const status = document.getElementById('storyInteractionStatus');
             const dayKey = `story_comment_daily:${currentUser.uid}:${story.ownerUid}:${story.id}:${new Date().toISOString().slice(0, 10)}`;
-            if (localStorage.getItem(dayKey) === 'sent') {
+            if (!isBuyerToBuyer && localStorage.getItem(dayKey) === 'sent') {
                 input.value = '';
                 input.placeholder = 'You already replied to this story today';
                 input.disabled = true;
@@ -19291,7 +19474,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     comment: text
                 });
                 input.value = '';
-                if (result.data.duplicate) {
+                if (result.data.duplicate && !isBuyerToBuyer) {
                     localStorage.setItem(dayKey, 'sent');
                     input.disabled = true;
                     submit.disabled = true;
@@ -19299,10 +19482,16 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     status.textContent = 'You already replied to this story today.';
                     showToast('You can reply once to each story per day.', 'info');
                 } else {
-                    localStorage.setItem(dayKey, 'sent');
-                    input.disabled = true;
-                    submit.disabled = true;
-                    input.placeholder = 'You already replied to this story today';
+                    if (!isBuyerToBuyer) {
+                        localStorage.setItem(dayKey, 'sent');
+                        input.disabled = true;
+                        submit.disabled = true;
+                        input.placeholder = 'You already replied to this story today';
+                    } else {
+                        input.disabled = false;
+                        submit.disabled = false;
+                        input.placeholder = 'Reply to this story…';
+                    }
                     status.textContent = 'Reply sent to the story owner in Golden Chat.';
                     showToast('Story reply delivered to Golden Chat.', 'success');
                 }
@@ -19310,7 +19499,27 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 console.error('Unable to comment on story.', error);
                 status.textContent = error.message || 'The story reply could not be sent.';
             } finally {
-                if (localStorage.getItem(dayKey) !== 'sent') submit.disabled = false;
+                if (isBuyerToBuyer || localStorage.getItem(dayKey) !== 'sent') {
+                    submit.disabled = false;
+                }
+            }
+        }
+
+        async function getStoryOwnerRole(story) {
+            if (story.ownerRole) return story.ownerRole;
+            if (storyOwnerRoleCache.has(story.ownerUid)) {
+                return storyOwnerRoleCache.get(story.ownerUid);
+            }
+            try {
+                const snapshot = await firebaseFirestore.collection('users')
+                    .doc(story.ownerUid).get();
+                const role = snapshot.data()?.role || '';
+                storyOwnerRoleCache.set(story.ownerUid, role);
+                story.ownerRole = role;
+                return role;
+            } catch (error) {
+                console.warn('Unable to load story owner role.', error);
+                return '';
             }
         }
 
@@ -19330,6 +19539,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function closeStoryViewer() {
+            stopStoryViewerAnalytics();
             storyViewerRenderId += 1;
             clearInterval(storyViewerTimer);
             stopPostMusic();

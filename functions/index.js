@@ -434,11 +434,6 @@ exports.interactWithStory = onCall(async request => {
   const storyRef = db.collection("users").doc(storyOwnerId)
     .collection("stories").doc(storyId);
   const today = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-  const storyInteractionId = action === "like"
-    ? auth.uid
-    : `${today}_${auth.uid}`;
-  const interactionRef = storyRef.collection(action === "like" ? "reactions" : "comments")
-    .doc(storyInteractionId);
   const [storySnapshot, viewerSnapshot, ownerSnapshot] = await Promise.all([
     storyRef.get(),
     db.collection("users").doc(auth.uid).get(),
@@ -453,6 +448,14 @@ exports.interactWithStory = onCall(async request => {
       !["Buyer", "Vendor"].includes(ownerSnapshot.data().role)) {
     throw new HttpsError("failed-precondition", "Complete marketplace profiles before reacting.");
   }
+  const isBuyerToBuyerComment = action === "comment" &&
+    viewerSnapshot.data().role === "Buyer" &&
+    ownerSnapshot.data().role === "Buyer";
+  const storyInteractionId = action === "like"
+    ? auth.uid
+    : isBuyerToBuyerComment ? interactionId : `${today}_${auth.uid}`;
+  const interactionRef = storyRef.collection(action === "like" ? "reactions" : "comments")
+    .doc(storyInteractionId);
   const participantIds = [auth.uid, storyOwnerId].sort();
   const chatId = `chat_${crypto.createHash("sha256")
     .update(`${participantIds.join(":")}:general`)
@@ -462,7 +465,9 @@ exports.interactWithStory = onCall(async request => {
     ? `storylike_${crypto.createHash("sha256")
       .update(`${storyOwnerId}:${storyId}:${auth.uid}`)
       .digest("hex").slice(0, 24)}`
-    : `storycomment_${storyId}_${auth.uid}_${today}`;
+    : isBuyerToBuyerComment
+      ? `storycomment_${interactionId}`
+      : `storycomment_${storyId}_${auth.uid}_${today}`;
   const messageRef = chatRef.collection("messages").doc(messageId);
   const viewerName = String(viewerSnapshot.data().name || auth.token?.name ||
     "Marketplace member").slice(0, 120);
