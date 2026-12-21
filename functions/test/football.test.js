@@ -381,6 +381,39 @@ test("official Football Hub highlights are public without a VIP checkout UI", ()
     /exports\.verifyFootballVipPayment = onCall\(\{ secrets: \[FLW_SECRET_KEY\] \}/);
 });
 
+test("Football Hub highlight playback stays in-app with synced mute controls", () => {
+  const playback = html.slice(
+    html.indexOf("async function playOfficialVideo"),
+    html.indexOf("async function publishOfficialVideo")
+  );
+  const soundControls = html.slice(
+    html.indexOf("function officialVideoSoundControllable"),
+    html.indexOf("function showStageVipPrompt")
+  );
+  const fallback = html.slice(
+    html.indexOf("function showOfficialVideoEmbedFallback"),
+    html.indexOf("async function playOfficialVideo")
+  );
+  assert.doesNotMatch(playback, /window\.open/);
+  assert.match(playback,
+    /allow="autoplay; encrypted-media; fullscreen; picture-in-picture"/);
+  assert.match(playback,
+    /referrerpolicy="strict-origin-when-cross-origin"/);
+  assert.match(playback, /configureOfficialHighlightIframe\(\)/);
+  assert.match(playback,
+    /officialStageYouTubePlayer\.isMuted|setOfficialVideoMuted|unMute\(\)/);
+  assert.match(soundControls, /officialStageVideo\.querySelector\("video"\)/);
+  assert.match(soundControls, /officialStageYouTubePlayer\.isMuted/);
+  assert.match(soundControls, /officialStageYouTubePlayer\.mute\?\.\(\)/);
+  assert.match(soundControls, /officialStageYouTubePlayer\.unMute\?\.\(\)/);
+  assert.match(fallback, /Embed restricted by uploader/);
+  assert.match(fallback, /Open on YouTube/);
+  assert.doesNotMatch(fallback, /window\.open/);
+  assert.match(html,
+    /\.stage-shell\{margin:0!important;padding:0!important;border-radius:0!important\}/);
+  assert.match(html, /\.tv-stage\{margin-top:0!important;border-radius:0!important\}/);
+});
+
 test("football channels provide responsive directory, creation, and member controls", () => {
  assert.match(html, /id="channelsTab"/);
  assert.match(html, /id="channelsView"/);
