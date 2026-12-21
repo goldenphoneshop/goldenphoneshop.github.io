@@ -54,7 +54,7 @@ service cloud.firestore {
     }
 
     match /footballOfficialVideos/{videoId} {
-      allow read: if signedIn();
+      allow read: if true;
       allow create: if verifiedAccount()
         && request.resource.data.rightsConfirmed == true
         && request.resource.data.rightsConfirmedAt == request.time;

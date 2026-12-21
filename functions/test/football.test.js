@@ -231,7 +231,6 @@ test("football client contains no provider key and uses privacy-enhanced embeds"
   assert.match(html,
     /Match underway — waiting for first key event\./);
   assert.match(html, /data-stage-tab="video"/);
-  assert.match(html, /id="vipModal"/);
   assert.match(html, /FLWPUBK-a1db7868a4f3726099f8c23ce5fd3e57-X/);
   assert.match(html, /verifyFootballVipPayment/);
   assert.match(html, /currency: "NGN"/);
@@ -344,6 +343,42 @@ test("football client contains no provider key and uses privacy-enhanced embeds"
     "D7:29:16:FC:BD:52:0F:A3:6F:23:67:C0:8C:F2:9D:36:" +
       "DD:94:FD:AC:D1:85:A2:08:41:20:8D:A1:12:88:44:64"
   ]);
+});
+
+test("official Football Hub highlights are public without a VIP checkout UI", () => {
+  assert.match(html, /id="vipModal" class="modal" hidden aria-hidden="true"/);
+  assert.match(html,
+    /#upgradeVipButton,#vipModal,#stageVipPrompt\{display:none!important\}/);
+  assert.match(html, /id="upgradeVipButton"[^>]*hidden/);
+  assert.doesNotMatch(html,
+    /Signed-in non-VIP members will still need Matchday VIP/);
+  assert.match(html,
+    /function renderOfficialVideoAccess\(\) \{\s*return false;\s*\}/);
+  const officialSubscription = html.slice(
+    html.indexOf("function subscribeOfficialVideos"),
+    html.indexOf("function scorebatSeason")
+  );
+  assert.doesNotMatch(officialSubscription, /!currentAuthUser/);
+  const officialPlayback = html.slice(
+    html.indexOf("async function playOfficialVideo"),
+    html.indexOf("async function checkOfficialYouTubeEmbed")
+  );
+  assert.doesNotMatch(officialPlayback, /!isFootballVip|showStageVipPrompt/);
+  const matchPlayback = html.slice(
+    html.indexOf("async function openMatch"),
+    html.indexOf("function matchClock")
+  );
+  assert.doesNotMatch(matchPlayback, /!isFootballVip|showStageVipPrompt/);
+  const pinning = html.slice(
+    html.indexOf("async function togglePin"),
+    html.indexOf("async function syncPinnedMatches")
+  );
+  assert.doesNotMatch(pinning, /!isFootballVip|openVipModal/);
+  assert.match(rules,
+    /match \/footballOfficialVideos\/\{videoId\} \{\s*allow read: if true;/);
+  assert.match(rules, /match \/footballVipTransactions\/\{txRef\}/);
+  assert.match(source,
+    /exports\.verifyFootballVipPayment = onCall\(\{ secrets: \[FLW_SECRET_KEY\] \}/);
 });
 
 test("football channels provide responsive directory, creation, and member controls", () => {
