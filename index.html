@@ -5502,7 +5502,7 @@
             <div class="flex items-start justify-between gap-3">
                 <div>
                     <h2 id="quizStoreHeading" class="text-xl font-extrabold text-white"><i class="fa-solid fa-gamepad mr-2 text-gold"></i>Quiz & reaction store</h2>
-                    <p class="mt-1 text-xs text-gray-400">Get 2 free reward plays each UTC day. Complete each one to earn 10 likes, even if you miss answers. Free practice is unlimited.</p>
+                    <p class="mt-1 text-xs text-gray-400">Get 2 free reward plays each week. On UTC Sundays and Wednesdays, complete each one to earn 5 Hates, even if you miss answers. Free practice is unlimited.</p>
                 </div>
                 <button type="button" onclick="closeQuizStore()" class="rounded-lg p-2 text-gray-400 hover:text-white" aria-label="Close quiz store"><i class="fa-solid fa-xmark"></i></button>
             </div>
@@ -5512,23 +5512,23 @@
                     <p class="rounded-lg bg-darkBg p-2 text-sm font-bold text-white"><span id="quizWalletLikes">0</span><span class="block text-[10px] font-medium text-gray-400">Likes</span></p>
                     <p class="rounded-lg bg-darkBg p-2 text-sm font-bold text-white"><span id="quizWalletHates">0</span><span class="block text-[10px] font-medium text-gray-400">Hates</span></p>
                 </div>
-                <p class="mt-2 text-[10px] text-gray-400">Each Like on a community post or product uses 1 earned Like credit. You can undo it for 10 seconds; after that it is permanent. Comment Likes are separate.</p>
+                <p class="mt-2 text-[10px] text-gray-400">Likes on community posts and products are free. You can undo a Like for 10 seconds; after that it is permanent. Comment Likes are separate.</p>
                 <p class="mt-1 text-[10px] text-gray-400">Hates are for product discussions only. You can undo a product Hate for 10 seconds; after that it is permanent.</p>
-                <p id="quizDailyStatus" class="mt-3 text-xs text-gray-300" role="status">Sign in to view your daily reward plays.</p>
+                <p id="quizDailyStatus" class="mt-3 text-xs text-gray-300" role="status">Sign in to view your weekly reward plays.</p>
             </div>
             <div class="mt-4 grid gap-3 sm:grid-cols-2">
                 <button type="button" onclick="startTimedQuiz('reward')" class="rounded-xl gold-gradient-bg p-3 text-left text-sm font-extrabold text-black hover:opacity-90">
                     <i class="fa-solid fa-stopwatch mr-1"></i> Reward play
-                    <span class="mt-1 block text-[10px] font-semibold">2 free daily plays · 10 likes for each completed quiz</span>
+                    <span class="mt-1 block text-[10px] font-semibold">2 free weekly plays · 5 Hates for each completed quiz · Sundays & Wednesdays only</span>
                 </button>
                 <button type="button" onclick="startTimedQuiz('practice')" class="rounded-xl border border-darkBorder bg-darkBg p-3 text-left text-sm font-bold text-white hover:border-gold">
                     <i class="fa-solid fa-rotate mr-1 text-gold"></i> Free practice
-                    <span class="mt-1 block text-[10px] font-medium text-gray-400">Play as often as you like · no likes awarded</span>
+                    <span class="mt-1 block text-[10px] font-medium text-gray-400">Play as often as you like · no Hate awarded</span>
                 </button>
                 <button id="buyQuizPlayPackButton" type="button" onclick="startWalletPurchase('quizPlayPack')" class="rounded-xl border border-gold/40 bg-darkBg p-3 text-left text-sm font-bold text-white hover:border-gold">
-                    <i class="fa-solid fa-plus mr-1 text-gold"></i> 5 extra reward plays · ₦1,000
+                    <i class="fa-solid fa-plus mr-1 text-gold"></i> 3 extra reward plays · ₦1,000
                     <span id="quizPlayPackUsd" class="mt-1 block text-[10px] font-medium text-gray-400">USD estimate loading…</span>
-                    <span id="quizPlayPackAvailability" class="mt-1 block text-[10px] font-medium text-gray-500">Five additional plays do not award likes · resets at 00:00 UTC</span>
+                    <span id="quizPlayPackAvailability" class="mt-1 block text-[10px] font-medium text-gray-500">Three additional plays do not award Hate · resets weekly at Monday 00:00 UTC</span>
                 </button>
                 <button type="button" onclick="startWalletPurchase('hatePack')" class="rounded-xl border border-red-400/40 bg-darkBg p-3 text-left text-sm font-bold text-white hover:border-red-300">
                     <i class="fa-regular fa-face-angry mr-1 text-red-300"></i> 5 hates · ₦500
@@ -16274,7 +16274,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     ${media || '<p class="rounded-lg bg-darkBg p-4 text-xs text-gray-400">This media is unavailable.</p>'}
                     ${post.caption ? `<p class="mt-3 whitespace-pre-wrap break-words text-sm text-gray-200">${escapeHtml(post.caption)}</p>` : ''}
                     <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-darkBorder pt-3">
-                        <button type="button" onclick="toggleCommunityPostLike(this)" data-community-post-like data-post-id="${escapeHtml(post.id)}" data-liked="false" data-like-count="" aria-pressed="false" title="Spend 1 Like credit. Tap Like again within 10 seconds to undo it; after that it is permanent." class="rounded-lg border border-darkBorder px-3 py-1.5 text-[10px] font-bold text-gray-200 hover:border-gold/50 hover:text-gold"><i class="fa-regular fa-thumbs-up mr-1"></i><span data-community-post-like-label>Like</span> · <span data-community-post-like-count>—</span></button>
+                        <button type="button" onclick="toggleCommunityPostLike(this)" data-community-post-like data-post-id="${escapeHtml(post.id)}" data-liked="false" data-like-count="" aria-pressed="false" title="Like this post for free. Tap Like again within 10 seconds to undo it; after that it is permanent." class="rounded-lg border border-darkBorder px-3 py-1.5 text-[10px] font-bold text-gray-200 hover:border-gold/50 hover:text-gold"><i class="fa-regular fa-thumbs-up mr-1"></i><span data-community-post-like-label>Like</span> · <span data-community-post-like-count>—</span></button>
                         <button type="button" onclick="${post.groupId ? 'shareCommunityGroupMirror(this.dataset.postId)' : 'reshareCommunityPost(this.dataset.postId)'}" data-post-id="${escapeHtml(post.id)}" class="rounded-lg border border-gold/30 px-3 py-1.5 text-[10px] font-bold text-gold hover:bg-gold/10"><i class="fa-solid ${post.groupId ? 'fa-share-nodes' : 'fa-retweet'} mr-1"></i>${post.groupId ? 'Share' : 'Reshare'}</button>
                         <button type="button" onclick="toggleCommunityComments(this, this.dataset.postId)" data-post-id="${escapeHtml(post.id)}" aria-expanded="${commentsOpen}" class="rounded-lg border border-darkBorder px-3 py-1.5 text-[10px] font-bold text-gray-200 hover:border-gold/50 hover:text-gold"><i class="fa-regular fa-comment mr-1"></i>Comments</button>
                     </div>
@@ -16423,7 +16423,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             button.disabled = button.dataset.requestPending === 'true';
             button.title = liked
                 ? 'Tap Like again within 10 seconds to undo it. After that, this Like is permanent.'
-                : 'Spend 1 Like credit. Tap Like again within 10 seconds to undo it; after that it is permanent.';
+                : 'Like this post for free. Tap Like again within 10 seconds to undo it; after that it is permanent.';
             const countLabel = button.querySelector('[data-community-post-like-count]');
             const likeLabel = button.querySelector('[data-community-post-like-label]');
             if (countLabel) countLabel.textContent = count === null ? '—' : count.toLocaleString();
@@ -16470,17 +16470,16 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 }
                 showToast(
                     result.data.removed
-                        ? 'Like undone within 10 seconds. Your Like credit was returned.'
+                        ? 'Like undone within 10 seconds.'
                         : result.data.alreadyLiked
                             ? 'This Like is permanent and can no longer be undone.'
-                            : `Like added. Tap Like again within 10 seconds to undo it; after that it is permanent. ${result.data.likesRemaining} Like credits remaining.`,
+                            : 'Like added for free. Tap Like again within 10 seconds to undo it; after that it is permanent.',
                     result.data.removed || result.data.alreadyLiked ? 'info' : 'success'
                 );
             } catch (error) {
                 console.error('Unable to update the community post like.', error);
                 if (error.code === 'functions/failed-precondition') {
-                    showToast(error.message || 'You need an available Like credit. Complete a reward quiz to earn more.', 'info');
-                    openQuizStore();
+                    showToast(error.message || 'Your post like could not be saved.', 'info');
                     return;
                 }
                 showToast(error.message || 'Your post like could not be saved. Check your connection and try again.', 'error');
@@ -28821,7 +28820,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 ? 'Tap Like again within 10 seconds to undo it. After that, this Like is permanent.'
                 : myProductReaction === 'hate'
                     ? 'This Hate cannot be changed to a Like.'
-                    : 'Spend 1 Like credit. Tap Like again within 10 seconds to undo it.';
+                    : 'Like this product for free. Tap Like again within 10 seconds to undo it.';
             hateButton.disabled = productReactionRequestPending || myProductReaction === 'like';
             hateButton.title = myProductReaction === 'hate'
                 ? 'Tap Hate again within 10 seconds to undo it. After that, this Hate is permanent.'
@@ -28853,33 +28852,37 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     type
                 });
                 if (currentUser?.uid !== uid || discussionProductId !== productId) return;
-                if (type === 'like' || type === 'hate') {
-                    const balanceField = type === 'like' ? 'likesRemaining' : 'hatesRemaining';
-                    const balanceKey = type === 'like' ? 'likes' : 'hates';
+                if (type === 'like') {
+                    if (result.data.removed) {
+                        showToast('Product Like undone within 10 seconds.', 'info');
+                    } else if (result.data.alreadyApplied) {
+                        showToast('This Product Like is permanent and can no longer be undone.', 'info');
+                    } else {
+                        showToast('Product Like added for free. Tap Like again within 10 seconds to undo it; after that it is permanent.', 'success');
+                    }
+                } else if (type === 'hate') {
+                    const balanceField = 'hatesRemaining';
+                    const balanceKey = 'hates';
                     const remaining = result.data?.[balanceField];
                     if (!Number.isSafeInteger(remaining) || remaining < 0) {
-                        throw new Error(`The server returned an invalid ${type === 'like' ? 'Like' : 'Hate'} balance.`);
+                        throw new Error('The server returned an invalid Hate balance.');
                     }
                     quizWallet[balanceKey] = remaining;
                     quizWalletLoaded = true;
                     renderQuizWallet();
                     if (result.data.removed) {
                         showToast(
-                            `Product ${type === 'like' ? 'Like' : 'Hate'} undone within 10 seconds. Your credit was returned.`,
+                            'Product Hate undone within 10 seconds. Your credit was returned.',
                             'info'
                         );
                     } else if (result.data.alreadyApplied) {
                         showToast(
-                            type === 'like'
-                                ? 'This Product Like is permanent and can no longer be undone.'
-                                : 'This Product Hate is permanent and can no longer be undone.',
+                            'This Product Hate is permanent and can no longer be undone.',
                             'info'
                         );
                     } else {
                         showToast(
-                            type === 'like'
-                                ? `Product Like added. Tap Like again within 10 seconds to undo it; after that it is permanent. ${remaining} Like credits remaining.`
-                                : `Product Hate added. Tap Hate again within 10 seconds to undo it; after that it is permanent. ${remaining} Hate credits remaining.`,
+                            `Product Hate added. Tap Hate again within 10 seconds to undo it; after that it is permanent. ${remaining} Hate credits remaining.`,
                             'success'
                         );
                     }
@@ -28969,37 +28972,37 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             if (storeCoinStatus) storeCoinStatus.textContent = quizWalletStatus;
             const status = document.getElementById('quizDailyStatus');
             if (!currentUser) {
-                status.textContent = 'Sign in to view your balance and daily reward plays.';
+                status.textContent = 'Sign in to view your balance and weekly reward plays.';
                 const purchaseButton = document.getElementById('buyQuizPlayPackButton');
                 purchaseButton.disabled = false;
                 purchaseButton.classList.remove('opacity-50');
                 purchaseButton.setAttribute('aria-disabled', 'false');
                 document.getElementById('quizPlayPackAvailability').textContent =
-                    'Five additional plays do not award likes · resets at 00:00 UTC';
+                    'Three additional plays do not award Hate · resets weekly at Monday 00:00 UTC';
                 return;
             }
             if (!quizDailyStatus) {
-                status.textContent = 'Loading today’s reward-play balance…';
+                status.textContent = 'Loading this week’s reward-play balance…';
                 const purchaseButton = document.getElementById('buyQuizPlayPackButton');
                 purchaseButton.disabled = false;
                 purchaseButton.classList.remove('opacity-50');
                 purchaseButton.setAttribute('aria-disabled', 'false');
                 document.getElementById('quizPlayPackAvailability').textContent =
-                    'Five additional plays do not award likes · resets at 00:00 UTC';
+                    'Three additional plays do not award Hate · resets weekly at Monday 00:00 UTC';
                 return;
             }
-            const { rewardAttemptsUsed, rewardAttemptsLimit, rewardAttemptsRemaining, extraPackPurchased, extraPackInProgress } = quizDailyStatus;
-            status.textContent = `Reward plays used today: ${rewardAttemptsUsed}/${rewardAttemptsLimit}. ${rewardAttemptsRemaining} remaining. The first 2 free reward plays each earn 10 likes when completed, regardless of score. Additional paid plays do not award likes. Daily plays reset at 00:00 UTC; practice is unlimited.`;
+            const { rewardAttemptsUsed, rewardAttemptsLimit, rewardAttemptsRemaining, extraPackPurchased, extraPackInProgress, freeRewardDayAvailable } = quizDailyStatus;
+            status.textContent = `Reward plays used this week: ${rewardAttemptsUsed}/${rewardAttemptsLimit}. ${rewardAttemptsRemaining} remaining. The 2 free reward plays are available on UTC Sundays and Wednesdays and earn 5 Hates when completed, regardless of score. The 3 paid extra plays award no Hate. Weekly plays reset at Monday 00:00 UTC; practice is unlimited.${freeRewardDayAvailable ? '' : ' Free Hate rewards are unavailable today.'}`;
             const purchaseButton = document.getElementById('buyQuizPlayPackButton');
             if (purchaseButton) {
                 purchaseButton.disabled = extraPackPurchased;
                 purchaseButton.classList.toggle('opacity-50', purchaseButton.disabled);
                 purchaseButton.setAttribute('aria-disabled', String(purchaseButton.disabled));
                 document.getElementById('quizPlayPackAvailability').textContent = extraPackPurchased
-                    ? 'Extra plays purchased today · no likes awarded · resets at 00:00 UTC'
+                    ? 'Extra plays purchased this week · no Hate awarded · resets at Monday 00:00 UTC'
                     : extraPackInProgress
-                        ? 'Checkout started · resume or complete it today'
-                        : 'One pack per UTC day · resets at 00:00 UTC';
+                        ? 'Checkout started · resume or complete it this week'
+                        : 'One pack per week · resets at Monday 00:00 UTC';
             }
         }
 
@@ -29052,9 +29055,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 renderQuizWallet();
                 return true;
             } catch (error) {
-                console.error('Unable to load daily quiz-play status.', error);
+                console.error('Unable to load weekly quiz-play status.', error);
                 document.getElementById('quizDailyStatus').textContent =
-                    'Daily reward plays could not load. Check your connection and Firebase setup.';
+                    'Weekly reward plays could not load. Check your connection and Firebase setup.';
                 return false;
             }
         }
@@ -29077,7 +29080,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 return;
             }
             if (quizAttemptId) {
-                if (!window.confirm('Exit this quiz? This started play will be used and will not award likes.')) return;
+                if (!window.confirm('Exit this quiz? This started play will be used and will not award Hates.')) return;
                 stopQuizTimer();
                 quizSubmitting = true;
                 const attemptId = quizAttemptId;
@@ -29088,7 +29091,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         showToast('The quiz was already completed before it could be exited.', 'info');
                         refreshDailyQuizStatus();
                     } else {
-                        showToast('Quiz exited. This started play will not award likes.', 'info');
+                        showToast('Quiz exited. This started play will not award Hates.', 'info');
                     }
                 } catch (error) {
                     console.error('Unable to safely exit the timed quiz.', error);
@@ -29341,10 +29344,10 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             form.appendChild(submit);
             document.getElementById('timedQuizStatus').textContent =
                 `Choose an answer within 30 seconds. ${activeQuizLikeRewardEligible
-                    ? 'Complete all questions to earn 10 likes, regardless of your score.'
+                    ? 'Complete all questions to earn 5 Hates, regardless of your score.'
                     : activeQuizRewardEligible
-                        ? 'This reward play does not include a like reward.'
-                        : 'This is free practice and does not award likes.'}`;
+                        ? 'This reward play does not award Hate.'
+                        : 'This is free practice and does not award Hate.'}`;
             section.classList.remove('hidden');
             section.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
@@ -29433,16 +29436,16 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 const finalFeedback = result.data.wasCorrect === false
                     ? `Incorrect or unanswered. Correct answer: ${finalQuestion.options[result.data.correctOption]} `
                     : '';
-                if (result.data.awardedLikes === 10) {
-                    status.textContent = `${finalFeedback}Quiz complete! 10 likes have been added to your store.`;
-                    showToast('Quiz complete! 10 likes added to your store.', 'success');
+                if (result.data.awardedHates === 5) {
+                    status.textContent = `${finalFeedback}Quiz complete! 5 Hates have been added to your store.`;
+                    showToast('Quiz complete! 5 Hates added to your store.', 'success');
                 } else {
                     status.textContent = `${finalFeedback}${result.data.rewardEligible
-                        ? 'Reward play complete. This play did not include a like reward.'
-                        : 'Practice complete. No likes are awarded for practice.'}`;
+                        ? 'Reward play complete. This play did not award Hate.'
+                        : 'Practice complete. No Hate is awarded for practice.'}`;
                     showToast(result.data.rewardEligible
                         ? 'Reward play complete.'
-                        : 'Practice recorded. No likes are awarded for practice.', 'info');
+                        : 'Practice recorded. No Hate is awarded for practice.', 'info');
                 }
                 quizAttemptId = null;
                 quizSubmitting = false;

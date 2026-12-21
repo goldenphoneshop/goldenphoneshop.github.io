@@ -215,9 +215,9 @@ const GOLDEN_AI_SERVICE_ACCOUNT = defineString("GOLDEN_AI_SERVICE_ACCOUNT");
 const PAYMENT_REDIRECT_URL = "https://goldeneaglegsm.com/";
 const QUIZ_QUESTION_COUNT = 5;
 const QUIZ_SECONDS_PER_QUESTION = 30;
-const QUIZ_LIKE_REWARD = 10;
+const QUIZ_LIKE_REWARD = 5;
 const FREE_DAILY_REWARD_PLAYS = 2;
-const PAID_DAILY_REWARD_PLAYS = 5;
+const PAID_DAILY_REWARD_PLAYS = 3;
 const PURCHASES = {
   lovePack: { amount: 500, currency: "NGN", loves: 10 },
   hatePack: { amount: 500, currency: "NGN", hates: 5 },
@@ -2713,6 +2713,18 @@ function dailyQuizUsageRef(uid, dayKey) {
   return db.collection("quizDailyUsage").doc(`${uid}_${dayKey}`);
 }
 
+function quizRewardWeekKey(nowMs) {
+  const date = new Date(nowMs);
+  const dayOffset = (date.getUTCDay() + 6) % 7;
+  date.setUTCDate(date.getUTCDate() - dayOffset);
+  return date.toISOString().slice(0, 10);
+}
+
+function isFreeHateRewardDay(nowMs) {
+  const day = new Date(nowMs).getUTCDay();
+  return day === 0 || day === 3;
+}
+
 function normalizeDirectoryValue(value) {
   return typeof value === "string" ? value.trim().toLowerCase().slice(0, 1000) : "";
 }
@@ -3174,7 +3186,7 @@ exports.sendLiveGift = onCall(async request => {
 });
 
 function quizLikeRewardAmount(finalQuestion, perfect, rewardEligible, likeRewardEligible) {
-  return finalQuestion && perfect && rewardEligible && likeRewardEligible
+  return finalQuestion && rewardEligible && likeRewardEligible
     ? QUIZ_LIKE_REWARD
     : 0;
 }
@@ -3693,7 +3705,7 @@ async function ensurePurchaseIsVerified(txRef, transactionId, secretKey) {
       if (!usageSnapshot.exists ||
           usageSnapshot.data().extraPackPurchaseRef !== txRef ||
           usageSnapshot.data().extraPackPurchased === true) {
-        throw new HttpsError("failed-precondition", "This daily quiz-play purchase is no longer available.");
+        throw new HttpsError("failed-precondition", "This weekly quiz-play purchase is no longer available.");
       }
       transaction.set(usageRef, {
         extraPackPurchased: true,
@@ -3743,7 +3755,7 @@ exports.beginWalletPurchase = onCall(
     const txRef = `wallet-${crypto.randomUUID()}`;
     const purchaseRef = db.collection("walletPurchases").doc(txRef);
     const now = Date.now();
-    const quizDayKey = new Date(now).toISOString().slice(0, 10);
+    const quizDayKey = quizRewardWeekKey(now);
     const purchaseData = {
       uid: auth.uid,
       email,
@@ -3761,7 +3773,7 @@ exports.beginWalletPurchase = onCall(
         const usageSnapshot = await transaction.get(usageRef);
         const usage = usageSnapshot.data() || {};
         if (usage.extraPackPurchased === true) {
-          throw new HttpsError("failed-precondition", "You have already purchased today's extra quiz plays.");
+          throw new HttpsError("failed-precondition", "You have already purchased this week's extra quiz plays.");
         }
         if (typeof usage.extraPackPurchaseRef === "string") {
           const existingPurchaseRef = db.collection("walletPurchases").doc(usage.extraPackPurchaseRef);
@@ -3773,7 +3785,7 @@ exports.beginWalletPurchase = onCall(
             return;
           }
           if (existingPurchase.exists && existingPurchase.data().status === "pending") {
-            throw new HttpsError("failed-precondition", "Your daily quiz-play checkout is starting. Please try again shortly.");
+            throw new HttpsError("failed-precondition", "Your weekly quiz-play checkout is starting. Please try again shortly.");
           }
         }
         transaction.create(purchaseRef, purchaseData);
@@ -3806,7 +3818,7 @@ exports.beginWalletPurchase = onCall(
           customizations: {
             title: product.startsWith("chatCoins") ? "Golden Chat coins" : "Golden Eagle wallet",
             description: product === "quizPlayPack"
-              ? "Five extra reward-eligible GSM quiz plays for today"
+              ? "Three extra GSM quiz plays for this week"
               : product.startsWith("chatCoins")
                 ? `${purchaseDetails.coins} Golden Chat coins`
                 : "Marketplace reaction credits"
@@ -10518,15 +10530,22 @@ exports.refundExpiredGoldenChatMedia = onSchedule("every 10 minutes", async () =
 
 exports.getDailyQuizStatus = onCall(async request => {
   const auth = requireVerifiedUser(request);
-  const dayKey = new Date().toISOString().slice(0, 10);
-  const usageSnapshot = await dailyQuizUsageRef(auth.uid, dayKey).get();
+  const nowMs = Date.now();
+  const weekKey = quizRewardWeekKey(nowMs);
+  const usageSnapshot = await dailyQuizUsageRef(auth.uid, weekKey).get();
   const usage = usageSnapshot.data() || {};
-  const rewardAttemptsUsed = Number.isInteger(usage.rewardAttemptsStarted) &&
-    usage.rewardAttemptsStarted >= 0 ? usage.rewardAttemptsStarted : 0;
+  const freeRewardAttemptsUsed = Number.isInteger(usage.freeRewardAttemptsStarted) &&
+    usage.freeRewardAttemptsStarted >= 0 ? usage.freeRewardAttemptsStarted : 0;
+  const paidRewardAttemptsUsed = Number.isInteger(usage.paidRewardAttemptsStarted) &&
+    usage.paidRewardAttemptsStarted >= 0 ? usage.paidRewardAttemptsStarted : 0;
+  const rewardAttemptsUsed = freeRewardAttemptsUsed + paidRewardAttemptsUsed;
   const extraPackPurchased = usage.extraPackPurchased === true;
   const rewardAttemptsLimit = FREE_DAILY_REWARD_PLAYS +
     (extraPackPurchased ? PAID_DAILY_REWARD_PLAYS : 0);
   return {
+    freeRewardDayAvailable: isFreeHateRewardDay(nowMs),
+    freeRewardAttemptsUsed,
+    paidRewardAttemptsUsed,
     rewardAttemptsUsed,
     rewardAttemptsLimit,
     rewardAttemptsRemaining: Math.max(0, rewardAttemptsLimit - rewardAttemptsUsed),
@@ -10555,8 +10574,9 @@ exports.startTimedQuiz = onCall(async request => {
   const now = Date.now();
   const enabledQuestions = questionsSnapshot.docs;
   const attemptRef = db.collection("quizAttempts").doc();
-  const dailyKey = new Date(now).toISOString().slice(0, 10);
-  const usageRef = dailyQuizUsageRef(auth.uid, dailyKey);
+  const weeklyKey = quizRewardWeekKey(now);
+  const freeRewardDayAvailable = isFreeHateRewardDay(now);
+  const usageRef = dailyQuizUsageRef(auth.uid, weeklyKey);
   const cycleRef = db.collection("quizQuestionCycles").doc(auth.uid);
   const historyCollection = cycleRef.collection("questions");
   let rewardAttemptsRemaining = null;
@@ -10568,6 +10588,8 @@ exports.startTimedQuiz = onCall(async request => {
   await db.runTransaction(async transaction => {
     let rewardEligible = false;
     let rewardAttemptsUsed = 0;
+    let freeRewardAttemptsUsed = 0;
+    let paidRewardAttemptsUsed = 0;
     let extraPackPurchased = false;
     const cycleSnapshot = await transaction.get(cycleRef);
     questionCycle = Number.isInteger(cycleSnapshot.data()?.cycle) &&
@@ -10581,23 +10603,39 @@ exports.startTimedQuiz = onCall(async request => {
     if (mode === "reward") {
       usageSnapshot = await transaction.get(usageRef);
       const usage = usageSnapshot.data() || {};
-      rewardAttemptsUsed = Number.isInteger(usage.rewardAttemptsStarted) &&
-        usage.rewardAttemptsStarted >= 0 ? usage.rewardAttemptsStarted : 0;
+      freeRewardAttemptsUsed = Number.isInteger(usage.freeRewardAttemptsStarted) &&
+        usage.freeRewardAttemptsStarted >= 0 ? usage.freeRewardAttemptsStarted : 0;
+      paidRewardAttemptsUsed = Number.isInteger(usage.paidRewardAttemptsStarted) &&
+        usage.paidRewardAttemptsStarted >= 0 ? usage.paidRewardAttemptsStarted : 0;
+      rewardAttemptsUsed = freeRewardAttemptsUsed + paidRewardAttemptsUsed;
       extraPackPurchased = usage.extraPackPurchased === true;
-      const rewardAttemptsLimit = FREE_DAILY_REWARD_PLAYS +
-        (extraPackPurchased ? PAID_DAILY_REWARD_PLAYS : 0);
-      if (rewardAttemptsUsed >= rewardAttemptsLimit) {
+      likeRewardEligible = freeRewardDayAvailable &&
+        freeRewardAttemptsUsed < FREE_DAILY_REWARD_PLAYS;
+      if (likeRewardEligible) {
+        freeRewardAttemptsUsed += 1;
+      } else if (extraPackPurchased &&
+          paidRewardAttemptsUsed < PAID_DAILY_REWARD_PLAYS) {
+        paidRewardAttemptsUsed += 1;
+      } else if (!freeRewardDayAvailable &&
+          freeRewardAttemptsUsed < FREE_DAILY_REWARD_PLAYS &&
+          !extraPackPurchased) {
+        throw new HttpsError(
+          "failed-precondition",
+          "Free Hate reward quizzes are available only on Sundays and Wednesdays (UTC). Buy 3 extra practice plays or continue with free practice."
+        );
+      } else {
         throw new HttpsError(
           "resource-exhausted",
           extraPackPurchased
-            ? "You have used all 7 reward plays for today. Free practice remains unlimited."
-            : "Your 2 free reward plays are used. Buy 5 extra plays for ₦1,000 or continue with free practice."
+            ? "You have used all 5 reward plays for this week. Free practice remains unlimited."
+            : "Your 2 free weekly Hate reward plays are used. Buy 3 extra plays for ₦1,000 or continue with free practice."
         );
       }
       rewardEligible = true;
-      likeRewardEligible = rewardAttemptsUsed < FREE_DAILY_REWARD_PLAYS;
       rewardAttemptsUsed += 1;
-      rewardAttemptsRemaining = rewardAttemptsLimit - rewardAttemptsUsed;
+      rewardAttemptsRemaining = FREE_DAILY_REWARD_PLAYS -
+        freeRewardAttemptsUsed +
+        (extraPackPurchased ? PAID_DAILY_REWARD_PLAYS - paidRewardAttemptsUsed : 0);
     }
     const usedQuestionIds = new Set(historySnapshot.docs.map(document => document.id));
     let unseenQuestions = enabledQuestions.filter(document => !usedQuestionIds.has(document.id));
@@ -10628,7 +10666,7 @@ exports.startTimedQuiz = onCall(async request => {
       createdAtMs: now,
       currentDeadlineMs: now + QUIZ_SECONDS_PER_QUESTION * 1000,
       status: "started",
-      dayKey: dailyKey,
+      dayKey: weeklyKey,
       rewardEligible,
       likeRewardEligible
     });
@@ -10642,7 +10680,9 @@ exports.startTimedQuiz = onCall(async request => {
     });
     if (rewardEligible) {
       transaction.set(usageRef, {
-        rewardAttemptsStarted: rewardAttemptsUsed,
+        freeRewardAttemptsStarted: freeRewardAttemptsUsed,
+        paidRewardAttemptsStarted: paidRewardAttemptsUsed,
+        rewardAttemptsStarted: freeRewardAttemptsUsed + paidRewardAttemptsUsed,
         updatedAt: FieldValue.serverTimestamp()
       }, { merge: true });
     }
@@ -10725,6 +10765,7 @@ exports.submitTimedQuiz = onCall(async request => {
         complete: true,
         perfect: attempt.perfect === true,
         awardedLikes: Number.isInteger(attempt.awardedLikes) ? attempt.awardedLikes : 0,
+        awardedHates: Number.isInteger(attempt.awardedHates) ? attempt.awardedHates : 0,
         rewardEligible: attempt.rewardEligible === true,
         questionCount,
         wasCorrect: attempt.answers[questionIndex] === attempt.correctOptions[questionIndex],
@@ -10763,14 +10804,15 @@ exports.submitTimedQuiz = onCall(async request => {
     const likeReward = typeof attempt.likeRewardEligible === "boolean"
       ? attempt.likeRewardEligible
       : rewardEligible && perfect;
-    const awardedLikes = quizLikeRewardAmount(
+    const awardedHates = quizLikeRewardAmount(
       finalQuestion,
       perfect,
       rewardEligible,
       likeReward
     );
+    const awardedLikes = 0;
     let wallet = null;
-    if (awardedLikes > 0) {
+    if (awardedHates > 0) {
       const walletSnapshot = await transaction.get(walletRef);
       wallet = normalizedWallet(walletSnapshot.data());
     }
@@ -10810,10 +10852,10 @@ exports.submitTimedQuiz = onCall(async request => {
       return;
     }
 
-    if (awardedLikes > 0 && wallet) {
+    if (awardedHates > 0 && wallet) {
       transaction.set(walletRef, {
         ...wallet,
-        likes: wallet.likes + awardedLikes,
+        hates: wallet.hates + awardedHates,
         updatedAt: FieldValue.serverTimestamp()
       }, { merge: true });
     }
@@ -10824,12 +10866,14 @@ exports.submitTimedQuiz = onCall(async request => {
       rewardEligible,
       likeRewardEligible: likeReward,
       awardedLikes,
+      awardedHates,
       submittedAt: FieldValue.serverTimestamp()
     });
     result = {
       complete: true,
       perfect,
       awardedLikes,
+      awardedHates,
       rewardEligible,
       likeRewardEligible: likeReward,
       questionCount,
@@ -10918,23 +10962,35 @@ exports.toggleCommunityPostLike = onCall(async request => {
     if (likeSnapshot.exists) {
       const existing = likeSnapshot.data();
       const now = Date.now();
-      if (existing.walletSpent === 1 && isReactionUndoable(existing, now)) {
+      const legacyPaidLike = existing.walletSpent === 1;
+      if (Number(existing.walletSpent) === 0 || legacyPaidLike) {
+        if (!isReactionUndoable(existing, now)) {
+          result = {
+            liked: true,
+            alreadyLiked: true,
+            likesCount: currentCount,
+            likesRemaining: wallet.likes
+          };
+          return;
+        }
         const likesCount = Math.max(0, currentCount - 1);
-        wallet.likes += 1;
         transaction.delete(likeRef);
         transaction.set(statsRef, {
           likes: likesCount,
           updatedAt: FieldValue.serverTimestamp()
         }, { merge: true });
-        transaction.set(walletRef, {
-          ...wallet,
-          updatedAt: FieldValue.serverTimestamp()
-        }, { merge: true });
+        if (legacyPaidLike) {
+          transaction.set(walletRef, {
+            ...wallet,
+            likes: wallet.likes + 1,
+            updatedAt: FieldValue.serverTimestamp()
+          }, { merge: true });
+        }
         result = {
           liked: false,
           removed: true,
           likesCount,
-          likesRemaining: wallet.likes
+          likesRemaining: wallet.likes + (legacyPaidLike ? 1 : 0)
         };
         return;
       }
@@ -10946,27 +11002,16 @@ exports.toggleCommunityPostLike = onCall(async request => {
       };
       return;
     }
-    if (wallet.likes < 1) {
-      throw new HttpsError(
-        "failed-precondition",
-        "You need an available Like credit to like this post. Earn credits by completing a reward quiz."
-      );
-    }
 
     const likesCount = currentCount + 1;
     const now = Date.now();
     transaction.create(likeRef, {
       userUid: auth.uid,
-      walletSpent: 1,
+      walletSpent: 0,
       createdAt: new Date(now)
     });
     transaction.set(statsRef, {
       likes: likesCount,
-      updatedAt: FieldValue.serverTimestamp()
-    }, { merge: true });
-    transaction.set(walletRef, {
-      ...wallet,
-      likes: wallet.likes - 1,
       updatedAt: FieldValue.serverTimestamp()
     }, { merge: true });
     result = {
@@ -10974,7 +11019,7 @@ exports.toggleCommunityPostLike = onCall(async request => {
       alreadyLiked: false,
       removed: false,
       likesCount,
-      likesRemaining: wallet.likes - 1
+      likesRemaining: wallet.likes
     };
   });
   return result;
@@ -11014,7 +11059,8 @@ exports.applyProductReaction = onCall(async request => {
     };
     if (existing?.type === "like" || existing?.type === "hate") {
       const balanceKey = `${existing.type}s`;
-      const canUndo = existing.walletSpent === balanceKey && isReactionUndoable(existing, now);
+      const canUndo = isReactionUndoable(existing, now) &&
+        (existing.type === "like" || existing.walletSpent === balanceKey);
       if (type !== existing.type) {
         throw new HttpsError(
           "failed-precondition",
@@ -11024,7 +11070,9 @@ exports.applyProductReaction = onCall(async request => {
         );
       }
       if (canUndo) {
-        wallet[balanceKey] += 1;
+        if (existing.walletSpent === balanceKey) {
+          wallet[balanceKey] += 1;
+        }
         counts[balanceKey] = Math.max(0, counts[balanceKey] - 1);
         transaction.delete(reactionRef);
         transaction.set(walletRef, {
@@ -11087,19 +11135,17 @@ exports.applyProductReaction = onCall(async request => {
     if (existing?.type === "love") {
       counts.loves = Math.max(0, counts.loves - 1);
     }
-    if (wallet[balanceKey] < 1) {
+    if (type !== "like" && wallet[balanceKey] < 1) {
       throw new HttpsError(
         "failed-precondition",
-        type === "like"
-          ? "Earn likes by passing the timed quiz."
-          : `Add ${type} credits in the reaction store before using this reaction.`
+        `Add ${type} credits in the reaction store before using this reaction.`
       );
     }
-    wallet[balanceKey] -= 1;
+    if (type !== "like") wallet[balanceKey] -= 1;
     counts[balanceKey] += 1;
     transaction.set(reactionRef, {
       type,
-      walletSpent: balanceKey,
+      walletSpent: type === "like" ? 0 : balanceKey,
       createdAt: new Date(now),
       counterManaged: true,
       updatedAt: FieldValue.serverTimestamp()
