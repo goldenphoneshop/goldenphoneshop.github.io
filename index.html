@@ -991,8 +991,67 @@
             left: 12px;
             z-index: 10000;
         }
+        #publishedPostGallery {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            min-height: 100dvh;
+            background: #000000 !important;
+            z-index: 99999;
+        }
         #publishedPostGallery > [data-post-gallery-comments] {
             display: none;
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 100000;
+            max-height: 65dvh;
+            overflow-y: auto;
+            background: #0b1220;
+            border-top: 1px solid rgba(255,255,255,.12);
+            transform: translateY(100%);
+            transition: transform .2s ease;
+        }
+        #publishedPostGallery > [data-post-gallery-comments].is-open {
+            display: block;
+            transform: translateY(0);
+        }
+        #publishedPostGallery [data-post-gallery-actions] {
+            position: absolute;
+            right: .75rem;
+            bottom: 4.1rem;
+            left: .75rem;
+            z-index: 19;
+            display: flex;
+            min-height: 2.75rem;
+            align-items: center;
+            justify-content: space-around;
+            gap: .35rem;
+            border: 1px solid rgba(255,255,255,.18);
+            border-radius: 999px;
+            background: rgba(0,0,0,.82);
+            padding: .3rem .4rem;
+            backdrop-filter: blur(10px);
+        }
+        #publishedPostGallery [data-post-gallery-action] {
+            display: inline-flex;
+            min-width: 3rem;
+            min-height: 2rem;
+            align-items: center;
+            justify-content: center;
+            gap: .35rem;
+            border-radius: 999px;
+            background: transparent;
+            padding: .25rem .45rem;
+            color: #fff;
+            font-size: .7rem;
+            font-weight: 800;
         }
         #publishedPostGallery > [data-post-gallery-track] {
             position: fixed;
@@ -1029,7 +1088,7 @@
             left: 0;
             z-index: 20;
             border-top-color: rgba(255,255,255,.12);
-            background: linear-gradient(to top, rgba(0,0,0,.9), rgba(0,0,0,.45), transparent);
+            background: #000000;
             padding-bottom: calc(.55rem + env(safe-area-inset-bottom));
         }
         .community-post-viewer-controls {
@@ -10808,7 +10867,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 background: '#000000',
                 overflow: 'hidden'
             });
-            modal.innerHTML = `<button type="button" data-close-post-gallery class="fixed right-3 top-[max(.75rem,env(safe-area-inset-top))] z-20 grid h-11 w-11 place-items-center rounded-full border border-white/20 bg-black/70 text-2xl text-white shadow-xl backdrop-blur" aria-label="Close Community Post viewer"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button><div data-post-gallery-track class="h-[100dvh] w-full overflow-y-auto overscroll-contain bg-black" style="scroll-snap-type:y mandatory"></div><div data-post-gallery-comments class="absolute inset-x-0 bottom-0 z-20 max-h-[30dvh] overflow-y-auto border-t border-white/10 bg-darkCard px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:px-6"></div>`;
+            modal.innerHTML = `<button type="button" data-close-post-gallery class="fixed right-3 top-[max(.75rem,env(safe-area-inset-top))] z-20 grid h-11 w-11 place-items-center rounded-full border border-white/20 bg-black/70 text-2xl text-white shadow-xl backdrop-blur" aria-label="Close Community Post viewer"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button><div data-post-gallery-track class="h-[100dvh] w-full overflow-y-auto overscroll-contain bg-black" style="scroll-snap-type:y mandatory"></div><div data-post-gallery-comments class="px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:px-6"><div class="mb-2 flex items-center justify-between"><span class="text-sm font-bold text-white">Comments</span><button type="button" data-close-post-gallery-comments class="grid h-9 w-9 place-items-center rounded-full bg-white/10 text-xl text-white" aria-label="Close comments">&times;</button></div><div data-post-gallery-comments-body></div></div>`;
             document.body.appendChild(modal);
             modal.tabIndex = -1;
             modal.style.scrollBehavior = 'smooth';
@@ -10821,10 +10880,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             track.style.overflowY = 'auto';
             track.style.scrollSnapType = 'y mandatory';
             const viewerComments = modal.querySelector('[data-post-gallery-comments]');
+            const viewerCommentsBody = modal.querySelector('[data-post-gallery-comments-body]');
             if (commentPanel && viewerComments) {
                 commentPanel.classList.remove('hidden');
                 commentPanel.classList.add('mt-0', 'border-t-0', 'pt-0');
-                viewerComments.appendChild(commentPanel);
+                viewerCommentsBody.appendChild(commentPanel);
                 commentPanel.querySelector('[data-community-comment-list]')?.classList.add('max-h-none');
                 if (!communityCommentUnsubscribers.has(postId)) {
                     const unsubscribe = firebaseFirestore.collection('communityPosts').doc(postId)
@@ -10840,6 +10900,64 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     communityCommentUnsubscribers.set(postId, unsubscribe);
                 }
             }
+            new Set(viewerSlides.map(slide =>
+                String(slide.key).slice('community:'.length)
+            )).forEach(slidePostId => {
+                if (communityCommentUnsubscribers.has(slidePostId)) return;
+                const unsubscribe = firebaseFirestore.collection('communityPosts')
+                    .doc(slidePostId).collection('comments')
+                    .orderBy('createdAt', 'asc').limitToLast(50)
+                    .onSnapshot(snapshot => {
+                        communityCommentDocs.set(slidePostId, snapshot.docs);
+                        communityCommentErrors.delete(slidePostId);
+                        renderCommunityPostComments(slidePostId, snapshot.docs);
+                    }, error => {
+                        console.error('Unable to load community post comments.', error);
+                        renderCommunityPostCommentsError(slidePostId);
+                    });
+                communityCommentUnsubscribers.set(slidePostId, unsubscribe);
+            });
+            const openViewerComments = slidePostId => {
+                const targetCard = document.querySelector(
+                        `[data-community-post-id="${CSS.escape(slidePostId)}"]`
+                );
+                let panel = commentPanel?.dataset.postId === slidePostId
+                        ? commentPanel
+                        : viewerCommentsBody?.querySelector(
+                            `[data-viewer-comment-clone="${CSS.escape(slidePostId)}"]`
+                        );
+                if (!panel) {
+                        const sourcePanel = targetCard?.querySelector('[data-community-comment-panel]');
+                        panel = sourcePanel?.cloneNode(true);
+                        if (!panel) {
+                            showToast('Comments are unavailable for this post.', 'error');
+                            return;
+                        }
+                        panel.dataset.viewerCommentClone = slidePostId;
+                }
+                viewerCommentsBody.querySelectorAll('[data-community-comment-panel]')
+                        .forEach(candidate => candidate.classList.add('hidden'));
+                panel.classList.remove('hidden');
+                if (!panel.isConnected) viewerCommentsBody.appendChild(panel);
+                viewerComments.classList.add('is-open');
+                const sourceButton = targetCard?.querySelector(
+                        'button[onclick^="toggleCommunityComments"]'
+                );
+                if (sourceButton && !communityCommentUnsubscribers.has(slidePostId)) {
+                        toggleCommunityComments(sourceButton, slidePostId);
+                }
+                if (communityCommentDocs.has(slidePostId)) {
+                        renderCommunityPostComments(
+                            slidePostId,
+                            communityCommentDocs.get(slidePostId)
+                        );
+                }
+                requestAnimationFrame(() => panel.querySelector('textarea')?.focus());
+            };
+            modal.querySelector('[data-close-post-gallery-comments]').onclick = event => {
+                event.stopPropagation();
+                viewerComments.classList.remove('is-open');
+            };
             const render = () => {
                 track.replaceChildren();
                 viewerSlides.forEach((item, slideIndex) => {
@@ -10941,9 +11059,63 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                         media.alt = `Post media ${item.itemIndex + 1}`;
                         stage.appendChild(media);
                     }
-                    slide.append(stage, controls);
+                    const slidePostId = String(item.key).slice('community:'.length);
+                    const post = communityPosts.find(candidate =>
+                        String(candidate.id) === slidePostId
+                    );
+                    const commentsCount = communityCommentDocs.get(slidePostId)?.length || 0;
+                    const sharesCount = communityPosts.filter(candidate =>
+                        candidate.repostOf === slidePostId
+                    ).length;
+                    const actions = document.createElement('div');
+                    actions.dataset.postGalleryActions = '';
+                    const commentAction = document.createElement('button');
+                    commentAction.type = 'button';
+                    commentAction.dataset.postGalleryAction = '';
+                    commentAction.innerHTML = `<i class="fa-regular fa-comment"></i><span data-viewer-comment-count data-post-id="${escapeHtml(slidePostId)}">${commentsCount}</span>`;
+                    commentAction.setAttribute('aria-label', 'Open comments');
+                    commentAction.onclick = event => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        openViewerComments(slidePostId);
+                    };
+                    const likeAction = document.createElement('button');
+                    likeAction.type = 'button';
+                    likeAction.dataset.postGalleryAction = '';
+                    likeAction.dataset.communityPostLike = '';
+                    likeAction.dataset.postId = slidePostId;
+                    likeAction.dataset.liked = 'false';
+                    likeAction.dataset.likeCount = '';
+                    likeAction.innerHTML = '<i class="fa-regular fa-thumbs-up"></i><span data-community-post-like-label>Like</span><span data-community-post-like-count>—</span>';
+                    likeAction.setAttribute('aria-pressed', 'false');
+                    likeAction.onclick = event => {
+                        event.stopPropagation();
+                        toggleCommunityPostLike(likeAction);
+                    };
+                    const shareAction = document.createElement('button');
+                    shareAction.type = 'button';
+                    shareAction.dataset.postGalleryAction = '';
+                    shareAction.innerHTML = `<i class="fa-solid fa-share-nodes"></i><span>${sharesCount}</span>`;
+                    shareAction.setAttribute('aria-label', 'Share post');
+                    shareAction.onclick = event => {
+                        event.stopPropagation();
+                        if (post?.groupId) shareCommunityGroupMirror(slidePostId);
+                        else reshareCommunityPost(slidePostId);
+                    };
+                    const downloadAction = document.createElement('button');
+                    downloadAction.type = 'button';
+                    downloadAction.dataset.postGalleryAction = '';
+                    downloadAction.innerHTML = '<i class="fa-solid fa-download"></i>';
+                    downloadAction.setAttribute('aria-label', 'Download post media');
+                    downloadAction.onclick = event => {
+                        event.stopPropagation();
+                        downloadCommunityPostMedia(slidePostId);
+                    };
+                    actions.append(commentAction, likeAction, shareAction, downloadAction);
+                    slide.append(stage, actions, controls);
                     track.appendChild(slide);
                 });
+                communityPosts.forEach(post => subscribeToCommunityPostLikes(String(post.id)));
             };
             let slideObserver = null;
             const close = () => {
@@ -16230,6 +16402,11 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
 
         function renderCommunityPostComments(postId, commentDocs) {
             const { ordered, byId } = orderCommentThreads(commentDocs);
+            document.querySelectorAll('[data-viewer-comment-count]').forEach(label => {
+                if (label.dataset.postId === postId) {
+                    label.textContent = String(commentDocs.length);
+                }
+            });
             document.querySelectorAll('[data-community-comment-list]').forEach(container => {
                 if (container.dataset.postId !== postId) return;
                 container.replaceChildren();
