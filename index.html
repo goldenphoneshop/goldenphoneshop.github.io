@@ -1040,7 +1040,10 @@
             backdrop-filter: blur(10px);
         }
         #publishedPostGallery [data-post-gallery-action] {
+            position: relative;
+            z-index: 30;
             display: inline-flex;
+            pointer-events: auto;
             min-width: 3rem;
             min-height: 2rem;
             align-items: center;
@@ -11110,10 +11113,32 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     shareAction.dataset.postGalleryAction = '';
                     shareAction.innerHTML = `<i class="fa-solid fa-share-nodes"></i><span>${sharesCount}</span>`;
                     shareAction.setAttribute('aria-label', 'Share post');
-                    shareAction.onclick = event => {
+                    shareAction.onclick = async event => {
+                        event.preventDefault();
                         event.stopPropagation();
-                        if (post?.groupId) shareCommunityGroupMirror(slidePostId);
-                        else reshareCommunityPost(slidePostId);
+                        const url = `${location.origin}${location.pathname}?post=${encodeURIComponent(slidePostId)}`;
+                        const shareData = {
+                            title: 'Golden Eagle Community Post',
+                            text: String(post?.caption || 'Watch this Community Post on Golden Eagle.'),
+                            url
+                        };
+                        try {
+                            if (navigator.share) {
+                                await navigator.share(shareData);
+                                showToast('Post shared.', 'success');
+                                return;
+                            }
+                            throw new Error('Native sharing is unavailable.');
+                        } catch (error) {
+                            try {
+                                await navigator.clipboard.writeText(url);
+                                showToast(error?.name === 'AbortError'
+                                    ? 'Sharing dismissed. Post link copied instead.'
+                                    : 'Post link copied to clipboard.', 'success');
+                            } catch (clipboardError) {
+                                showToast('Sharing is unavailable on this device.', 'error');
+                            }
+                        }
                     };
                     const downloadAction = document.createElement('button');
                     downloadAction.type = 'button';
@@ -11121,8 +11146,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     downloadAction.innerHTML = '<i class="fa-solid fa-download"></i>';
                     downloadAction.setAttribute('aria-label', 'Download post media');
                     downloadAction.onclick = event => {
+                        event.preventDefault();
                         event.stopPropagation();
-                        downloadCommunityPostMedia(slidePostId);
+                        downloadCommunityPostMedia(slidePostId, item.url);
                     };
                     actions.append(commentAction, likeAction, shareAction, downloadAction);
                     slide.append(stage, controls, actions);
@@ -24392,7 +24418,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             }
         }
 
-        async function downloadCommunityPostMedia(postId) {
+        async function downloadCommunityPostMedia(postId, requestedUrl = null) {
             if (!currentUser || !firebaseAuth.currentUser) {
                 showToast('Sign in before downloading community media.', 'info');
                 openAuthModal('signin');
@@ -24407,29 +24433,41 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     showToast('The media owner has not enabled downloads for their posts.', 'info');
                     return;
                 }
-                const urls = [
-                    ...(Array.isArray(post.imageUrls) ? post.imageUrls : []),
-                    ...(typeof post.videoUrl === 'string' && post.videoUrl ? [post.videoUrl] : [])
-                ];
+                const urls = requestedUrl
+                    ? [requestedUrl]
+                    : [
+                        ...(Array.isArray(post.imageUrls) ? post.imageUrls : []),
+                        ...(typeof post.videoUrl === 'string' && post.videoUrl ? [post.videoUrl] : [])
+                    ];
                 if (!urls.length) throw new Error('No media is available to download.');
                 for (let index = 0; index < urls.length; index += 1) {
-                    const response = await fetch(urls[index]);
-                    if (!response.ok) throw new Error(`Media download failed (${response.status}).`);
-                    const blob = await response.blob();
-                    const objectUrl = URL.createObjectURL(blob);
-                    const anchor = document.createElement('a');
-                    const extension = blob.type === 'image/png' ? 'png'
-                        : blob.type === 'image/webp' ? 'webp'
-                            : blob.type === 'image/gif' ? 'gif'
-                                : blob.type === 'video/webm' ? 'webm'
-                                    : blob.type === 'video/quicktime' ? 'mov'
-                                        : blob.type.startsWith('video/') ? 'mp4' : 'jpg';
-                    anchor.href = objectUrl;
-                    anchor.download = `golden-eagle-post-${post.id}-${index + 1}.${extension}`;
-                    document.body.appendChild(anchor);
-                    anchor.click();
-                    anchor.remove();
-                    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+                    const mediaUrl = urls[index];
+                    try {
+                        const response = await fetch(mediaUrl);
+                        if (!response.ok) throw new Error(`Media download failed (${response.status}).`);
+                        const blob = await response.blob();
+                        const objectUrl = URL.createObjectURL(blob);
+                        const anchor = document.createElement('a');
+                        const extension = blob.type === 'image/png' ? 'png'
+                            : blob.type === 'image/webp' ? 'webp'
+                                : blob.type === 'image/gif' ? 'gif'
+                                    : blob.type === 'video/webm' ? 'webm'
+                                        : blob.type === 'video/quicktime' ? 'mov'
+                                            : blob.type.startsWith('video/') ? 'mp4' : 'jpg';
+                        anchor.href = objectUrl;
+                        anchor.download = `golden-eagle-post-${postId}-${index + 1}.${extension}`;
+                        document.body.appendChild(anchor);
+                        anchor.click();
+                        anchor.remove();
+                        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+                    } catch (downloadError) {
+                        const opened = window.open(mediaUrl, '_blank', 'noopener');
+                        if (opened) {
+                            showToast('Media opened in a new tab. Save it from there.', 'info');
+                        } else {
+                            throw downloadError;
+                        }
+                    }
                 }
             } catch (error) {
                 console.error('Unable to download community media.', error);
