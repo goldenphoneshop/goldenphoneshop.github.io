@@ -3363,6 +3363,35 @@
         body:has(#memberProfileSection:not(.hidden)) #accountSignOutButton {
             display: none !important;
         }
+        body:has(#profileBackToChatButton:not(.hidden)) #accountPageHeader {
+            display: flex !important;
+            min-height: 4rem;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 1rem;
+        }
+        body:has(#profileBackToChatButton:not(.hidden)) #accountPageHeader > div:first-child,
+        body:has(#profileBackToChatButton:not(.hidden)) #accountPageNavigation {
+            display: none !important;
+        }
+        body:has(#profileBackToChatButton:not(.hidden)) #accountPage > section {
+            position: relative;
+        }
+        body:has(#profileBackToChatButton:not(.hidden)) #memberProfileSection > div:first-child {
+            position: absolute;
+            top: 0;
+            right: 1rem;
+            left: 1rem;
+            z-index: 4;
+            height: 4rem;
+            margin: 0;
+            align-items: center;
+            display: flex;
+            justify-content: space-between;
+        }
+        body:has(#profileBackToChatButton:not(.hidden)) #memberProfileSection {
+            padding-top: 1rem;
+        }
         #detailContent button:is(
             [onclick*="openChatPage"],
             [onclick*="addToCart"],
