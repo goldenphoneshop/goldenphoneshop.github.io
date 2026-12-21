@@ -16114,16 +16114,30 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 }
                 parent.appendChild(loader);
             }
+            let resumeAfterBuffer = false;
             const show = () => {
-                if (!video.paused || video.seeking || video.readyState < 3) {
-                    loader.classList.add('is-visible');
-                }
+                if (video.paused && !video.autoplay && !video.seeking) return;
+                resumeAfterBuffer = !video.paused || video.autoplay;
+                loader.classList.add('is-visible');
+                if (resumeAfterBuffer && !video.paused) video.pause();
             };
-            const hide = () => loader.classList.remove('is-visible');
+            const ready = () => {
+                loader.classList.remove('is-visible');
+                if (!resumeAfterBuffer || document.visibilityState === 'hidden') return;
+                resumeAfterBuffer = false;
+                video.play().catch(() => {});
+            };
+            const hide = () => {
+                loader.classList.remove('is-visible');
+                resumeAfterBuffer = false;
+            };
             ['waiting', 'stalled', 'seeking', 'loadstart'].forEach(eventName =>
                 video.addEventListener(eventName, show)
             );
-            ['playing', 'canplay', 'loadeddata', 'pause', 'ended'].forEach(eventName =>
+            ['playing', 'canplay', 'loadeddata'].forEach(eventName =>
+                video.addEventListener(eventName, ready)
+            );
+            ['ended'].forEach(eventName =>
                 video.addEventListener(eventName, hide)
             );
             if (video.readyState < 3 && !video.paused) show();
