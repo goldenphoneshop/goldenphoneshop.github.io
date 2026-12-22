@@ -5528,7 +5528,7 @@
                 <button id="buyQuizPlayPackButton" type="button" onclick="startWalletPurchase('quizPlayPack')" class="rounded-xl border border-gold/40 bg-darkBg p-3 text-left text-sm font-bold text-white hover:border-gold">
                     <i class="fa-solid fa-plus mr-1 text-gold"></i> 3 extra reward plays · ₦1,000
                     <span id="quizPlayPackUsd" class="mt-1 block text-[10px] font-medium text-gray-400">USD estimate loading…</span>
-                    <span id="quizPlayPackAvailability" class="mt-1 block text-[10px] font-medium text-gray-500">Three additional plays do not award Hate · resets weekly at Monday 00:00 UTC</span>
+                    <span id="quizPlayPackAvailability" class="mt-1 block text-[10px] font-medium text-gray-500">Buy or play on any day · 5 Hates per completed play · resets Monday 00:00 UTC</span>
                 </button>
                 <button type="button" onclick="startWalletPurchase('hatePack')" class="rounded-xl border border-red-400/40 bg-darkBg p-3 text-left text-sm font-bold text-white hover:border-red-300">
                     <i class="fa-regular fa-face-angry mr-1 text-red-300"></i> 5 hates · ₦500
@@ -28978,7 +28978,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 purchaseButton.classList.remove('opacity-50');
                 purchaseButton.setAttribute('aria-disabled', 'false');
                 document.getElementById('quizPlayPackAvailability').textContent =
-                    'Three additional plays do not award Hate · resets weekly at Monday 00:00 UTC';
+                    'Buy or play on any day · 5 Hates per completed play · resets Monday 00:00 UTC';
                 return;
             }
             if (!quizDailyStatus) {
@@ -28988,18 +28988,18 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 purchaseButton.classList.remove('opacity-50');
                 purchaseButton.setAttribute('aria-disabled', 'false');
                 document.getElementById('quizPlayPackAvailability').textContent =
-                    'Three additional plays do not award Hate · resets weekly at Monday 00:00 UTC';
+                    'Buy or play on any day · 5 Hates per completed play · resets Monday 00:00 UTC';
                 return;
             }
             const { rewardAttemptsUsed, rewardAttemptsLimit, rewardAttemptsRemaining, extraPackPurchased, extraPackInProgress, freeRewardDayAvailable } = quizDailyStatus;
-            status.textContent = `Reward plays used this week: ${rewardAttemptsUsed}/${rewardAttemptsLimit}. ${rewardAttemptsRemaining} remaining. The 2 free reward plays are available on UTC Sundays and Wednesdays and earn 5 Hates when completed, regardless of score. The 3 paid extra plays award no Hate. Weekly plays reset at Monday 00:00 UTC; practice is unlimited.${freeRewardDayAvailable ? '' : ' Free Hate rewards are unavailable today.'}`;
+            status.textContent = `Reward plays used this week: ${rewardAttemptsUsed}/${rewardAttemptsLimit}. ${rewardAttemptsRemaining} remaining. The 2 free reward plays are available on UTC Sundays and Wednesdays and earn 5 Hates when completed. The 3 paid plays can be bought and used on any day, with 5 Hates per completion. Weekly plays reset at Monday 00:00 UTC; practice is unlimited.${freeRewardDayAvailable ? '' : ' Free plays are unavailable today, but paid extra plays remain available.'}`;
             const purchaseButton = document.getElementById('buyQuizPlayPackButton');
             if (purchaseButton) {
                 purchaseButton.disabled = extraPackPurchased;
                 purchaseButton.classList.toggle('opacity-50', purchaseButton.disabled);
                 purchaseButton.setAttribute('aria-disabled', String(purchaseButton.disabled));
                 document.getElementById('quizPlayPackAvailability').textContent = extraPackPurchased
-                    ? 'Extra plays purchased this week · no Hate awarded · resets at Monday 00:00 UTC'
+                    ? 'Extra plays purchased · 5 Hates per completed play · available any day this week'
                     : extraPackInProgress
                         ? 'Checkout started · resume or complete it this week'
                         : 'One pack per week · resets at Monday 00:00 UTC';
@@ -29441,7 +29441,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                     showToast('Quiz complete! 5 Hates added to your store.', 'success');
                 } else {
                     status.textContent = `${finalFeedback}${result.data.rewardEligible
-                        ? 'Reward play complete. This play did not award Hate.'
+                        ? 'Reward play complete. No Hate reward was available for this play.'
                         : 'Practice complete. No Hate is awarded for practice.'}`;
                     showToast(result.data.rewardEligible
                         ? 'Reward play complete.'

@@ -68,6 +68,19 @@ test("free quiz Hate rewards are limited to UTC Sundays and Wednesdays", () => {
   assert.equal(quizRewardWeekKey(Date.parse("2026-12-23T12:00:00Z")), "2026-12-21");
 });
 
+test("paid weekly quiz plays award Hates on any day", () => {
+  const startQuiz = source.slice(
+    source.indexOf("exports.startTimedQuiz"),
+    source.indexOf("exports.cancelTimedQuiz")
+  );
+  assert.match(startQuiz,
+    /paidRewardAttemptsUsed < PAID_DAILY_REWARD_PLAYS\)\s*\{\s*paidRewardAttemptsUsed \+= 1;\s*likeRewardEligible = true;/);
+  assert.match(html, /Buy or play on any day · 5 Hates per completed play/);
+  assert.match(html, /paid plays can be bought and used on any day/);
+  assert.match(html, /activeQuizLikeRewardEligible/);
+  assert.match(source, /description: product === "quizPlayPack"\s*\?\s*"Three extra GSM quiz plays for this week"/);
+});
+
 test("community post and product Likes no longer spend reaction credits", () => {
   const postLike = source.slice(
     source.indexOf("exports.toggleCommunityPostLike"),

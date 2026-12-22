@@ -10616,12 +10616,13 @@ exports.startTimedQuiz = onCall(async request => {
       } else if (extraPackPurchased &&
           paidRewardAttemptsUsed < PAID_DAILY_REWARD_PLAYS) {
         paidRewardAttemptsUsed += 1;
+        likeRewardEligible = true;
       } else if (!freeRewardDayAvailable &&
           freeRewardAttemptsUsed < FREE_DAILY_REWARD_PLAYS &&
           !extraPackPurchased) {
         throw new HttpsError(
           "failed-precondition",
-          "Free Hate reward quizzes are available only on Sundays and Wednesdays (UTC). Buy 3 extra practice plays or continue with free practice."
+          "Free Hate reward quizzes are available only on Sundays and Wednesdays (UTC). Buy 3 extra Hate-reward plays or continue with free practice."
         );
       } else {
         throw new HttpsError(
