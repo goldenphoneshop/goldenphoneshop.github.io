@@ -5500,19 +5500,29 @@
     <div id="quizStoreModal" class="fixed inset-0 z-[65] hidden items-center justify-center overflow-y-auto bg-black/80 p-4" role="dialog" aria-modal="true" aria-labelledby="quizStoreHeading" onclick="if (event.target === this) closeQuizStore()">
         <div class="my-8 max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-darkBorder bg-darkCard p-5 shadow-2xl sm:p-6">
             <div class="flex items-start justify-between gap-3">
-                <div>
-                    <h2 id="quizStoreHeading" class="text-xl font-extrabold text-white"><i class="fa-solid fa-gamepad mr-2 text-gold"></i>Quiz & reaction store</h2>
-                    <p class="mt-1 text-xs text-gray-400">Get 2 free reward plays each week. On UTC Sundays and Wednesdays, complete each one to earn 5 Hates, even if you miss answers. Free practice is unlimited.</p>
+                <div class="flex min-w-0 items-start gap-3">
+                    <button type="button" onclick="toggleSideMenu(true)" class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-gold/50 bg-gold/10 text-gold hover:bg-gold/20" aria-label="Open navigation menu">
+                        <i class="fa-solid fa-bars"></i>
+                    </button>
+                    <div>
+                        <h2 id="quizStoreHeading" class="text-xl font-extrabold text-white"><i class="fa-solid fa-gamepad mr-2 text-gold"></i>Quiz & reaction store</h2>
+                        <p class="mt-1 text-xs text-gray-400">Get 2 free reward plays each week. On UTC Sundays and Wednesdays, complete each one to earn 5 Hates, even if you miss answers. Free practice is unlimited.</p>
+                    </div>
                 </div>
                 <button type="button" onclick="closeQuizStore()" class="rounded-lg p-2 text-gray-400 hover:text-white" aria-label="Close quiz store"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <div class="mt-4 rounded-xl border border-gold/30 bg-gold/5 p-4">
-                <p class="text-xs font-bold uppercase tracking-wide text-gold">Your reaction balance</p>
+                <div class="flex items-center gap-3">
+                    <button type="button" onclick="toggleSideMenu(true)" class="inline-flex items-center gap-2 rounded-lg border border-gold/40 bg-darkBg px-3 py-1.5 text-[10px] font-bold text-gold hover:bg-gold/10" aria-label="Open navigation menu from reaction balance">
+                        <i class="fa-solid fa-bars"></i><span>Menu</span>
+                    </button>
+                    <p class="text-xs font-bold uppercase tracking-wide text-gold">Your reaction balance</p>
+                </div>
                 <div class="mt-2 grid grid-cols-2 gap-2 text-center">
-                    <p class="rounded-lg bg-darkBg p-2 text-sm font-bold text-white"><span id="quizWalletLikes">0</span><span class="block text-[10px] font-medium text-gray-400">Likes</span></p>
+                    <p class="rounded-lg bg-darkBg p-2 text-sm font-bold text-white"><span id="quizWalletCoins">0</span><span class="block text-[10px] font-medium text-gray-400">Coins wallet</span></p>
                     <p class="rounded-lg bg-darkBg p-2 text-sm font-bold text-white"><span id="quizWalletHates">0</span><span class="block text-[10px] font-medium text-gray-400">Hates</span></p>
                 </div>
-                <p class="mt-2 text-[10px] text-gray-400">Likes on community posts and products are free. You can undo a Like for 10 seconds; after that it is permanent. Comment Likes are separate.</p>
+                <p class="mt-2 text-[10px] text-gray-400">Likes on community posts and products are free. Product comment Likes use the same rule: undo within 10 seconds; after that, the Like is permanent.</p>
                 <p class="mt-1 text-[10px] text-gray-400">Hates are for product discussions only. You can undo a product Hate for 10 seconds; after that it is permanent.</p>
                 <p id="quizDailyStatus" class="mt-3 text-xs text-gray-300" role="status">Sign in to view your weekly reward plays.</p>
             </div>
@@ -28945,7 +28955,9 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         }
 
         function renderQuizWallet() {
-            document.getElementById('quizWalletLikes').textContent = quizWallet.likes;
+            document.getElementById('quizWalletCoins').textContent = quizWalletLoaded
+                ? quizWallet.coins.toLocaleString()
+                : currentUser ? '…' : '0';
             document.getElementById('quizWalletHates').textContent = quizWallet.hates;
             const heroLikesAvailable = document.getElementById('heroQuizLikesAvailable');
             if (heroLikesAvailable) {
@@ -29602,10 +29614,17 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
         function subscribeToProductCommentLikes(commentDoc, button) {
             const unsubscribe = commentDoc.ref.collection('likes').onSnapshot(snapshot => {
                 if (!button.isConnected) return;
-                const liked = currentUser?.uid
-                    ? snapshot.docs.some(doc => doc.id === currentUser.uid)
-                    : false;
+                const ownLike = currentUser?.uid
+                    ? snapshot.docs.find(doc => doc.id === currentUser.uid)
+                    : null;
+                const liked = Boolean(ownLike);
                 button.textContent = `${liked ? '♥' : 'Like'} · ${snapshot.size}`;
+                button.dataset.createdAtMs = String(
+                    ownLike?.data().createdAt?.toMillis?.() || 0
+                );
+                button.title = liked
+                    ? 'Tap Like again within 10 seconds to undo it. After that, this Like is permanent.'
+                    : 'Like this comment for free. Tap Like again within 10 seconds to undo it.';
                 button.classList.toggle('text-gold', liked);
                 button.classList.toggle('border-gold/40', liked);
             }, error => {
@@ -29626,11 +29645,21 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
             const likeRef = commentDoc.ref.collection('likes').doc(currentUser.uid);
             try {
                 const snapshot = await likeRef.get();
-                if (snapshot.exists) await likeRef.delete();
-                else await likeRef.set({
-                    authorUid: currentUser.uid,
-                    createdAt: firebase.firestore.FieldValue.serverTimestamp()
-                });
+                if (snapshot.exists) {
+                    const createdAtMs = snapshot.data().createdAt?.toMillis?.() || 0;
+                    if (createdAtMs <= 0 || Date.now() >= createdAtMs + 10000) {
+                        showToast('This comment Like is permanent and can no longer be undone.', 'info');
+                        return;
+                    }
+                    await likeRef.delete();
+                    showToast('Comment Like undone within 10 seconds.', 'info');
+                } else {
+                    await likeRef.set({
+                        authorUid: currentUser.uid,
+                        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                    });
+                    showToast('Comment Like added for free. Tap Like again within 10 seconds to undo it.', 'success');
+                }
             } catch (error) {
                 console.error('Unable to update product comment like.', error);
                 showToast('This comment like could not be saved.', 'error');

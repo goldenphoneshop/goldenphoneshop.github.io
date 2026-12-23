@@ -909,6 +909,9 @@
         if(!button.isConnected)return;
         const liked=!!currentUser&&snapshot.docs.some(doc=>doc.id===currentUser.uid);
         button.textContent=`${liked?"♥":"Like"} · ${snapshot.size}`;
+        button.title=liked
+          ?"Tap Like again within 10 seconds to undo it. After that, this Like is permanent."
+          :"Like this comment for free. Tap Like again within 10 seconds to undo it.";
         button.classList.toggle("active",liked);
       },error=>{
         console.warn("Comment likes could not load.",error);
@@ -922,11 +925,19 @@
       const ref=commentDoc.ref.collection("likes").doc(currentUser.uid);
       try{
         const snapshot=await ref.get();
-        if(snapshot.exists)await ref.delete();
-        else await ref.set({
-          authorUid:currentUser.uid,
-          createdAt:firebase.firestore.FieldValue.serverTimestamp()
-        });
+        if(snapshot.exists){
+          const createdAtMs=snapshot.data().createdAt?.toMillis?.()||0;
+          if(createdAtMs<=0||Date.now()>=createdAtMs+10000){
+            alert("This comment Like is permanent and can no longer be undone.");
+            return;
+          }
+          await ref.delete();
+        }else{
+          await ref.set({
+            authorUid:currentUser.uid,
+            createdAt:firebase.firestore.FieldValue.serverTimestamp()
+          });
+        }
       }catch(error){alert(error.message||"Comment like could not be saved.")}
       finally{button.disabled=false}
     }

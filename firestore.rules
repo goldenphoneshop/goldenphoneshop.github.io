@@ -2313,7 +2313,9 @@ service cloud.firestore {
           && request.resource.data.authorUid == request.auth.uid
           && request.resource.data.createdAt == request.time;
         allow update: if false;
-        allow delete: if verifiedAccount() && request.auth.uid == userId;
+        allow delete: if verifiedAccount()
+          && request.auth.uid == userId
+          && request.time < resource.data.createdAt + duration.value(10, 's');
       }
     }
 
