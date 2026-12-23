@@ -3450,6 +3450,31 @@
         ) {
             transition: transform .08s ease, box-shadow .08s ease;
         }
+        [data-quiz-store-action] {
+            position: relative;
+            transition: transform .08s ease, box-shadow .08s ease;
+        }
+        [data-quiz-store-action]:active,
+        [data-quiz-store-action].is-quiz-action-tapped {
+            transform: translateY(1px);
+            box-shadow: 0 0 0 4px rgba(250, 204, 21, .55),
+                inset 0 0 0 2px rgba(255, 255, 255, .2);
+        }
+        [data-quiz-store-action][data-quiz-action-loading="true"]::after {
+            content: "";
+            position: absolute;
+            top: .75rem;
+            right: .75rem;
+            width: 1rem;
+            height: 1rem;
+            border: 2px solid currentColor;
+            border-right-color: transparent;
+            border-radius: 9999px;
+            animation: quiz-action-spin .65s linear infinite;
+        }
+        @keyframes quiz-action-spin {
+            to { transform: rotate(360deg); }
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col justify-between antialiased">
@@ -5521,25 +5546,25 @@
                 <p id="quizDailyStatus" class="mt-3 text-xs text-gray-300" role="status">Sign in to view your weekly reward plays.</p>
             </div>
             <div class="mt-4 grid gap-3 sm:grid-cols-2">
-                <button type="button" onclick="startTimedQuiz('reward')" class="rounded-xl gold-gradient-bg p-3 text-left text-sm font-extrabold text-black hover:opacity-90">
+                <button type="button" data-quiz-store-action onclick="startTimedQuiz('reward')" class="rounded-xl gold-gradient-bg p-3 text-left text-sm font-extrabold text-black hover:opacity-90">
                     <i class="fa-solid fa-stopwatch mr-1"></i> Reward play
                     <span class="mt-1 block text-[10px] font-semibold">2 free weekly plays · 5 Hates for each completed quiz · Sundays & Wednesdays only</span>
                 </button>
-                <button type="button" onclick="startTimedQuiz('practice')" class="rounded-xl border border-darkBorder bg-darkBg p-3 text-left text-sm font-bold text-white hover:border-gold">
+                <button type="button" data-quiz-store-action onclick="startTimedQuiz('practice')" class="rounded-xl border border-darkBorder bg-darkBg p-3 text-left text-sm font-bold text-white hover:border-gold">
                     <i class="fa-solid fa-rotate mr-1 text-gold"></i> Free practice
                     <span class="mt-1 block text-[10px] font-medium text-gray-400">Play as often as you like · no Hate awarded</span>
                 </button>
-                <button id="buyQuizPlayPackButton" type="button" onclick="startWalletPurchase('quizPlayPack')" class="rounded-xl border border-gold/40 bg-darkBg p-3 text-left text-sm font-bold text-white hover:border-gold">
+                <button id="buyQuizPlayPackButton" type="button" data-quiz-store-action onclick="startWalletPurchase('quizPlayPack')" class="rounded-xl border border-gold/40 bg-darkBg p-3 text-left text-sm font-bold text-white hover:border-gold">
                     <i class="fa-solid fa-plus mr-1 text-gold"></i> 3 extra reward plays · ₦1,000
                     <span id="quizPlayPackUsd" class="mt-1 block text-[10px] font-medium text-gray-400">USD estimate loading…</span>
                     <span id="quizPlayPackAvailability" class="mt-1 block text-[10px] font-medium text-gray-500">Buy or play on any day · 5 Hates per completed play · resets Monday 00:00 UTC</span>
                 </button>
-                <button type="button" onclick="startWalletPurchase('hatePack')" class="rounded-xl border border-red-400/40 bg-darkBg p-3 text-left text-sm font-bold text-white hover:border-red-300">
+                <button type="button" data-quiz-store-action onclick="startWalletPurchase('hatePack')" class="rounded-xl border border-red-400/40 bg-darkBg p-3 text-left text-sm font-bold text-white hover:border-red-300">
                     <i class="fa-regular fa-face-angry mr-1 text-red-300"></i> 5 hates · ₦500
                     <span id="hatePackUsd" class="mt-1 block text-[10px] font-medium text-gray-400">USD estimate loading…</span>
                 </button>
             </div>
-            <button type="button" onclick="openCoinPurchaseRestore()" class="mt-3 text-[10px] font-semibold text-gray-400 hover:text-gold">Already paid but missing wallet credits? Verify your receipt</button>
+            <button type="button" onclick="openCoinPurchaseRestore()" class="mt-3 w-full rounded-xl border-2 border-gold/60 bg-gold/10 px-4 py-3 text-center text-xs font-extrabold text-gold shadow-lg hover:border-gold hover:bg-gold/20">Already paid but missing wallet credits? Verify your receipt</button>
             <p class="mt-2 text-[10px] text-gray-500">USD figures are indicative only; checkout charges the fixed NGN amount. Flutterwave must verify payment before any credits or extra plays are added. Settlement to your bank is configured in your Flutterwave merchant account.</p>
             <section id="timedQuizSection" class="mt-5 hidden border-t border-darkBorder pt-4">
                 <div class="flex items-center justify-between gap-3">
@@ -7345,6 +7370,17 @@
 
         // --- AUTO-DETECT ORDER LINK FROM WEBSITE ---
 document.addEventListener("DOMContentLoaded", () => {
+    document.addEventListener('click', event => {
+        const button = event.target.closest('[data-quiz-store-action]');
+        if (!button) return;
+        button.classList.add('is-quiz-action-tapped');
+        button.dataset.quizActionLoading = 'true';
+        window.setTimeout(() => {
+            button.classList.remove('is-quiz-action-tapped');
+            delete button.dataset.quizActionLoading;
+        }, 1000);
+    }, true);
+
     // 1. Read the address bar parameters (e.g. ?productId=1)
     const urlParams = new URLSearchParams(window.location.search);
     const targetProductId = urlParams.get('productId');
