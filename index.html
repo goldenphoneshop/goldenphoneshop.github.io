@@ -28998,7 +28998,7 @@ window.addEventListener('load', initializeFirebaseAuth, { once: true });
                 return;
             }
             const { rewardAttemptsUsed, rewardAttemptsLimit, rewardAttemptsRemaining, extraPackPurchased, extraPackInProgress, freeRewardDayAvailable } = quizDailyStatus;
-            status.textContent = `Reward plays used this week: ${rewardAttemptsUsed}/${rewardAttemptsLimit}. ${rewardAttemptsRemaining} remaining. The 2 free reward plays are available on UTC Sundays and Wednesdays and earn 5 Hates when completed. The 3 paid plays can be bought and used on any day, with 5 Hates per completion. Weekly plays reset at Monday 00:00 UTC; practice is unlimited.${freeRewardDayAvailable ? '' : ' Free plays are unavailable today, but paid extra plays remain available.'}`;
+            status.textContent = `Reward plays used this week: ${rewardAttemptsUsed}/${rewardAttemptsLimit}. ${rewardAttemptsRemaining} remaining. Weekly plays reset at Monday 00:00 UTC.`;
             const purchaseButton = document.getElementById('buyQuizPlayPackButton');
             if (purchaseButton) {
                 purchaseButton.disabled = extraPackPurchased;
