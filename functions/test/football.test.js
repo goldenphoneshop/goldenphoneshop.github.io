@@ -407,8 +407,15 @@ test("Football Hub highlight playback stays in-app with synced mute controls", (
   assert.match(soundControls, /officialStageYouTubePlayer\.mute\?\.\(\)/);
   assert.match(soundControls, /officialStageYouTubePlayer\.unMute\?\.\(\)/);
   assert.match(fallback, /Embed restricted by uploader/);
-  assert.match(fallback, /Open on YouTube/);
+  assert.doesNotMatch(fallback, /Open on YouTube|youtube\.com\/watch/);
   assert.doesNotMatch(fallback, /window\.open/);
+  assert.match(playback, /markOfficialVideoWatched/);
+  assert.match(playback, /sandbox="allow-scripts allow-same-origin allow-presentation allow-fullscreen"/);
+  assert.match(html, /OFFICIAL_VIDEO_WATCH_STORAGE_PREFIX/);
+  assert.match(html, /watchedOfficialVideoIds\.has\(video\.id\)/);
+  assert.match(html, /refreshOfficialVideosForNewDay/);
+  assert.match(html, /footballOfficialVideoDays/);
+  assert.match(rules, /match \/footballOfficialVideoDays\/\{day\}/);
   assert.match(html,
     /\.stage-shell\{margin:0!important;padding:0!important;border-radius:0!important\}/);
   assert.match(html, /\.tv-stage\{margin-top:0!important;border-radius:0!important\}/);

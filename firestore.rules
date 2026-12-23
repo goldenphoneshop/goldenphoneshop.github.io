@@ -887,6 +887,23 @@ service cloud.firestore {
               && request.resource.data.replyEnabled is bool));
       }
 
+      match /footballOfficialVideoDays/{day} {
+        allow get: if verifiedAccount()
+          && request.auth.uid == userId
+          && day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+        allow create, update: if verifiedAccount()
+          && request.auth.uid == userId
+          && day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && request.resource.data.keys().hasOnly([
+            'day', 'videoIds', 'updatedAt'
+          ])
+          && request.resource.data.day == day
+          && request.resource.data.videoIds is list
+          && request.resource.data.videoIds.size() <= 1000
+          && request.resource.data.updatedAt == request.time;
+        allow list, delete: if false;
+      }
+
       match /fcmTokens/{tokenHash} {
         allow read, write: if verifiedAccount() && request.auth.uid == userId
           && (request.method == 'delete'

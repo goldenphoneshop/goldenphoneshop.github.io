@@ -466,6 +466,11 @@
     let officialVideoDocs = [];
     let scorebatOfficialVideos = [];
     let scorebatOfficialVideosPromise = null;
+    const OFFICIAL_VIDEO_WATCH_STORAGE_PREFIX = "goldenEagle_footballOfficialVideosWatched:";
+    const watchedOfficialVideoIds = new Set();
+    let watchedOfficialVideoDay = "";
+    let watchedOfficialVideoOwner = "";
+    let officialVideoFeedDay = officialVideoUtcDay();
     const pendingOfficialVideos = new Map();
     let activeOfficialVideo = null;
     let officialVideoUnsubscribe = null;
@@ -810,6 +815,7 @@
             console.error("Football profile could not load.", error);
           });
       }
+      loadOfficialVideoWatchStateFromAccount();
       upgradeVipButton.hidden = isFootballVip;
       if (isFootballVip && pendingVipPlayback) resumePendingVipPlayback();
       renderOfficialVideos();
@@ -2569,6 +2575,8 @@
       const iframe = officialStageYouTubePlayer?.getIframe?.();
       if (!iframe) return;
       iframe.setAttribute("allow", "autoplay; encrypted-media; picture-in-picture; fullscreen");
+      iframe.setAttribute("sandbox",
+        "allow-scripts allow-same-origin allow-presentation allow-fullscreen");
       iframe.referrerPolicy = "strict-origin-when-cross-origin";
     }
     function sendOfficialYouTubeCommand(command) {
@@ -3694,6 +3702,104 @@
       });
     }
 
+    function officialVideoUtcDay() {
+      return new Date().toISOString().slice(0, 10);
+    }
+
+    function officialVideoWatchStorageKey() {
+      return `${OFFICIAL_VIDEO_WATCH_STORAGE_PREFIX}${currentAuthUser?.uid || "guest"}`;
+    }
+
+    function syncDailyOfficialVideoWatchState() {
+      const day = officialVideoUtcDay();
+      const owner = currentAuthUser?.uid || "guest";
+      if (watchedOfficialVideoDay === day && watchedOfficialVideoOwner === owner) {
+        return;
+      }
+      watchedOfficialVideoIds.clear();
+      watchedOfficialVideoDay = day;
+      watchedOfficialVideoOwner = owner;
+      try {
+        const saved = JSON.parse(localStorage.getItem(officialVideoWatchStorageKey()) || "null");
+        if (saved?.day === day && Array.isArray(saved.videoIds)) {
+          saved.videoIds.forEach(id => {
+            if (typeof id === "string" && id) watchedOfficialVideoIds.add(id);
+          });
+        }
+      } catch (error) {
+        console.warn("Daily watched football videos could not load.", error);
+      }
+    }
+
+    function markOfficialVideoWatched(videoId) {
+      const id = String(videoId || "");
+      if (!id) return;
+      syncDailyOfficialVideoWatchState();
+      if (watchedOfficialVideoIds.has(id)) return;
+      watchedOfficialVideoIds.add(id);
+      try {
+        localStorage.setItem(officialVideoWatchStorageKey(), JSON.stringify({
+          day: watchedOfficialVideoDay,
+          videoIds: [...watchedOfficialVideoIds]
+        }));
+      } catch (error) {
+        console.warn("The watched football video could not be saved.", error);
+      }
+      if (currentAuthUser) {
+        const owner = currentAuthUser.uid;
+        const day = watchedOfficialVideoDay;
+        db.collection("users").doc(owner).collection("footballOfficialVideoDays").doc(day)
+          .set({
+            day,
+            videoIds: firebase.firestore.FieldValue.arrayUnion(id),
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          }, { merge: true })
+          .catch(error => {
+            console.warn("The watched football video could not sync to the account.", error);
+          });
+      }
+      renderOfficialVideos();
+    }
+
+    let loadedOfficialVideoWatchOwnerDay = "";
+    async function loadOfficialVideoWatchStateFromAccount() {
+      if (!currentAuthUser) return;
+      const owner = currentAuthUser.uid;
+      const day = officialVideoUtcDay();
+      const ownerDay = `${owner}:${day}`;
+      if (loadedOfficialVideoWatchOwnerDay === ownerDay) return;
+      loadedOfficialVideoWatchOwnerDay = ownerDay;
+      try {
+        const snapshot = await db.collection("users").doc(owner)
+          .collection("footballOfficialVideoDays").doc(day).get();
+        if (currentAuthUser?.uid !== owner ||
+            officialVideoUtcDay() !== day) return;
+        const remoteIds = snapshot.data()?.videoIds;
+        if (!Array.isArray(remoteIds)) return;
+        syncDailyOfficialVideoWatchState();
+        remoteIds.forEach(id => {
+          if (typeof id === "string" && id) watchedOfficialVideoIds.add(id);
+        });
+        localStorage.setItem(officialVideoWatchStorageKey(), JSON.stringify({
+          day,
+          videoIds: [...watchedOfficialVideoIds]
+        }));
+        renderOfficialVideos();
+      } catch (error) {
+        loadedOfficialVideoWatchOwnerDay = "";
+        console.warn("Account watched football videos could not load.", error);
+      }
+    }
+
+    function dailyOfficialVideoRank(id) {
+      const text = `${officialVideoUtcDay()}:${id}`;
+      let hash = 0;
+      for (let index = 0; index < text.length; index += 1) {
+        hash = ((hash << 5) - hash + text.charCodeAt(index)) | 0;
+      }
+      return hash >>> 0;
+    }
+
     function subscribeOfficialVideos() {
       if (officialVideoUnsubscribe) return;
       officialVideoUnsubscribe = db.collection("footballOfficialVideos")
@@ -3766,6 +3872,7 @@
         if (!Array.isArray(payload?.response)) {
           throw new Error("ScoreBat returned an invalid football feed.");
         }
+        officialVideoFeedDay = officialVideoUtcDay();
         scorebatOfficialVideos = payload.response.flatMap(match =>
           Array.isArray(match?.videos)
             ? match.videos.map(clip => normalizeScorebatHighlight(match, clip))
@@ -3781,6 +3888,22 @@
       });
       return scorebatOfficialVideosPromise;
     }
+
+    function refreshOfficialVideosForNewDay() {
+      const today = officialVideoUtcDay();
+      syncDailyOfficialVideoWatchState();
+      void loadOfficialVideoWatchStateFromAccount();
+      if (officialVideoFeedDay === today) {
+        renderOfficialVideos();
+        return;
+      }
+      officialVideoFeedDay = today;
+      scorebatOfficialVideosPromise = null;
+      loadScorebatOfficialVideos();
+      renderOfficialVideos();
+    }
+
+    setInterval(refreshOfficialVideosForNewDay, 60000);
 
     function officialVideoThumbnail(video) {
       if (/^https:\/\//i.test(video.thumbnailUrl || "")) return video.thumbnailUrl;
@@ -3837,13 +3960,16 @@
       const videos = [...officialVideoDocs, ...scorebatOfficialVideos]
         .filter(video => video.sport === "football");
       return [...new Map(videos.map(video => [video.id, video])).values()]
-        .sort((a, b) => officialVideoTimestamp(b) - officialVideoTimestamp(a));
+        .sort((a, b) =>
+          dailyOfficialVideoRank(a.id) - dailyOfficialVideoRank(b.id));
     }
 
     function renderOfficialVideos() {
       if (renderOfficialVideoAccess()) return;
+      syncDailyOfficialVideoWatchState();
       const query = officialVideoSearch.value.trim().toLowerCase();
       const videos = mergedOfficialVideos().filter(video =>
+        !watchedOfficialVideoIds.has(video.id) &&
         (!query || [
           video.title,
           video.teams,
@@ -3946,12 +4072,8 @@
         embedAllowed: false,
         nonEmbeddable: true
       };
-      const youtubeId = youtubeOfficialVideoId(video.youtubeUrl || video.videoUrl || "");
-      const youtubeLink = youtubeId
-        ? `<a class="secondary small" href="https://www.youtube.com/watch?v=${encodeURIComponent(youtubeId)}" target="_blank" rel="noopener noreferrer" referrerpolicy="strict-origin-when-cross-origin">Open on YouTube</a>`
-        : "";
       officialStageVideo.innerHTML =
-        `<div class="video-empty"><strong>Embed restricted by uploader</strong><p class="muted small">This highlight cannot play inside the Football Hub. Choose another highlight or use the optional link below.</p>${youtubeLink}</div>`;
+        '<div class="video-empty"><strong>Embed restricted by uploader</strong><p class="muted small">This highlight cannot play inside the Football Hub. Choose another highlight.</p></div>';
       officialVideoAvailable = true;
       renderOfficialVideos();
       renderStageMode();
@@ -3995,13 +4117,16 @@
           `<video src="${escapeHtml(directVideoUrl)}" controls autoplay playsinline></video>`;
         const nativeVideo = officialStageVideo.querySelector("video");
         nativeVideo.muted = officialVideoMuted;
+        nativeVideo.onplay = () => markOfficialVideoWatched(video.id);
         nativeVideo.onvolumechange = () => {
           officialVideoMuted = nativeVideo.muted;
           syncOfficialVideoSoundState();
         };
       } else if (embedUrl) {
         officialStageVideo.innerHTML =
-          `<iframe src="${escapeHtml(embedUrl)}" title="${escapeHtml(video.title || "Football highlight")}" loading="eager" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+          `<iframe src="${escapeHtml(embedUrl)}" title="${escapeHtml(video.title || "Football highlight")}" loading="eager" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" sandbox="allow-scripts allow-same-origin allow-presentation allow-fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+        officialStageVideo.querySelector("iframe").onload =
+          () => markOfficialVideoWatched(video.id);
       } else {
         const playbackCheck = ++officialVideoPlaybackCheck;
         officialStageVideo.innerHTML =
@@ -4026,6 +4151,11 @@
               onReady: () => {
                 configureOfficialHighlightIframe();
                 setOfficialVideoMuted(officialVideoMuted);
+              },
+              onStateChange: event => {
+                if (event.data === 1) {
+                  markOfficialVideoWatched(video.id);
+                }
               },
               onError: event => {
                 if ([2, 5, 100, 101, 150, 153].includes(event.data)) {
