@@ -413,12 +413,15 @@ test("Football Hub highlight playback stays in-app with synced mute controls", (
   assert.match(playback, /sandbox="allow-scripts allow-same-origin allow-presentation allow-fullscreen"/);
   assert.match(html, /OFFICIAL_VIDEO_WATCH_STORAGE_PREFIX/);
   assert.match(html, /watchedOfficialVideoIds\.has\(video\.id\)/);
+  assert.match(html, /Previously watched today/);
+  assert.match(html, /officialVideoCanReplay\(video\)/);
   assert.match(html, /refreshOfficialVideosForNewDay/);
   assert.match(html, /footballOfficialVideoDays/);
   assert.match(rules, /match \/footballOfficialVideoDays\/\{day\}/);
   assert.match(html,
     /\.stage-shell\{margin:0!important;padding:0!important;border-radius:0!important\}/);
   assert.match(html, /\.tv-stage\{margin-top:0!important;border-radius:0!important\}/);
+  assert.match(html, /body\.vendor-account \.top \.header-cart\{display:none!important\}/);
 });
 
 test("football channels provide responsive directory, creation, and member controls", () => {
