@@ -414,7 +414,9 @@ test("Football Hub highlight playback stays in-app with synced mute controls", (
   assert.match(html, /OFFICIAL_VIDEO_WATCH_STORAGE_PREFIX/);
   assert.match(html, /watchedOfficialVideoIds\.has\(video\.id\)/);
   assert.match(html, /Previously watched today/);
-  assert.match(html, /officialVideoCanReplay\(video\)/);
+  assert.match(html, /function officialVideoCanReplay\(video\) \{\s*return Boolean\(officialVideoDirectUrl\(video\)\);\s*\}/);
+  assert.match(html, /syncFootballVendorChrome/);
+  assert.match(html, /header-notifications/);
   assert.match(html, /refreshOfficialVideosForNewDay/);
   assert.match(html, /footballOfficialVideoDays/);
   assert.match(rules, /match \/footballOfficialVideoDays\/\{day\}/);

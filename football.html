@@ -66,8 +66,8 @@
     .stage-shell{margin:0!important;padding:0!important;border-radius:0!important}
     .tv-stage{margin-top:0!important;border-radius:0!important}
     @media(max-width:640px){
-      .top{gap:.18rem;padding:max(.52rem,env(safe-area-inset-top)) .38rem .52rem}
-      .top .brand-cluster{gap:.18rem;min-width:0}
+      .top{flex-wrap:wrap;gap:.35rem;padding:max(.52rem,env(safe-area-inset-top)) .5rem .52rem}
+      .top .brand-cluster{width:100%;gap:.35rem;min-width:0;justify-content:flex-start}
       .top .brand{gap:.28rem;min-width:0}
       .top .brand img{width:28px;height:28px;flex:0 0 auto}
       .top .brand>span:not(.header-spinner){display:block!important;max-width:82px!important;overflow:visible!important;color:#fff;font-size:.58rem!important;font-weight:900;line-height:1.05;text-align:center;text-overflow:clip!important;white-space:normal!important}
@@ -77,7 +77,7 @@
       .top .header-icon{width:23px;height:23px;font-size:.66rem}
       .top .brand-cluster .header-groups{display:inline-flex;min-width:0;gap:.2rem;padding:.28rem .35rem!important;font-size:.56rem;line-height:1;white-space:nowrap}
       .top .brand-cluster .header-groups i{font-size:.62rem}
-      .top>nav{display:flex!important;min-width:0;gap:.34rem!important;overflow:visible!important}
+      .top>nav{display:flex!important;width:100%;min-width:0;justify-content:space-between;gap:.5rem!important;overflow:visible!important}
       .top>nav .marketplace-link,
       .top .brand-cluster .header-groups{display:inline-flex!important;height:28px;min-height:28px;align-items:center;justify-content:center;border-radius:999px;padding:.38rem .48rem!important;font-size:.62rem!important;line-height:1;white-space:nowrap}
       .top .brand-cluster{gap:.3rem}
@@ -87,10 +87,13 @@
       .top .user-box .account-user-avatar{width:21px;height:21px}
       .top .user-box .account-user-name{max-width:39px;font-size:.58rem}
       .top .user-box .header-icon svg{width:13px;height:13px}
+      .top>nav .header-groups{margin-right:auto;min-width:108px}
     }
     .top .header-groups{display:inline-flex;align-items:center;gap:.3rem;flex:0 0 auto;padding:.38rem .55rem;font-size:.68rem;line-height:1;white-space:nowrap}
     .top>nav .header-groups{margin:0;align-self:center}
-    body.vendor-account .top .header-cart{display:none!important}
+    body.vendor-account .top .header-cart,
+    .top .header-cart[hidden]{display:none!important}
+    .top .header-notifications{display:grid!important}
     .top .header-groups i{font-size:.72rem}
     @media(min-width:641px){
       .top>nav{gap:.4rem}
@@ -104,7 +107,7 @@
     <div class="brand-cluster">
       <a id="footballHomeBrand" class="brand" href="./football.html"><img src="./Image/app-logo.jpg" alt="Golden Eagle"><span>GOLDEN EAGLE <span class="gold">FOOTBALL</span></span><span class="football-spinner header-spinner" aria-hidden="true">⚽</span></a>
       <a class="pill header-cart" href="./index.html" aria-label="Open shopping cart" title="Shopping cart">🛒</a>
-      <a class="header-icon" href="./index.html" aria-label="Open notifications" title="Notifications">🔔</a>
+      <a class="header-icon header-notifications" href="./index.html" aria-label="Open notifications" title="Notifications">🔔</a>
     </div>
     <nav class="row" aria-label="Golden Eagle sections">
       <a class="pill marketplace-link" href="./index.html">Marketplace</a>
@@ -716,7 +719,7 @@
       } catch (error) { authStatus.textContent = error.message; }
     };
     auth.onAuthStateChanged(async user => {
-      if (!user) document.body.classList.remove("vendor-account");
+      if (!user) syncFootballVendorChrome(null);
       footballProfilePhotoRevision += 1;
       currentAuthUser = user || null;
       currentUser = user && (!user.email || user.emailVerified) ? user : null;
@@ -753,8 +756,7 @@
           const cachedProfile = JSON.parse(
             localStorage.getItem(`goldenEagle_profile_${uid}`) || "{}"
           ) || {};
-          document.body.classList.toggle("vendor-account",
-            String(cachedProfile.role || "").toLowerCase() === "vendor");
+          syncFootballVendorChrome(cachedProfile);
           if (cachedProfile.photoURL || cachedProfile.avatarUrl ||
               cachedProfile.profilePicture || cachedProfile.profilePhotoPath) {
             resolveFootballProfilePhoto(currentUser, cachedProfile).then(urls => {
@@ -770,6 +772,7 @@
         db.collection("users").doc(uid).get().then(async snapshot => {
           if (!snapshot.exists || currentUser?.uid !== uid) return;
           const data = snapshot.data() || {};
+          syncFootballVendorChrome(data);
           const urls = await resolveFootballProfilePhoto(currentUser, data);
           if (currentUser?.uid !== uid || !urls.length) return;
           renderFootballAccountChip(
@@ -784,8 +787,7 @@
             const snapshotRevision = ++footballProfilePhotoRevision;
             if (currentUser?.uid !== uid) return;
             const data = snapshot.data() || {};
-            document.body.classList.toggle("vendor-account",
-              String(data.role || "").toLowerCase() === "vendor");
+            syncFootballVendorChrome(data);
             isFootballUserVerified = Boolean(currentUser && (
               (!currentUser.email || currentUser.emailVerified) &&
               (data.verified === true || data.isVerified === true ||
@@ -831,6 +833,15 @@
       await loadFootballChannelMemberships();
       if (currentUser) await resumeFootballPublishJobs();
     });
+    function syncFootballVendorChrome(profile) {
+      const isVendor = String(profile?.role || "").trim().toLowerCase() === "vendor";
+      document.body.classList.toggle("vendor-account", isVendor);
+      const cart = document.querySelector(".top .header-cart");
+      if (cart) cart.hidden = isVendor;
+      const notifications = document.querySelector(".top .header-notifications");
+      if (notifications) notifications.hidden = false;
+    }
+
     function blockedFootballUsersKey() {
       return `goldenEagle_blockedFootballUsers:${currentUser?.uid || "guest"}`;
     }
@@ -3969,7 +3980,7 @@
     }
 
     function officialVideoCanReplay(video) {
-      return Boolean(officialVideoDirectUrl(video) || officialVideoEmbedUrl(video));
+      return Boolean(officialVideoDirectUrl(video));
     }
 
     function officialVideoSearchableText(video) {
