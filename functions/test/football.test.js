@@ -445,6 +445,20 @@ test("football channels provide responsive directory, creation, and member contr
  assert.match(html, /id="channelChatAlertButton"/);
  assert.match(html, /id="channelChatMenuButton"/);
  assert.match(html, /data-channel-card=/);
+ assert.match(html, /Channel info/);
+ assert.match(html, /id="channelShareModal"/);
+ assert.match(html, /Unfollow channel/);
+ assert.doesNotMatch(
+   html.slice(html.indexOf("function renderFootballChannelDetail"), html.indexOf("function channelChatShellMenuOutside")),
+   />Leave channel<|>Back to channels</
+ );
+ assert.match(html, /data-channel-share-post/);
+ assert.match(html, /data-channel-inline-video/);
+ assert.match(html, /muted autoplay playsinline/);
+ assert.match(html, /id="channelMediaViewer"/);
+ assert.match(html, /channelMediaScrubber/);
+ assert.match(html, /channelMediaSpeed/);
+ assert.match(html, /channelMediaSave/);
  assert.doesNotMatch(
    html.slice(html.indexOf("function renderFootballChannelDetail"), html.indexOf("function subscribeFootballChannelContent")),
    /channel-detail-head|channel-detail-info/
