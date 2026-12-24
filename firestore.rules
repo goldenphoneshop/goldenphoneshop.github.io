@@ -110,7 +110,8 @@ service cloud.firestore {
 
     function footballChannelAdmin(channelId) {
       return joinedFootballChannel(channelId)
-        && get(/databases/$(database)/documents/footballChannels/$(channelId)/members/$(request.auth.uid)).data.role == 'admin';
+        && (get(/databases/$(database)/documents/footballChannels/$(channelId)/members/$(request.auth.uid)).data.role == 'admin'
+          || get(/databases/$(database)/documents/footballChannels/$(channelId)).data.creatorUid == request.auth.uid);
     }
 
     function validFootballChannelImage(value, maxSize) {
@@ -322,7 +323,7 @@ service cloud.firestore {
           && request.resource.data.videoUrl is string
           && request.resource.data.videoUrl.size() <= 2048
           && (request.resource.data.videoUrl.size() == 0
-            || request.resource.data.videoUrl.matches('^https://.*\\.(mp4|webm)(\\?.*)?$'))
+            || request.resource.data.videoUrl.matches('^https://.*\\.(mp4|webm|mov)(\\?.*)?$'))
           && (request.resource.data.text.size() > 0
             || request.resource.data.youtubeVideoId.size() > 0
             || request.resource.data.imageUrl.size() > 0

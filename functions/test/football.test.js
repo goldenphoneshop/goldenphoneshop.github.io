@@ -11,6 +11,9 @@ const marketSquareHtml = fs.readFileSync(
   path.join(__dirname, "..", "..", "market-square.html"), "utf8"
 );
 const rules = fs.readFileSync(path.join(__dirname, "..", "..", "firestore.rules"), "utf8");
+const storageRules = fs.readFileSync(
+  path.join(__dirname, "..", "..", "storage.rules"), "utf8"
+);
 const manifest = JSON.parse(fs.readFileSync(
   path.join(__dirname, "..", "..", "manifest.json"), "utf8"
 ));
@@ -455,6 +458,10 @@ test("football channels provide responsive directory, creation, and member contr
  assert.match(html, /data-channel-share-post/);
  assert.match(html, /data-channel-inline-video/);
  assert.match(html, /muted autoplay playsinline/);
+ assert.match(html, /football-channel-media\/\$\{selectedFootballChannel\.id\}\/\$\{currentUser\.uid\}/);
+ assert.match(rules,
+   /firestore\.get\([^)]+footballChannels[\s\S]*creatorUid == request\.auth\.uid/);
+ assert.match(rules, /mp4\|webm\|mov/);
  assert.match(html, /id="channelMediaViewer"/);
  assert.match(html, /channelMediaScrubber/);
  assert.match(html, /channelMediaSpeed/);
@@ -469,6 +476,15 @@ test("football channels provide responsive directory, creation, and member contr
  assert.match(rules, /match \/messages\/\{messageId\}/);
  assert.match(rules, /match \/reactions\/\{uid\}/);
  assert.match(rules, /match \/comments\/\{commentId\}/);
+});
+
+test("football channel attachment storage is restricted to channel admins", () => {
+  assert.match(storageRules, /match \/football-channel-media\/\{channelId\}\/\{userId\}\/\{fileName\}/);
+  assert.match(storageRules, /request\.auth\.uid == userId/);
+  assert.match(storageRules, /memberPath\)\.data\.status == 'joined'/);
+  assert.match(storageRules, /memberPath\)\.data\.role == 'admin'/);
+  assert.match(storageRules, /creatorUid == userId/);
+  assert.match(storageRules, /request\.resource\.size <= 50 \* 1024 \* 1024/);
 });
 
 function challengeHarness(initialDocuments = new Map()) {

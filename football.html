@@ -1442,7 +1442,7 @@
           <aside class="channel-panel">
             <h3 style="margin-top:0">Live channel chat</h3>
             <div id="channelLiveChat" class="channel-live-chat"><p class="muted">Join this channel to chat.</p></div>
-            ${creator ? `<form id="channelChatForm" class="channel-chat-form">
+            ${admin ? `<form id="channelChatForm" class="channel-chat-form">
               <div id="channelChatMediaPreview" class="channel-media-preview hidden"></div>
               <div class="channel-chat-main">
                 <label class="channel-media-picker" for="channelChatMedia" title="Add photos or videos" aria-label="Add photos or videos"><i class="fa-solid fa-paperclip"></i></label><input id="channelChatMedia" class="hidden" type="file" accept="image/*,video/*" multiple>
@@ -1701,10 +1701,20 @@
       if (!preview) return;
       preview.innerHTML = pendingFootballChannelFiles.map((item, index) =>
         `<div class="channel-media-preview-item">${item.file.type.startsWith("video/")
-          ? `<video src="${item.url}" muted playsinline></video>`
+          ? `<video src="${item.url}" muted autoplay playsinline preload="auto" loop></video>`
           : `<img src="${item.url}" alt="Channel media preview">`}<button type="button" data-remove-channel-media="${index}" aria-label="Remove attachment">×</button></div>`
       ).join("");
       preview.classList.toggle("hidden", !pendingFootballChannelFiles.length);
+      preview.querySelectorAll("video").forEach(video => {
+        video.onloadeddata = () => {
+          try {
+            if (video.duration > .1) video.currentTime = Math.min(.1, video.duration / 10);
+          } catch (error) {}
+          video.play().catch(() => {});
+        };
+        video.muted = true;
+        video.play().catch(() => {});
+      });
       preview.querySelectorAll("[data-remove-channel-media]").forEach(button =>
         button.onclick = () => {
           const index = Number(button.dataset.removeChannelMedia);
@@ -1730,12 +1740,21 @@
               (file.type.startsWith("video/") && file.size > 50 * 1024 * 1024)) {
             throw new Error("Choose images up to 5 MB or videos up to 50 MB.");
           }
-          const extension = (file.name.split(".").pop() || "bin")
-            .replace(/[^A-Za-z0-9]/g, "").slice(0, 8).toLowerCase();
+          const extensionsByType = {
+            "image/jpeg": "jpg",
+            "image/png": "png",
+            "image/webp": "webp",
+            "image/gif": "gif",
+            "video/mp4": "mp4",
+            "video/webm": "webm",
+            "video/quicktime": "mov"
+          };
+          const extension = extensionsByType[file.type.toLowerCase()];
+          if (!extension) throw new Error("Choose a JPG, PNG, WebP, GIF, MP4, WebM, or MOV attachment.");
           const filename = footballPublishJob?.storageNames?.[index] ||
             `${footballPublishJob?.id || Date.now()}_${index}.${extension}`;
           const ref = storage.ref(
-            `community-media/${currentUser.uid}/${selectedFootballChannel.id}/${filename}`
+            `football-channel-media/${selectedFootballChannel.id}/${currentUser.uid}/${filename}`
           );
           uploaded.push(ref);
           if (footballPublishJob) {
@@ -2511,7 +2530,7 @@
     }
     async function sendFootballChannelChat(event) {
       event.preventDefault();
-      if (currentUser?.uid !== selectedFootballChannel?.creatorUid) return;
+      if (!isFootballChannelAdmin()) return;
       const text = channelChatInput.value.trim();
       if (!text && !pendingFootballChannelFiles.length) return;
       const submit = channelChatForm.querySelector('button[type="submit"]');
