@@ -458,6 +458,14 @@ test("football channels provide responsive directory, creation, and member contr
  assert.match(html, /data-channel-share-post/);
  assert.match(html, /data-channel-inline-video/);
  assert.match(html, /muted autoplay playsinline/);
+ assert.match(html, /function channelPostVideoUrl/);
+ assert.match(html, /data\?\.mediaUrl/);
+ assert.match(html, /data\?\.attachmentUrl/);
+ assert.match(html, /channelAttachmentMime/);
+ assert.match(html, /storedContentType !== contentType/);
+ assert.match(html, /Video unavailable/);
+ assert.match(html, /data-channel-video-retry/);
+ assert.match(html, /channelHttpsMediaUrl\(item\.url\)/);
  assert.match(html, /football-channel-media\/\$\{selectedFootballChannel\.id\}\/\$\{currentUser\.uid\}/);
  assert.match(rules,
    /firestore\.get\([^)]+footballChannels[\s\S]*creatorUid == request\.auth\.uid/);

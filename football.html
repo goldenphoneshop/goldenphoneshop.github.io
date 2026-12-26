@@ -100,6 +100,8 @@
     .channel-video-wrap{position:relative;overflow:hidden;border-radius:.65rem;background:#000}
     .channel-video-wrap video{cursor:pointer}
     .channel-video-mute{position:absolute;right:.45rem;bottom:.45rem;z-index:2;display:grid;place-items:center;width:34px;height:34px;border:1px solid #ffffff35;border-radius:50%;background:#0009;color:#fff}
+    .channel-video-unavailable{display:grid;min-height:170px;place-items:center;gap:.45rem;border:1px solid #303842;border-radius:.65rem;background:#000;color:#f3f5f7;text-align:center}
+    .channel-video-unavailable button{border:1px solid #46515e;border-radius:999px;background:#1b2027;padding:.45rem .75rem;color:#fff;font-size:.72rem}
     .channel-share-modal,.channel-media-viewer{position:fixed;inset:0;z-index:2700;display:flex;align-items:center;justify-content:center;background:#000d}
     .channel-share-modal[hidden],.channel-media-viewer[hidden]{display:none!important}
     .channel-share-sheet{width:min(420px,calc(100% - 1.5rem));max-height:min(72dvh,560px);overflow:auto;border:1px solid #303842;border-radius:1rem;background:#171b21;padding:1rem;color:#fff;box-shadow:0 20px 70px #000c}
@@ -1665,13 +1667,77 @@
         alert(error.message || "The join request could not be reviewed.");
       }
     }
-    function channelMediaUrl(kind, value) {
+    function channelHttpsMediaUrl(value) {
       const url = typeof value === "string" ? value.trim() : "";
-      if (!/^https:\/\//i.test(url)) return "";
-      if (kind === "image" && !/\.(?:jpe?g|png|webp|gif)(?:[?#].*)?$/i.test(url) &&
-          !/images|imgur|unsplash/i.test(url)) return "";
-      if (kind === "video" && !/\.(?:mp4|webm)(?:[?#].*)?$/i.test(url)) return "";
-      return url;
+      if (!/^https:\/\//i.test(url) || /^blob:/i.test(url)) return "";
+      try {
+        const parsed = new URL(url);
+        return parsed.protocol === "https:" ? parsed.href : "";
+      } catch (error) {
+        return "";
+      }
+    }
+    function channelMediaUrl(kind, value) {
+      const url = channelHttpsMediaUrl(value);
+      if (!url) return "";
+      if (kind === "video") {
+        return /\.(?:mp4|webm|mov|m4v)(?:[?#&]|$)/i.test(url) ||
+          /alt=media|firebasestorage\.googleapis\.com|storage\.googleapis\.com/i.test(url)
+          ? url : "";
+      }
+      return /\.(?:jpe?g|png|webp|gif)(?:[?#&]|$)/i.test(url) ||
+        /alt=media|images|imgur|unsplash/i.test(url)
+        ? url : "";
+    }
+    function channelMediaType(data) {
+      return [
+        data?.mediaType,
+        data?.mimeType,
+        data?.contentType
+      ].find(value => typeof value === "string" && value.trim())?.trim().toLowerCase() || "";
+    }
+    function channelPostImageUrls(data) {
+      const type = channelMediaType(data);
+      const raw = [
+        ...String(data?.imageUrl || "").split("|||"),
+        ...(Array.isArray(data?.imageUrls) ? data.imageUrls : []),
+        type.startsWith("image/")
+          ? data?.mediaUrl
+          : "",
+        type.startsWith("image/")
+          ? data?.attachmentUrl
+          : ""
+      ];
+      return [...new Set(raw.map(channelHttpsMediaUrl).filter(Boolean))];
+    }
+    function channelPostVideoUrl(data) {
+      const type = channelMediaType(data);
+      const candidates = [
+        data?.videoUrl,
+        data?.mediaUrl,
+        data?.attachmentUrl,
+        data?.url
+      ];
+      const explicitVideo = type.startsWith("video/") ||
+        type === "video";
+      return candidates.map(value => channelHttpsMediaUrl(value))
+        .find(url => url && (explicitVideo || /\.(?:mp4|webm|mov|m4v)(?:[?#&]|$)/i.test(url))) || "";
+    }
+    function channelAttachmentMime(file) {
+      const mime = String(file?.type || "").toLowerCase();
+      if (mime) return mime;
+      const extension = String(file?.name || "").split(".").pop().toLowerCase();
+      return {
+        jpg: "image/jpeg",
+        jpeg: "image/jpeg",
+        png: "image/png",
+        webp: "image/webp",
+        gif: "image/gif",
+        mp4: "video/mp4",
+        m4v: "video/mp4",
+        webm: "video/webm",
+        mov: "video/quicktime"
+      }[extension] || "";
     }
     function previewFootballChannelChatMedia(event) {
       const files = Array.from(event.target.files || []);
@@ -1734,10 +1800,11 @@
         for (let index = 0; index < pendingFootballChannelFiles.length; index += 1) {
           const item = pendingFootballChannelFiles[index];
           const file = item.file;
-          if ((!file.type.startsWith("image/") && !file.type.startsWith("video/")) ||
+          const contentType = channelAttachmentMime(file);
+          if ((!contentType.startsWith("image/") && !contentType.startsWith("video/")) ||
               file.size <= 0 ||
-              (file.type.startsWith("image/") && file.size > 5 * 1024 * 1024) ||
-              (file.type.startsWith("video/") && file.size > 50 * 1024 * 1024)) {
+              (contentType.startsWith("image/") && file.size > 5 * 1024 * 1024) ||
+              (contentType.startsWith("video/") && file.size > 50 * 1024 * 1024)) {
             throw new Error("Choose images up to 5 MB or videos up to 50 MB.");
           }
           const extensionsByType = {
@@ -1749,7 +1816,7 @@
             "video/webm": "webm",
             "video/quicktime": "mov"
           };
-          const extension = extensionsByType[file.type.toLowerCase()];
+          const extension = extensionsByType[contentType];
           if (!extension) throw new Error("Choose a JPG, PNG, WebP, GIF, MP4, WebM, or MOV attachment.");
           const filename = footballPublishJob?.storageNames?.[index] ||
             `${footballPublishJob?.id || Date.now()}_${index}.${extension}`;
@@ -1761,7 +1828,7 @@
             footballPublishJob.storageNames ||= [];
             footballPublishJob.storageNames[index] = filename;
           }
-          const task = ref.put(file, { contentType: file.type });
+          const task = ref.put(file, { contentType });
           task.on("state_changed", snapshot => {
             const ratio = snapshot.totalBytes
               ? snapshot.bytesTransferred / snapshot.totalBytes : 0;
@@ -1773,10 +1840,21 @@
               saveFootballPublishJob(footballPublishJob).catch(() => {});
             }
           });
-          await task;
-          item.url = await ref.getDownloadURL();
+          const uploadSnapshot = await task;
+          const storedContentType = String(uploadSnapshot.metadata?.contentType || "")
+            .toLowerCase();
+          if (storedContentType !== contentType) {
+            await ref.delete().catch(() => {});
+            throw new Error("The uploaded attachment content type does not match the selected file.");
+          }
+          const uploadedUrl = channelHttpsMediaUrl(await ref.getDownloadURL());
+          if (!uploadedUrl || uploadedUrl.startsWith("blob:")) {
+            throw new Error("The attachment upload did not return a permanent media URL.");
+          }
+          item.url = uploadedUrl;
           item.ref = ref;
-          item.type = file.type.startsWith("video/") ? "video" : "image";
+          item.type = contentType.startsWith("video/") ? "video" : "image";
+          item.contentType = contentType;
         }
         return pendingFootballChannelFiles;
       } catch (error) {
@@ -1793,10 +1871,12 @@
         const post = doc.data();
         const youtube = /^[A-Za-z0-9_-]{11}$/.test(post.youtubeVideoId)
           ? `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(post.youtubeVideoId)}?autoplay=0&rel=0" title="Channel live football stream" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>` : "";
-        const image = channelMediaUrl("image", post.imageUrl)
-          ? `<img src="${escapeHtml(post.imageUrl)}" alt="Channel update image" loading="lazy">` : "";
-        const video = channelMediaUrl("video", post.videoUrl)
-          ? `<video src="${escapeHtml(post.videoUrl)}" controls playsinline preload="metadata"></video>` : "";
+        const imageUrl = channelPostImageUrls(post)[0] || "";
+        const videoUrl = channelPostVideoUrl(post);
+        const image = imageUrl
+          ? `<img src="${escapeHtml(imageUrl)}" alt="Channel update image" loading="lazy">` : "";
+        const video = videoUrl
+          ? `<video src="${escapeHtml(videoUrl)}" controls playsinline muted preload="metadata"></video>` : "";
         const media = youtube || image || video;
         return `<article class="channel-post" data-channel-post="${escapeHtml(doc.id)}">
           <div class="row" style="justify-content:space-between;align-items:flex-start"><div><strong>${escapeHtml(post.authorName || "Channel admin")}</strong><p class="muted small" style="margin:.15rem 0">${post.createdAt?.toDate ? escapeHtml(post.createdAt.toDate().toLocaleString()) : "Just now"}</p></div>${isFootballChannelAdmin() ? `<button class="secondary danger small" type="button" data-channel-delete-post="${escapeHtml(doc.id)}">Delete</button>` : ""}</div>
@@ -1841,14 +1921,15 @@
           (data.authorUid === currentUser.uid || isFootballChannelAdmin());
         const isOtherAuthor = Boolean(data.authorUid) &&
           data.authorUid !== currentUser?.uid;
-        const imageUrls = String(data.imageUrl || "").split("|||").filter(Boolean);
+        const imageUrls = channelPostImageUrls(data);
         const images = imageUrls.map(url =>
           channelMediaUrl("image", url)
             ? `<img src="${escapeHtml(url)}" alt="Channel update image" loading="lazy" data-channel-media-open="${escapeHtml(entry.doc.id)}" data-channel-media-url="${escapeHtml(url)}" data-channel-media-kind="image">`
             : ""
         ).join("");
-        const video = channelMediaUrl("video", data.videoUrl)
-          ? `<div class="channel-video-wrap"><video src="${escapeHtml(data.videoUrl)}" muted autoplay playsinline preload="metadata" loop data-channel-inline-video data-channel-media-open="${escapeHtml(entry.doc.id)}" data-channel-media-url="${escapeHtml(data.videoUrl)}" data-channel-media-kind="video"></video><button class="channel-video-mute" type="button" data-channel-video-mute aria-label="Unmute video">🔇</button></div>`
+        const videoUrl = channelPostVideoUrl(data);
+        const video = videoUrl
+          ? `<div class="channel-video-wrap"><video src="${escapeHtml(videoUrl)}" muted autoplay playsinline controls preload="metadata" loop data-channel-inline-video data-channel-media-open="${escapeHtml(entry.doc.id)}" data-channel-media-url="${escapeHtml(videoUrl)}" data-channel-media-kind="video"></video><button class="channel-video-mute" type="button" data-channel-video-mute aria-label="Unmute video">🔇</button></div>`
           : "";
         const youtube = /^[A-Za-z0-9_-]{11}$/.test(data.youtubeVideoId)
           ? `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(data.youtubeVideoId)}?autoplay=0&rel=0" title="Channel live football stream" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`
@@ -1856,7 +1937,7 @@
         const downloads = `${imageUrls.map((url, index) =>
           `<button type="button" data-channel-download="${escapeHtml(url)}" data-channel-download-name="channel-${escapeHtml(entry.doc.id)}-${index + 1}.jpg">Download photo ${index + 1}</button>`
         ).join("")}${video
-          ? `<button type="button" data-channel-download="${escapeHtml(data.videoUrl)}" data-channel-download-name="channel-${escapeHtml(entry.doc.id)}.mp4">Download video</button>`
+          ? `<button type="button" data-channel-download="${escapeHtml(videoUrl)}" data-channel-download-name="channel-${escapeHtml(entry.doc.id)}.${/\.mov(?:[?#&]|$)/i.test(videoUrl) ? "mov" : "mp4"}">Download video</button>`
           : ""}`;
         return `<article class="msg channel-chat-update" data-channel-post="${escapeHtml(entry.doc.id)}">
           <div class="row" style="align-items:center;justify-content:space-between"><strong class="gold">${escapeHtml(data.authorName || "Channel admin")}${data.edited ? '<span class="channel-message-edited">(edited)</span>' : ""}</strong>${downloads || canManage || isOtherAuthor ? `<div class="channel-message-actions"><button class="secondary channel-message-menu-button" type="button" data-channel-message-menu="${escapeHtml(entry.doc.id)}" aria-label="Message actions" aria-expanded="false">•••</button><div class="channel-message-menu" data-channel-message-menu-panel="${escapeHtml(entry.doc.id)}" role="menu" hidden>${downloads}${canManage ? `<button type="button" data-channel-edit-post="${escapeHtml(entry.doc.id)}">Edit</button><button type="button" class="danger" data-channel-delete-post="${escapeHtml(entry.doc.id)}">Delete</button>` : ""}<button type="button" data-channel-report-post="${escapeHtml(entry.doc.id)}">Report</button><button type="button" data-channel-block-user="${escapeHtml(data.authorUid)}" data-channel-block-name="${escapeHtml(data.authorName || "this user")}" ${isOtherAuthor ? "" : "disabled"}>Block User</button></div></div>` : ""}</div>
@@ -1935,16 +2016,7 @@
         ));
       channelLiveChat.querySelectorAll("[data-channel-share-post]").forEach(button =>
         button.onclick = () => shareFootballChannelPost(button.dataset.channelSharePost));
-      channelLiveChat.querySelectorAll("[data-channel-video-mute]").forEach(button =>
-        button.onclick = event => {
-          event.stopPropagation();
-          const video = button.closest(".channel-video-wrap")?.querySelector("video");
-          if (!video) return;
-          video.muted = !video.muted;
-          button.textContent = video.muted ? "🔇" : "🔊";
-          button.setAttribute("aria-label", video.muted ? "Unmute video" : "Mute video");
-        });
-      channelLiveChat.querySelectorAll("[data-channel-media-open]").forEach(media =>
+      channelLiveChat.querySelectorAll("img[data-channel-media-open]").forEach(media =>
         media.onclick = event => {
           if (event.target.closest("button")) return;
           openFootballChannelMediaViewer(
@@ -1953,10 +2025,7 @@
             media.dataset.channelMediaOpen
           );
         });
-      channelLiveChat.querySelectorAll("[data-channel-inline-video]").forEach(video => {
-        video.muted = true;
-        video.play().catch(() => {});
-      });
+      bindChannelInlineVideos(channelLiveChat);
       channelLiveChat.querySelectorAll("[data-channel-react-target]").forEach(element =>
         enableFootballChannelLongPressReaction(element, element.dataset.channelReactTarget));
       channelLiveChat.querySelectorAll("[data-channel-post] .channel-chat-update-media").forEach(media =>
@@ -1972,6 +2041,57 @@
           .forEach(button => button.setAttribute("aria-expanded", "false"));
       };
       channelLiveChat.scrollTop = channelLiveChat.scrollHeight;
+    }
+
+    function bindChannelInlineVideos(root) {
+      root.querySelectorAll("[data-channel-video-mute]").forEach(button => {
+        button.onclick = event => {
+          event.stopPropagation();
+          const video = button.closest(".channel-video-wrap")?.querySelector("video");
+          if (!video) return;
+          video.muted = !video.muted;
+          button.textContent = video.muted ? "🔇" : "🔊";
+          button.setAttribute("aria-label", video.muted ? "Unmute video" : "Mute video");
+        };
+      });
+      root.querySelectorAll("video[data-channel-inline-video]").forEach(video => {
+        if (video.dataset.channelVideoBound === "true") return;
+        video.dataset.channelVideoBound = "true";
+        video.onclick = event => {
+          if (event.target.closest("button")) return;
+          openFootballChannelMediaViewer(
+            video.dataset.channelMediaUrl,
+            video.dataset.channelMediaKind,
+            video.dataset.channelMediaOpen
+          );
+        };
+        video.muted = true;
+        let stalledTimer = null;
+        const showUnavailable = () => {
+          clearTimeout(stalledTimer);
+          const wrapper = video.closest(".channel-video-wrap");
+          if (!wrapper || wrapper.dataset.unavailable === "true") return;
+          wrapper.dataset.unavailable = "true";
+          const retryUrl = video.dataset.channelMediaUrl;
+          wrapper.innerHTML =
+            '<div class="channel-video-unavailable"><span>Video unavailable</span><button type="button" data-channel-video-retry>Tap to retry</button></div>';
+          wrapper.querySelector("[data-channel-video-retry]").onclick = () => {
+            wrapper.dataset.unavailable = "false";
+            wrapper.innerHTML =
+              `<video src="${escapeHtml(retryUrl)}" muted autoplay playsinline controls preload="metadata" loop data-channel-inline-video data-channel-media-open="${escapeHtml(video.dataset.channelMediaOpen)}" data-channel-media-url="${escapeHtml(retryUrl)}" data-channel-media-kind="video"></video><button class="channel-video-mute" type="button" data-channel-video-mute aria-label="Unmute video">🔇</button>`;
+            bindChannelInlineVideos(wrapper);
+          };
+        };
+        video.onerror = showUnavailable;
+        video.onstalled = () => {
+          clearTimeout(stalledTimer);
+          stalledTimer = setTimeout(() => {
+            if (video.readyState < 2) showUnavailable();
+          }, 5000);
+        };
+        video.onloadeddata = () => clearTimeout(stalledTimer);
+        video.play().catch(() => {});
+      });
     }
 
     let activeChannelMedia = null;
@@ -2542,8 +2662,13 @@
         if (pendingFootballChannelFiles.length) {
           const attachments = await uploadFootballChannelChatMedia();
           const imageUrl = attachments.filter(item => item.type === "image")
-            .map(item => item.url).join("|||");
-          const videoUrl = attachments.find(item => item.type === "video")?.url || "";
+            .map(item => channelHttpsMediaUrl(item.url)).filter(Boolean).join("|||");
+          const videoUrl = channelHttpsMediaUrl(
+            attachments.find(item => item.type === "video")?.url || ""
+          );
+          if (!imageUrl && !videoUrl) {
+            throw new Error("The attachment upload did not produce a permanent media URL.");
+          }
           await db.collection("footballChannels").doc(selectedFootballChannel.id)
             .collection("posts").add({
               authorUid: currentUser.uid,
