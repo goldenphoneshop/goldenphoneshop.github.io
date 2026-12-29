@@ -160,6 +160,19 @@
     .fan-audio-player button{display:grid;place-items:center;width:32px;height:32px;flex:0 0 auto;border:0;border-radius:50%;background:#075e54;color:#fff}
     .fan-audio-player input{min-width:65px;flex:1;accent-color:#20b08a}
     .fan-audio-time{white-space:nowrap;color:#b9c3cf;font-size:.58rem;font-variant-numeric:tabular-nums}
+    .fan-audio-player audio{display:none}
+    .fan-audio-speed{min-width:40px;height:26px!important;width:auto!important;padding:0 .35rem;border:1px solid #465363!important;border-radius:999px!important;background:#20262e!important;color:#dce4ee!important;font-size:.62rem!important;font-weight:900}
+    .fan-engagement-actions{display:flex;align-items:center;gap:.65rem;margin-top:.45rem}
+    .fan-engagement-actions button{border:0;background:transparent;padding:.2rem 0;color:#9ca8b5;font-size:.68rem;font-weight:800}
+    .fan-engagement-actions button.is-liked{color:#f5c84c}
+    .fan-engagement-actions span{display:inline-block;min-width:1rem;margin-left:.2rem}
+    .fan-inline-replies{margin-top:.55rem;border-left:2px solid #35404b;padding:.45rem 0 .15rem .65rem}
+    .fan-inline-reply{margin:.35rem 0;color:#dce4ee;font-size:.72rem;overflow-wrap:anywhere}
+    .fan-inline-reply strong{display:block;color:#fff;font-size:.68rem}
+    .fan-inline-reply-quote{margin-bottom:.45rem;padding:.35rem .45rem;border-radius:.45rem;background:#171b21;color:#b9c3cf;font-size:.66rem}
+    .fan-inline-reply-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.4rem;margin-top:.45rem}
+    .fan-inline-reply-form input{min-width:0;border:1px solid #35404b;border-radius:999px;background:#171b21;padding:.55rem .65rem;color:#fff}
+    .fan-inline-reply-form button{border-radius:999px;padding:.5rem .7rem}
     .fan-voice-preview{display:flex;align-items:center;gap:.45rem;flex:0 0 auto;margin:0;padding:.55rem .65rem;border-top:1px solid #29313a;background:#11151b}
     .fan-voice-preview[hidden]{display:none!important}
     .fan-voice-preview button.secondary{flex:0 0 auto}
@@ -658,6 +671,10 @@
     let fanChatPendingVoice = null;
     let fanChatVoiceObjectUrl = "";
     const fanChatProfileCache = new Map();
+    const fanChatLikeIds = new Map();
+    const fanChatReplies = new Map();
+    const fanChatEngagementUnsubscribes = new Map();
+    let fanChatOpenReplyId = "";
     let activeFanPhoto = null;
     const fanChatFollowingIds = new Set();
     const fanChatFollowerIds = new Set();
@@ -5230,6 +5247,16 @@
       chatUnsubscribe?.(); if (!selectedMatch) return;
       applyFanChatWallpaper();
       chatUnsubscribe = db.collection("match_chats").doc(String(selectedMatch.id)).collection("messages").orderBy("createdAt","asc").limitToLast(100).onSnapshot(async snapshot => {
+        const messageIds = new Set(snapshot.docs.map(doc => doc.id));
+        fanChatEngagementUnsubscribes.forEach((unsubscribe, messageId) => {
+          if (!messageIds.has(messageId)) {
+            unsubscribe();
+            fanChatEngagementUnsubscribes.delete(messageId);
+            fanChatLikeIds.delete(messageId);
+            fanChatReplies.delete(messageId);
+          }
+        });
+        snapshot.docs.forEach(doc => subscribeFanChatEngagement(doc.id));
         const authorIds = [...new Set(snapshot.docs.map(doc => doc.data().authorId)
           .filter(id => typeof id === "string"))];
         if (currentUser) {
@@ -5266,6 +5293,11 @@
             ${parsed.imagePath ? `<img class="fan-message-photo" data-fan-image-path="${escapeHtml(parsed.imagePath)}" alt="Fan chat photo" loading="lazy">` : ""}
             ${msg.voicePath ? `<div class="fan-audio-player" data-fan-audio-path="${escapeHtml(msg.voicePath)}"><button type="button" data-fan-audio-toggle aria-label="Play voice note">▶</button><input type="range" min="0" max="100" value="0" step=".1" data-fan-audio-progress aria-label="Voice note progress"><span class="fan-audio-time" data-fan-audio-time>0:00 / 0:00</span><audio preload="metadata"></audio></div>` : ""}
             <div class="fan-reaction-counts" data-fan-reactions="${escapeHtml(doc.id)}">${fanMessageReactionHtml(doc.id)}</div>
+            <div class="fan-engagement-actions">
+              <button type="button" data-fan-like-message="${escapeHtml(doc.id)}">${fanChatLikeButtonHtml(doc.id)}</button>
+              <button type="button" data-fan-reply-toggle="${escapeHtml(doc.id)}">Reply <span data-fan-reply-count="${escapeHtml(doc.id)}">${fanChatReplies.get(doc.id)?.length || 0}</span></button>
+            </div>
+            ${fanChatReplyThreadHtml(doc.id, msg, displayed)}
           </div>`;
         }).join("");
         matchChat.querySelectorAll("[data-fan-avatar-uid]").forEach(async avatar => {
@@ -5296,6 +5328,31 @@
         });
         matchChat.querySelectorAll("[data-message-context]").forEach(enableFanMessageMenu);
         matchChat.querySelectorAll("[data-fan-audio-path]").forEach(loadFanAudioPlayer);
+        matchChat.querySelectorAll("[data-fan-like-message]").forEach(button =>
+          button.onclick = event => {
+            event.stopPropagation();
+            toggleFanChatLike(button.dataset.fanLikeMessage);
+          });
+        matchChat.querySelectorAll("[data-fan-reply-toggle]").forEach(button =>
+          button.onclick = event => {
+            event.stopPropagation();
+            fanChatOpenReplyId = fanChatOpenReplyId === button.dataset.fanReplyToggle
+              ? "" : button.dataset.fanReplyToggle;
+            updateFanChatEngagementUI(button.dataset.fanReplyToggle);
+          });
+        matchChat.querySelectorAll("[data-fan-reply-send]").forEach(button =>
+          button.onclick = event => {
+            event.preventDefault();
+            sendFanChatReply(button.dataset.fanReplySend);
+          });
+        matchChat.querySelectorAll("[data-fan-reply-input]").forEach(input => {
+          input.onkeydown = event => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              sendFanChatReply(input.dataset.fanReplyInput);
+            }
+          };
+        });
         matchChat.querySelectorAll("[data-fan-own-menu]").forEach(button =>
           button.onclick = event => {
             event.stopPropagation();
@@ -5315,6 +5372,113 @@
         matchChat.scrollTop = matchChat.scrollHeight;
       });
     }
+    function subscribeFanChatEngagement(messageId) {
+      if (fanChatEngagementUnsubscribes.has(messageId)) return;
+      const messageRef = db.collection("match_chats").doc(String(selectedMatch.id))
+        .collection("messages").doc(messageId);
+      const unsubLikes = messageRef.collection("likes").onSnapshot(snapshot => {
+        fanChatLikeIds.set(messageId, new Set(snapshot.docs.map(doc => doc.id)));
+        updateFanChatEngagementUI(messageId);
+      });
+      const unsubReplies = messageRef.collection("replies").orderBy("createdAt", "asc")
+        .onSnapshot(snapshot => {
+          fanChatReplies.set(messageId, snapshot.docs.map(doc => ({
+            id: doc.id,
+            ...doc.data()
+          })));
+          updateFanChatEngagementUI(messageId);
+        });
+      fanChatEngagementUnsubscribes.set(messageId, () => {
+        unsubLikes();
+        unsubReplies();
+      });
+    }
+    function fanChatLikeButtonHtml(messageId) {
+      const liked = fanChatLikeIds.get(messageId)?.has(currentUser?.uid || "") === true;
+      return `${liked ? "♥" : "♡"} Like <span data-fan-like-count="${escapeHtml(messageId)}">${fanChatLikeIds.get(messageId)?.size || 0}</span>`;
+    }
+    function fanChatReplyThreadHtml(messageId, message, displayedText) {
+      if (fanChatOpenReplyId !== messageId) return "";
+      const replies = fanChatReplies.get(messageId) || [];
+      return `<div class="fan-inline-replies" data-fan-reply-thread="${escapeHtml(messageId)}">
+        <div class="fan-inline-reply-quote"><strong>Replying to ${escapeHtml(message.authorName || "Football member")}</strong><br>${escapeHtml(displayedText || message.text || "Voice note")}</div>
+        ${replies.map(reply => `<div class="fan-inline-reply"><strong>${escapeHtml(reply.authorName || "Football member")}</strong>${escapeHtml(reply.text || "")}</div>`).join("")}
+        <div class="fan-inline-reply-form">
+          <input data-fan-reply-input="${escapeHtml(messageId)}" maxlength="299" placeholder="Write a reply…">
+          <button class="primary small" type="button" data-fan-reply-send="${escapeHtml(messageId)}">Reply</button>
+        </div>
+      </div>`;
+    }
+    function updateFanChatEngagementUI(messageId) {
+      const likeButton = matchChat.querySelector(`[data-fan-like-message="${CSS.escape(messageId)}"]`);
+      if (likeButton) {
+        likeButton.innerHTML = fanChatLikeButtonHtml(messageId);
+        likeButton.classList.toggle("is-liked",
+          fanChatLikeIds.get(messageId)?.has(currentUser?.uid || "") === true);
+      }
+      const replyCount = matchChat.querySelector(`[data-fan-reply-count="${CSS.escape(messageId)}"]`);
+      if (replyCount) replyCount.textContent =
+        String(fanChatReplies.get(messageId)?.length || 0);
+      const oldThread = matchChat.querySelector(`[data-fan-reply-thread="${CSS.escape(messageId)}"]`);
+      if (oldThread) oldThread.remove();
+      const bubble = document.getElementById(`message-${messageId}`);
+      if (bubble && fanChatOpenReplyId === messageId) {
+        const context = bubble.dataset.messageContext;
+        const message = context ? JSON.parse(decodeURIComponent(context)) : {};
+        bubble.insertAdjacentHTML("beforeend",
+          fanChatReplyThreadHtml(messageId, message, message.text || ""));
+        const input = bubble.querySelector("[data-fan-reply-input]");
+        if (input) {
+          input.onkeydown = event => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              sendFanChatReply(messageId);
+            }
+          };
+        }
+        const send = bubble.querySelector("[data-fan-reply-send]");
+        if (send) send.onclick = () => sendFanChatReply(messageId);
+      }
+    }
+    async function toggleFanChatLike(messageId) {
+      if (!currentUser) return openAuth();
+      const likeRef = db.collection("match_chats").doc(String(selectedMatch.id))
+        .collection("messages").doc(messageId).collection("likes").doc(currentUser.uid);
+      try {
+        const snapshot = await likeRef.get();
+        if (snapshot.exists) await likeRef.delete();
+        else await likeRef.set({
+          uid: currentUser.uid,
+          createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+      } catch (error) {
+        alert(error.message || "The like could not be updated.");
+      }
+    }
+    async function sendFanChatReply(messageId) {
+      if (!currentUser) return openAuth();
+      const bubble = document.getElementById(`message-${messageId}`);
+      const input = bubble?.querySelector("[data-fan-reply-input]");
+      const text = input?.value.trim() || "";
+      if (!text) return;
+      const button = bubble?.querySelector("[data-fan-reply-send]");
+      if (button) button.disabled = true;
+      try {
+        await db.collection("match_chats").doc(String(selectedMatch.id))
+          .collection("messages").doc(messageId).collection("replies").add({
+            authorId: currentUser.uid,
+            authorName: currentProfileName || currentUser.displayName ||
+              currentUser.email?.split("@")[0] || "Football member",
+            text: text.slice(0, 299),
+            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+          });
+        if (input) input.value = "";
+      } catch (error) {
+        alert(error.message || "The reply could not be sent.");
+      } finally {
+        if (button) button.disabled = false;
+      }
+    }
     function closeFanMessageMenus(){fanMessageMenu.classList.add("hidden");fanMessageMoreMenu.classList.add("hidden")}
     function fanMediaDuration(value) {
       if (!Number.isFinite(value) || value < 0) return "0:00";
@@ -5327,6 +5491,21 @@
       const time = player.querySelector("[data-fan-audio-time]");
       try {
         audio.src = await storage.ref(player.dataset.fanAudioPath).getDownloadURL();
+        const speed = document.createElement("button");
+        speed.type = "button";
+        speed.className = "fan-audio-speed";
+        speed.dataset.fanAudioSpeed = "1";
+        speed.textContent = "1x";
+        speed.setAttribute("aria-label", "Voice note playback speed");
+        speed.onclick = event => {
+          event.stopPropagation();
+          const rates = [1, 1.5, 2];
+          const next = rates[(rates.indexOf(Number(speed.dataset.fanAudioSpeed)) + 1) % rates.length];
+          speed.dataset.fanAudioSpeed = String(next);
+          speed.textContent = `${next}x`;
+          audio.playbackRate = next;
+        };
+        player.append(speed);
         const sync = () => {
           const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
           progress.max = String(duration || 100);
@@ -5771,7 +5950,7 @@
       fanChatVoiceObjectUrl = URL.createObjectURL(blob);
       fanChatVoicePreview.hidden = false;
       fanChatVoicePreview.innerHTML =
-        `<div class="fan-audio-player"><button type="button" data-fan-audio-toggle aria-label="Play voice note preview">▶</button><input type="range" min="0" max="100" value="0" step=".1" data-fan-audio-progress aria-label="Voice note preview progress"><span class="fan-audio-time" data-fan-audio-time>0:00 / 0:00</span><audio preload="metadata"></audio></div><button class="secondary" type="button" id="discardFanChatVoice">Remove</button><button class="primary" type="button" id="sendFanChatVoice">Send</button>`;
+        `<div class="fan-audio-player"><button type="button" data-fan-audio-toggle aria-label="Play voice note preview">▶</button><input type="range" min="0" max="100" value="0" step=".1" data-fan-audio-progress aria-label="Voice note preview progress"><span class="fan-audio-time" data-fan-audio-time>0:00 / 0:00</span><audio preload="metadata"></audio></div><button class="secondary" type="button" id="discardFanChatVoice">Remove</button>`;
       const audio = fanChatVoicePreview.querySelector("audio");
       audio.src = fanChatVoiceObjectUrl;
       const sync = () => {
@@ -5793,8 +5972,6 @@
       fanChatVoicePreview.querySelector("[data-fan-audio-progress]").oninput = event =>
         audio.currentTime = Number(event.target.value) || 0;
       document.getElementById("discardFanChatVoice").onclick = clearFanChatVoice;
-      document.getElementById("sendFanChatVoice").onclick = () =>
-        sendMatchMessage({ preventDefault() {}, currentTarget: chatForm });
     }
     async function uploadFanChatVoice(voice) {
       if (!currentUser?.uid) throw new Error("Sign in again before uploading a voice note.");
