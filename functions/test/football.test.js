@@ -499,8 +499,15 @@ test("football channels provide responsive directory, creation, and member contr
  assert.match(html, /data-fan-like-message/);
  assert.match(html, /toggleFanChatLike/);
  assert.match(html, /data-fan-reply-toggle/);
- assert.match(html, /sendFanChatReply/);
  assert.match(html, /fanChatReplyThreadHtml/);
+ assert.match(html, /fan-reply-banner/);
+ assert.match(html, /Replying to \$\{escapeHtml\(name\)\}/);
+ assert.match(html, /collection\("replies"\)\.add/);
+ assert.match(html, /data-action="share"/);
+ assert.match(html, /data-action="report"/);
+ assert.match(html, /showFanChatToast/);
+ assert.doesNotMatch(html, /data-fan-reply-input/);
+ assert.doesNotMatch(html, /data-fan-reply-send/);
  assert.match(html, /fan-audio-speed/);
  assert.match(html, /data-fan-audio-speed/);
  assert.doesNotMatch(html, /id="sendFanChatVoice"/);
