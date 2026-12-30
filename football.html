@@ -5364,6 +5364,9 @@
             updateFanChatEngagementUI(message.id);
             chatMessage.focus();
           });
+        matchChat.querySelectorAll("[data-fan-own-menu]").forEach(button => {
+          button.onclick = event => openFanCommentMenu(event, button);
+        });
         matchChat.querySelectorAll("[data-fan-follow-uid]").forEach(button =>
           button.onclick = event => {
             event.stopPropagation();
@@ -5444,9 +5447,7 @@
       }
     }
     function closeFanMessageMenus(){fanMessageMenu.classList.add("hidden");fanMessageMoreMenu.classList.add("hidden")}
-    document.getElementById("matchChat").addEventListener("click", event => {
-      const button = event.target.closest("[data-fan-own-menu]");
-      if (!button) return;
+    function openFanCommentMenu(event, button) {
       event.preventDefault();
       event.stopPropagation();
       const bubble = button.closest("[data-message-context]");
@@ -5457,11 +5458,12 @@
         closeFanMessageMenus();
         return;
       }
-      showFanMessageMenu(
-        bubble,
-        message,
-        button
-      );
+      showFanMessageMenu(bubble, message, button);
+    }
+    document.getElementById("matchChat").addEventListener("click", event => {
+      const button = event.target.closest("[data-fan-own-menu]");
+      if (!button) return;
+      openFanCommentMenu(event, button);
     });
     function fanMediaDuration(value) {
       if (!Number.isFinite(value) || value < 0) return "0:00";
